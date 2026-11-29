@@ -2,7 +2,7 @@
 // harga dihitung dari katalog toko (aturan sama dengan Kasir: add-on wajib/opsional, plastik gratis ≤ 300 rb,
 // uang dari toko, sewa akrilik), lalu ringkasan dikirim ke WhatsApp cabang pilihan. Tidak ada data yang disimpan di server.
 import './pesan.css';
-import { catalogItem, groupsOf, PECAHAN, priceItem, RENTAL, type CatalogProduct, type Choice } from '../lib/catalog';
+import { catalogItem, groupsOf, optionLabel, PECAHAN, priceItem, RENTAL, type CatalogProduct, type Choice } from '../lib/catalog';
 import { narrow, nextQuestion, parseOrder } from '../lib/parse-order';
 import type { OrderItem } from '../lib/types';
 
@@ -51,7 +51,7 @@ function choose(cands: CatalogProduct[], qty: number, choice: Choice) {
   const q = nextQuestion(cands);
   if (!cands.length) { bot('Maaf, buket itu belum ada di daftar harga. Coba sebut jenisnya (round, hand bouquet, buket uang, boneka jumbo, selempang, bingkai, papan ucapan).'); return; }
   if (q) {
-    bot(q.level < 0 ? 'Jenis yang mana?' : 'Pilih yang sesuai:', q.options.map((o) => ({ label: o || 'Standar', act: () => { me(o || 'Standar'); choose(narrow(cands, q.level, o), qty, choice); } })));
+    bot(q.level < 0 ? 'Jenis yang mana?' : 'Pilih yang sesuai:', q.options.map((o) => ({ label: optionLabel(o, q.options.map((value) => ({ value }))), act: () => { me(optionLabel(o, q.options.map((value) => ({ value })))); choose(narrow(cands, q.level, o), qty, choice); } })));
     return;
   }
   render();

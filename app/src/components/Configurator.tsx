@@ -2,7 +2,7 @@
 // Tingkat = bagian varian (dipisah " · ", mis. 25 cm › Cutting Sticker XL › Full Bunga) › jumlah tangkai/lembar › pembeda add-on wajib
 // (mis. Thumbelina 10 tangkai tanpa/dengan Lace). Tingkat dengan satu pilihan dilewati otomatis.
 import { useMemo, useState } from 'react';
-import { cascade, catalogItem, levelsOf, PECAHAN, priceItem, RENTAL, type CatalogProduct, type Choice } from '../lib/catalog';
+import { cascade, catalogItem, levelsOf, optionLabel, PECAHAN, priceItem, RENTAL, type CatalogProduct, type Choice } from '../lib/catalog';
 import { num, rp } from '../lib/format';
 import type { OrderItem } from '../lib/types';
 
@@ -39,7 +39,7 @@ export function Configurator({ items, initial, onAdd, onCancel }: {
           <div className="chips small" role="group" aria-label={`Pilihan ${s.level + 1}`} data-testid={`cfg-level-${s.level}`}>
             {s.options.map((o) => (
               <button key={o.value} className={s.value === o.value ? 'on' : ''} onClick={() => pick(s.level, o.value)}>
-                {o.value || 'Standar'}<i>{num(o.min)}</i>
+                {optionLabel(o.value, s.options)}<i>{num(o.min)}</i>
               </button>
             ))}
           </div>

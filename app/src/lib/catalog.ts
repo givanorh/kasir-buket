@@ -141,6 +141,13 @@ export function cascade(items: CatalogProduct[], sel: string[]) {
   return { steps, product: pool[0] || null };
 }
 
+/** Label tombol pilihan: kosong pada tingkat pembeda add-on = "Tanpa <add-on>" (mis. Tanpa Lace). */
+export function optionLabel(value: string, options: { value: string }[]): string {
+  if (value) return value;
+  const other = options.map((o) => o.value).filter(Boolean);
+  return other.length === 1 ? `Tanpa ${other[0]}` : 'Standar';
+}
+
 // ---------------- pembaca daftar harga (Excel) ----------------
 export interface PriceRow { row: number; jenis: string; bahan: string; varian: string; jumlah: number; satuan: 'tangkai' | 'lembar'; harga: number; wajib: Addon[]; opsional: Addon[]; plastik: number; plastik_opsional?: boolean; deskripsi?: string; uang?: boolean; sewa?: boolean }
 

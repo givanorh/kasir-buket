@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseXlsxGrid } from '../src/lib/sheet.ts';
-import { cascade, catalogItem, isSellable, parsePriceList, priceItem, productsFromRows, rentalDueBack, rentalFee, rentalFines, rentalKampus } from '../src/lib/catalog.ts';
+import { cascade, catalogItem, isSellable, optionLabel, parsePriceList, priceItem, productsFromRows, rentalDueBack, rentalFee, rentalFines, rentalKampus } from '../src/lib/catalog.ts';
 import { narrow, parseOrder } from '../src/lib/parse-order.ts';
 import { minDownPayment } from '../src/lib/calc.ts';
 import { buildStruk, buildTiket } from '../src/lib/print/receipts.ts';
@@ -93,6 +93,7 @@ test('DP 50% memakai harga dasar ≥ 300.000; pemilih varian bertingkat; masa be
   const jute = products.filter((p) => p.catalog.group === 'Hand Bouquet · Jute');
   c = cascade(jute, ['Thumbelina', '10 tangkai']);
   assert.deepEqual(c.steps[2].options.map((o) => o.value), ['', 'Lace'], 'pembeda tanpa/dengan Lace');
+  assert.deepEqual(c.steps[2].options.map((o) => optionLabel(o.value, c.steps[2].options)), ['Tanpa Lace', 'Lace']);
   assert.equal(isSellable({ valid_from: '2026-12-01T00:00:00Z' }, '2026-11-30T23:00:00Z'), false);
   assert.equal(isSellable({ valid_until: '2026-12-01T00:00:00Z' }, '2026-12-01T00:00:00Z'), false);
   assert.equal(isSellable({ valid_until: '2026-12-01T00:00:00Z' }, '2026-11-30T00:00:00Z'), true);
