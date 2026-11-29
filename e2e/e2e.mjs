@@ -1002,13 +1002,102 @@ try {
   await A.getByRole('radio', { name: 'Log server' }).click();
   await A.getByTestId('log-baris').waitFor();
   const errLines = await A.getByTestId('log-baris').textContent();
-  assert(/ERROR \[aplikasi\] .*uji galat e2e/.test(errLines) && /vano v1\.13\.0/.test(errLines), 'galat JavaScript di perangkat kasir tercatat di log server (ERROR [aplikasi], akun & versi aplikasi)');
+  assert(/ERROR \[aplikasi\] .*uji galat e2e/.test(errLines) && /vano v1\.1[34]\.0/.test(errLines), 'galat JavaScript di perangkat kasir tercatat di log server (ERROR [aplikasi], akun & versi aplikasi)');
   await A.getByRole('radio', { name: 'Semua' }).click();
   await A.getByTestId('log-baris').getByText(/\[sync\] Push vano/).first().waitFor();
-  assert(/INFO  \[proses\] Kasir Buket server v1\.13\.0 berjalan/.test(await A.getByTestId('log-baris').textContent()), 'log harian memuat start server, kiriman data, dan galat');
+  assert(/INFO  \[proses\] Kasir Buket server v1\.1[34]\.0 berjalan/.test(await A.getByTestId('log-baris').textContent()), 'log harian memuat start server, kiriman data, dan galat');
   await A.screenshot({ path: path.join(SHOTS, '33-log-server.png') });
   const logFile = fs.readdirSync(path.join(dataDir, 'logs'));
   assert(logFile.length === 1 && /^server-\d{4}-\d{2}-\d{2}\.log$/.test(logFile[0]), `berkas log harian di DATA_DIR/logs: ${logFile[0]}`);
+
+  // ---------- v1.14: SKU varian dari halaman Produk, foto 4:5 besar, print ucapan 55 × 91 mm ----------
+  await A.goto(BASE + '/#/produk');
+  await A.getByTestId('btn-produk-baru').click();
+  const pf = A.getByTestId('pf-varian');
+  await pf.waitFor();
+  assert((await pf.locator('[data-testid^=pf-varian-]').count()) === 3 && await A.getByTestId('pf-jenis').isVisible() && await A.getByTestId('pf-bahan').isVisible(),
+    'produk baru: jenis, bahan, varian, sub varian, sub varian 2 tampil sekaligus (tanpa pemilihan bertahap)');
+  await A.getByTestId('pf-jenis').selectOption('Hand Bouquet');
+  await A.getByTestId('pf-bahan').selectOption('Jute');
+  const v0 = await A.getByTestId('pf-varian-0').locator('option').allTextContents();
+  assert(v0.includes('Thumbelina') && v0.some((t) => t.includes('Tambah baru')), `dropdown varian berisi varian yang ada (${v0.filter((t) => !t.startsWith('—') && !t.includes('Tambah')).join(', ')}) + Tambah baru`);
+  await A.getByTestId('pf-varian-0').selectOption('__baru__');
+  await A.getByTestId('pf-varian-0').fill('Mawar');
+  await A.getByTestId('pf-jumlah').fill('12');
+  await A.getByLabel('Harga dasar').fill('150000');
+  await A.getByTestId('pf-wajib-tambah').click();
+  await A.getByTestId('pf-wajib-nama-0').selectOption('Lace');
+  await A.waitForFunction(() => /20\.000/.test(document.querySelector('[aria-label="Harga Lace"]')?.value || ''), null, { timeout: 3000 }).catch(() => {}); // MoneyInput memperbarui teks setelah render
+  assert((await A.getByLabel('Harga Lace').inputValue()).includes('20.000'), 'pilih add-on "Lace" dari dropdown: harga terisi 20.000 (harga tersering di katalog)');
+  await A.getByTestId('pf-opsional-tambah').click();
+  await A.getByTestId('pf-opsional-nama-0').selectOption('__baru__');
+  await A.getByTestId('pf-opsional-nama-0').fill('Kartu premium');
+  await A.getByLabel('Harga Kartu premium').fill('10000');
+  assert((await A.getByTestId('pf-harga-satuan').textContent()).includes('170.000') && (await A.getByTestId('produk-nama').inputValue()) === 'Hand Bouquet Jute Mawar 12 tangkai',
+    'rincian: 150.000 + Lace 20.000 = Rp 170.000 (opsional tidak dihitung); nama otomatis "Hand Bouquet Jute Mawar 12 tangkai"');
+  await A.screenshot({ path: path.join(SHOTS, '34-produk-varian-baru.png') });
+  await A.getByTestId('btn-simpan-produk').click();
+  await A.goto(BASE + '/#/kasir');
+  await A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).filter({ hasText: '3 varian' }).waitFor();
+  await A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).click();
+  await cfg.getByTestId('cfg-level-0').getByRole('button', { name: /^Mawar/ }).click();
+  assert((await cfg.getByTestId('cfg-harga').textContent()).includes('170.000') && /Lace/.test(await cfg.getByTestId('cfg-wajib').textContent()), 'SKU baru langsung tampil di Kasir: Mawar 12 tangkai + Lace = Rp 170.000');
+  await cfg.getByTestId('cfg-level-0').getByRole('button', { name: /^Thumbelina/ }).click();
+  await cfg.getByRole('button', { name: /^Lace/ }).click();
+  const fb = await cfg.getByTestId('cfg-foto').boundingBox();
+  assert(fb && fb.height >= 300 && Math.abs(fb.width / fb.height - 0.8) < 0.02, `foto varian di panel: ${Math.round(fb.width)} × ${Math.round(fb.height)} px, rasio 4:5 seperti feed Instagram`);
+  await cfg.getByTestId('cfg-foto').click();
+  await A.getByTestId('foto-besar').waitFor();
+  await A.screenshot({ path: path.join(SHOTS, '35-foto-besar.png') });
+  await A.getByTestId('foto-besar').click();
+  await A.getByTestId('foto-besar').waitFor({ state: 'detached' });
+  assert(true, 'klik foto: tampil layar penuh, klik lagi untuk menutup');
+  await A.screenshot({ path: path.join(SHOTS, '36-panel-foto-4x5.png') });
+  // pesanan Ready belum dibayar → langsung kolom Siap; kartu ucapan dicetak dari Produksi
+  await cfg.getByRole('button', { name: /^Tanpa Lace/ }).click();
+  await cfg.getByTestId('cfg-tambah').click();
+  assert((await A.getByTestId('cart-line').first().locator('.cs-thumb').count()) === 1, 'baris keranjang memuat foto kecil 4:5');
+  await A.getByTestId('btn-bayar').click();
+  await A.waitForTimeout(400);
+  if (await A.getByTestId('engage').isVisible().catch(() => false)) await A.getByRole('button', { name: 'Lewati' }).click();
+  await A.getByTestId('cust-name').fill('Dewi');
+  await A.getByTestId('card').fill('Selamat ulang tahun, Dewi!\nSemoga panjang umur, sehat, dan bahagia selalu.\n\nDari: Mas Raka');
+  await A.getByRole('radio', { name: 'Bayar nanti' }).click();
+  await A.getByTestId('btn-simpan').click();
+  await A.getByTestId('btn-baru').click();
+  await A.goto(BASE + '/#/produksi');
+  const dewi = A.getByTestId('prod-card').filter({ hasText: 'Dewi' });
+  await dewi.getByTestId('btn-print-ucapan').click();
+  await A.getByTestId('kartu-modal').waitFor();
+  await A.getByTestId('kartu-tpl-t2').click();
+  await A.getByTestId('kartu-pratinjau').locator('img').waitFor();
+  await A.screenshot({ path: path.join(SHOTS, '37-print-ucapan.png') });
+  await A.getByTestId('kartu-print').click();
+  await A.waitForFunction(() => (window.__KB_CARDLOG__ || []).length > 0);
+  const card1 = await A.evaluate(() => window.__KB_CARDLOG__[0]);
+  fs.writeFileSync(path.join(SHOTS, '38-kartu-ucapan.png'), Buffer.from(card1.png, 'base64'));
+  assert(card1.template === 't2' && card1.width === 650 && card1.height === 1075 && card1.mm.w === 55 && card1.mm.h === 91 && card1.text.includes('Dewi'),
+    `Print ucapan (kolom Siap): template Bunga, kartu ${card1.mm.w} × ${card1.mm.h} mm = ${card1.width} × ${card1.height} px (300 DPI)`);
+  assert((await A.getByTestId('prod-card').filter({ hasText: 'Dewi' }).count()) === 1 && (await A.locator('.bcol').first().getByTestId('btn-print-ucapan').count()) === 0, 'tombol Print ucapan hanya di kolom Siap diambil/antar');
+  await A.keyboard.press('Escape');
+  // owner mengganti template 3 dengan gambar sendiri (mendatar) di Pengaturan › Kartu ucapan
+  await A.goto(BASE + '/#/pengaturan');
+  await A.getByRole('radio', { name: 'Kartu ucapan' }).click();
+  const land = Buffer.from(await A.evaluate(() => { const c = document.createElement('canvas'); c.width = 1200; c.height = 700; const g = c.getContext('2d'); g.fillStyle = '#e9d8c4'; g.fillRect(0, 0, 1200, 700); g.fillStyle = '#7d5a3a'; g.fillRect(0, 0, 1200, 90); g.fillRect(0, 610, 1200, 90); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
+  await A.getByTestId('kartu-unggah-t3').setInputFiles({ name: 'latar.png', mimeType: 'image/png', buffer: land });
+  await A.getByTestId('kartu-slot-t3').getByRole('radio', { name: /Mendatar/ }).and(A.locator('[aria-checked=true]')).waitFor({ timeout: 5000 }).catch(() => {}); // gambar diproses async
+  assert(await A.getByTestId('kartu-slot-t3').getByRole('radio', { name: /Mendatar/ }).getAttribute('aria-checked') === 'true' && (await A.getByTestId('kartu-slot-t3').locator('input[type=color]').inputValue()) === '#3b1f36',
+    'gambar 1200 × 700 dikenali mendatar (91 × 55 mm); area teks krem terang → warna teks otomatis gelap');
+  await A.getByTestId('kartu-simpan-template').click();
+  await A.goto(BASE + '/#/produksi');
+  await dewi.getByTestId('btn-print-ucapan').click();
+  await A.getByTestId('kartu-tpl-t3').click();
+  await A.getByTestId('kartu-print').click();
+  await A.waitForFunction(() => window.__KB_CARDLOG__.length > 1);
+  const card2 = await A.evaluate(() => window.__KB_CARDLOG__[0]);
+  assert(card2.template === 't3' && card2.width === 1075 && card2.height === 650 && card2.mm.w === 91, `template owner (mendatar): kartu ${card2.mm.w} × ${card2.mm.h} mm = ${card2.width} × ${card2.height} px`);
+  fs.writeFileSync(path.join(SHOTS, '39-kartu-template-owner.png'), Buffer.from(card2.png, 'base64'));
+  await A.keyboard.press('Escape');
   smtp.close();
   console.log('\nSEMUA UJI E2E LULUS');
 } catch (e) {

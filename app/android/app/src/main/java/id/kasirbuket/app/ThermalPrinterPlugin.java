@@ -7,6 +7,20 @@ import android.bluetooth.BluetoothSocket;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.pdf.PdfDocument;
+import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.os.ParcelFileDescriptor;
+import android.print.PageRange;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintDocumentInfo;
+import android.print.PrintManager;
 import android.net.Uri;
 import android.os.Build;
 import android.util.Base64;
@@ -246,5 +260,88 @@ public class ThermalPrinterPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("Gagal membagikan gambar: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * v1.14: cetak satu gambar (base64 PNG/JPG) sebagai satu halaman PDF berukuran widthMm × heightMm lewat layanan
+     * cetak Android (printer WiFi/Mopria, plugin pabrik printer, atau "Simpan sebagai PDF"). Dipakai kartu ucapan 55 × 91 mm.
+     * Hanya API framework (android.print, android.graphics.pdf), tanpa dependensi tambahan.
+     */
+    @PluginMethod
+    public void printImage(final PluginCall call) {
+        final String data = call.getString("data");
+        final String name = call.getString("name", "Kartu ucapan");
+        final Double wIn = call.getDouble("widthMm", 55.0);
+        final Double hIn = call.getDouble("heightMm", 91.0);
+        final double wMm = wIn == null ? 55.0 : wIn;
+        final double hMm = hIn == null ? 91.0 : hIn;
+        if (data == null || data.isEmpty()) { call.reject("Data gambar kosong"); return; }
+        if (wMm < 10 || hMm < 10 || wMm > 500 || hMm > 500) { call.reject("Ukuran kertas tidak valid"); return; }
+        final Bitmap bmp;
+        try {
+            byte[] bytes = Base64.decode(data, Base64.DEFAULT);
+            bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+        } catch (Exception e) {
+            call.reject("Gambar tidak valid", e);
+            return;
+        }
+        if (bmp == null) { call.reject("Gambar tidak valid"); return; }
+        final Activity act = getActivity();
+        if (act == null) { call.reject("Aplikasi tidak aktif"); return; }
+        final int wPt = (int) Math.round(wMm / 25.4 * 72.0);
+        final int hPt = (int) Math.round(hMm / 25.4 * 72.0);
+        final String jobName = name.replaceAll("[^A-Za-z0-9 _-]", "").trim().isEmpty() ? "Kartu ucapan" : name.replaceAll("[^A-Za-z0-9 _-]", "").trim();
+        act.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    PrintManager pm = (PrintManager) act.getSystemService(Context.PRINT_SERVICE);
+                    if (pm == null) { call.reject("Layanan cetak Android tidak tersedia"); return; }
+                    PrintDocumentAdapter adapter = new PrintDocumentAdapter() {
+                        @Override
+                        public void onLayout(PrintAttributes oldAttributes, PrintAttributes newAttributes, CancellationSignal cancellationSignal, LayoutResultCallback callback, Bundle extras) {
+                            if (cancellationSignal.isCanceled()) { callback.onLayoutCancelled(); return; }
+                            PrintDocumentInfo info = new PrintDocumentInfo.Builder(jobName.replace(' ', '-') + ".pdf")
+                                .setContentType(PrintDocumentInfo.CONTENT_TYPE_PHOTO)
+                                .setPageCount(1)
+                                .build();
+                            callback.onLayoutFinished(info, true);
+                        }
+
+                        @Override
+                        public void onWrite(PageRange[] pages, ParcelFileDescriptor destination, CancellationSignal cancellationSignal, WriteResultCallback callback) {
+                            PdfDocument doc = new PdfDocument();
+                            try {
+                                PdfDocument.Page page = doc.startPage(new PdfDocument.PageInfo.Builder(wPt, hPt, 1).create());
+                                Canvas canvas = page.getCanvas();
+                                canvas.drawBitmap(bmp, null, new Rect(0, 0, wPt, hPt), new Paint(Paint.FILTER_BITMAP_FLAG));
+                                doc.finishPage(page);
+                                FileOutputStream out = new FileOutputStream(destination.getFileDescriptor());
+                                try {
+                                    doc.writeTo(out);
+                                } finally {
+                                    out.close();
+                                }
+                                callback.onWriteFinished(new PageRange[] { PageRange.ALL_PAGES });
+                            } catch (Exception e) {
+                                callback.onWriteFailed(e.getMessage());
+                            } finally {
+                                doc.close();
+                            }
+                        }
+                    };
+                    PrintAttributes attrs = new PrintAttributes.Builder()
+                        .setMediaSize(new PrintAttributes.MediaSize("KB_KARTU", "Kartu " + Math.round(wMm) + " x " + Math.round(hMm) + " mm",
+                            (int) Math.round(wMm / 25.4 * 1000.0), (int) Math.round(hMm / 25.4 * 1000.0)))
+                        .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                        .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
+                        .build();
+                    pm.print(jobName, adapter, attrs);
+                    call.resolve();
+                } catch (Exception e) {
+                    call.reject("Gagal membuka dialog cetak: " + e.getMessage(), e);
+                }
+            }
+        });
     }
 }

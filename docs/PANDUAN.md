@@ -335,6 +335,19 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
    - Varian bertingkat dipisah `>` (contoh `25 cm > Cutting Sticker XL > Full Bunga`); beberapa add-on ditulis `Lace=20000; Pita=5000`; Satuan `lembar` = buket uang; Publik `Tidak` = tidak tampil di halaman /pesan.
    - Format lama (Varian_Buket.xlsx) tetap bisa diimpor.
 
+## 8l. Fitur Versi 1.14
+1. **Print ucapan** (kartu ucapan ukuran kartu nama 55 × 91 mm):
+   - Produksi › kartu pesanan di kolom **Siap diambil/antar** yang punya kartu ucapan › **Print ucapan** › pilih template (Klasik, Bunga, Elegan) › **Print kartu 55 × 91 mm**.
+   - Teks diperkecil otomatis sampai muat (maksimal 13 pt, minimal 6 pt), baris baru dari kolom Kartu ucapan dipertahankan. **Atur** untuk menentukan ukuran huruf sendiri.
+   - Printer: PC lewat dialog cetak browser (pilih kertas 55 × 91 mm atau ukuran khusus, margin Tidak ada, skala 100%); HP Android lewat layanan cetak Android (printer WiFi/Mopria, aplikasi pabrik printer, atau Simpan sebagai PDF; butuh APK v1.14). **Simpan gambar** = PNG 650 × 1075 px (300 DPI) untuk dicetak di percetakan.
+   - Owner: Pengaturan › **Kartu ucapan** › tiap slot: **Unggah gambar** PNG/JPG (dipotong otomatis ke 55 × 91 mm; gambar melebar dikenali sebagai mendatar 91 × 55 mm; warna teks dipilih otomatis gelap/terang dari latar), nama, area teks (% dari atas, bawah, kiri-kanan), huruf, warna, ukuran maksimal, template **Bawaan** › **Simpan template**. **Pakai desain bawaan** mengembalikan slot.
+2. **Produk baru bervarian**: Produk › **＋ Produk** › **Varian daftar harga** (bawaan). Semua tingkat tampil sekaligus: Jenis buket (Hand Bouquet, Round Bouquet, …), Bahan, Varian, Sub varian, Sub varian 2, Jumlah, Satuan, Harga dasar. Setiap kolom berupa dropdown dari katalog yang ada + **＋ Tambah baru…**.
+   - **＋ Add-on wajib / ＋ Add-on opsional**: pilih nama dari dropdown (harga terisi otomatis dari harga yang paling sering dipakai) atau tambah baru, lalu isi harga.
+   - Rincian harga tampil langsung (dasar + add-on wajib + plastik bila harga dasar > 300.000). Nama produk dibentuk otomatis, boleh diubah.
+   - SKU masuk ke daftar harga yang sedang berlaku dan langsung tampil di grupnya di Kasir. Kombinasi yang sudah ada ditolak. Produk biasa tanpa varian tetap bisa dibuat lewat pilihan **Produk biasa**.
+   - Klik produk daftar harga yang ada untuk mengubah harga, add-on, atau tingkat variannya.
+3. **Foto di panel Kasir/pembayaran**: rasio potret Instagram 4:5, tinggi hingga 56% layar; klik foto untuk layar penuh. Baris keranjang memuat foto kecil. Foto yang diunggah dipotong tengah ke 4:5 (800 × 1000 px, ± 70–130 KB per foto).
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.
@@ -414,3 +427,7 @@ Setiap basis data punya ID unik. Bila perangkat masuk ke server dengan ID berbed
 - **Thumbnail**: gambar kecil pada kartu grup di Kasir.
 - **Format datar**: tabel satu baris per SKU tanpa sel gabungan; kebalikan tabel bertingkat yang mengandalkan sel kosong mengikuti baris atas.
 - **Portal (React)**: teknik menampilkan komponen di luar elemen induknya (langsung di `body`) agar posisi tetapnya tidak terganggu animasi halaman.
+- **DPI (dots per inch)**: jumlah titik per inci; 300 DPI × (55 mm ÷ 25,4 mm per inci) ≈ 650 piksel lebar kartu.
+- **Rasio 4:5**: perbandingan lebar : tinggi foto potret feed Instagram (1080 × 1350 px).
+- **Luminans relatif**: kecerahan warna 0–1, L = 0,2126 R + 0,7152 G + 0,0722 B (R, G, B dibagi 255); dipakai memilih warna teks gelap atau terang.
+- **Layanan cetak Android**: fitur bawaan Android untuk mencetak ke printer WiFi/plugin printer atau menyimpan PDF.

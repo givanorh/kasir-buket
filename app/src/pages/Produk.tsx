@@ -6,9 +6,10 @@ import { getDeviceConfig, newId, save, saveMany, stockLevels } from '../lib/stor
 import { Empty, Field, Modal, MoneyInput, Seg, toast } from '../components/ui';
 import { Icon } from '../components/icons';
 import { fmtDate } from '../lib/format';
-import { carryOver, isSellable, skuKey, parsePriceList, photoHolder, photoOf, PLASTIK_FREE_MAX, priceItem, productsFromRows, TEMPLATE_GUIDE, templateGrid, type CatalogProduct, type PriceRow } from '../lib/catalog';
+import { buildCatalogProduct, carryOver, draftOf, isSellable, skuKey, type CatalogDraft, parsePriceList, photoHolder, photoOf, PLASTIK_FREE_MAX, priceItem, productsFromRows, TEMPLATE_GUIDE, templateGrid, type CatalogProduct, type PriceRow } from '../lib/catalog';
 import { parseXlsxGrid, parseCsv, writeXlsx } from '../lib/sheet';
 import { resizePhoto, setGroupThumb, setSkuPhoto } from '../lib/photo';
+import { CatalogEditor } from '../components/CatalogEditor';
 import { saveFile } from '../lib/share';
 import { useSession } from '../lib/session';
 import type { Category, Product, ProductType, StockMove } from '../lib/types';
@@ -118,58 +119,98 @@ function ProductForm({ p, products, categories, onClose }: { p: Product; product
   const [f, setF] = useState(p);
   const owner = useSession().user?.role === 'owner';
   const settings = useLiveQuery(() => db.settings.get('toko'));
+  // v1.14: produk baru bawaan = SKU daftar harga (jenis › bahan › varian › sub varian + add-on); produk biasa tetap bisa
+  const [kind, setKind] = useState<'varian' | 'biasa'>(p.id ? (p.catalog ? 'varian' : 'biasa') : products.some((x) => x.catalog && !x.deleted) ? 'varian' : 'biasa');
+  const [draft, setDraft] = useState<CatalogDraft>(() => draftOf(p.catalog ? (p as CatalogProduct) : undefined));
+  // nama ikut otomatis selama sama dengan nama bentukan (impor / isian); nama yang pernah diubah manual dipertahankan
+  const [nameTouched, setNameTouched] = useState(() => !!p.id && !!p.catalog && p.name !== buildCatalogProduct(draftOf(p as CatalogProduct), products as CatalogProduct[], p as CatalogProduct).product.name);
+  const built = kind === 'varian' ? buildCatalogProduct(draft, products as (CatalogProduct & { category_id?: string })[], p.id && p.catalog ? (p as CatalogProduct) : undefined) : null;
+  const shownName = built && !nameTouched ? built.product.name : f.name;
   // v1.13: foto per SKU; buket uang berbagi 1 foto per grup+varian
-  const group = p.catalog ? (products.filter((x) => x.catalog?.group === p.catalog!.group && x.catalog.list === p.catalog!.list && !x.deleted) as (Product & CatalogProduct)[]) : [];
-  const shown = p.catalog ? (f.photo !== p.photo ? f.photo : photoOf(f as CatalogProduct, group)) : f.photo;
-  const holder = p.catalog ? photoHolder(f as Product & CatalogProduct, group) : null;
-  const chosen = p.catalog ? settings?.group_thumbs?.[p.catalog.group] : undefined;
+  const cat = built?.product.catalog || p.catalog;
+  const group = cat ? (products.filter((x) => x.catalog?.group === cat.group && x.catalog.list === cat.list && !x.deleted && x.id !== p.id) as (Product & CatalogProduct)[]) : [];
+  const self = { ...f, id: built?.id || f.id, catalog: cat } as Product & CatalogProduct;
+  const groupWithSelf = cat ? [...group, self] : [];
+  const shown = cat ? (f.photo !== p.photo ? f.photo : photoOf(self, groupWithSelf)) : f.photo;
+  const holder = cat && p.id ? photoHolder(self, groupWithSelf) : null;
+  const chosen = cat ? settings?.group_thumbs?.[cat.group] : undefined;
   const isThumb = !!holder && !!chosen && !!shown && skuKey(chosen) === skuKey(holder.id);
   async function submit() {
+    if (built) {
+      if (built.errors.length) { toast(built.errors[0], 'err'); return; }
+      const now = new Date().toISOString();
+      const { photo } = f;
+      const photoChanged = photo !== p.photo;
+      const writes: { c: 'products' | 'categories'; id: string; patch: Record<string, unknown> }[] = [];
+      if (!categories.some((c) => c.id === built.category.id && !c.deleted)) writes.push({ c: 'categories', id: built.category.id, patch: { name: built.category.name, sort: 100 + categories.length } });
+      writes.push({ c: 'products', id: built.id, patch: {
+        ...built.product, name: shownName.trim() || built.product.name, sku: f.sku || undefined, cost: f.cost || 0, active: f.active !== false, category_id: built.category.id,
+        track_stock: !!f.track_stock, min_stock: f.min_stock || 0,
+        ...(built.isNew ? { valid_from: null, valid_until: null, created_at: now } : {}),
+        ...(!cat?.uang && photoChanged && photo ? { photo } : {}),
+      } });
+      await saveMany(writes);
+      if (cat?.uang && photoChanged && photo) await setSkuPhoto(self, groupWithSelf, photo);
+      toast(built.isNew ? `SKU ${shownName} ditambahkan ke daftar harga ${built.product.catalog.list}` : 'Produk disimpan');
+      onClose();
+      return;
+    }
     const id = f.id || newId('pr');
     const { id: _, created_at, updated_at, photo, ...rest } = f;
     const photoChanged = photo !== p.photo;
-    if (p.catalog?.uang && photoChanged && photo) await setSkuPhoto(f as Product & CatalogProduct, group as (Product & CatalogProduct)[], photo);
-    await save<Product>('products', id, p.catalog?.uang ? rest : { ...rest, ...(photoChanged || !p.id ? { photo } : {}) });
+    await save<Product>('products', id, { ...rest, ...(photoChanged || !p.id ? { photo } : {}) });
     toast('Produk disimpan');
     onClose();
   }
   return (
-    <Modal title={p.id ? 'Ubah produk' : 'Produk baru'} onClose={onClose}
+    <Modal title={p.id ? 'Ubah produk' : 'Produk baru'} onClose={onClose} wide={kind === 'varian'}
       footer={<>
         {p.id && <button className="btn danger" onClick={async () => { if (confirm('Hapus produk ini?')) { await save<Product>('products', p.id, { deleted: true, active: false }); onClose(); } }}>Hapus</button>}
-        <button className="btn primary grow" disabled={!f.name} onClick={submit} data-testid="btn-simpan-produk">Simpan</button>
+        <button className="btn primary grow" disabled={built ? built.errors.length > 0 : !f.name} onClick={submit} data-testid="btn-simpan-produk">{built?.isNew ? 'Tambah ke daftar harga' : 'Simpan'}</button>
       </>}>
       <div className="stack">
+        {!p.id && <Seg value={kind} onChange={setKind} options={[{ value: 'varian', label: 'Varian daftar harga' }, { value: 'biasa', label: 'Produk biasa (tanpa varian)' }]} />}
         <div className="photo-row">
           <div className="stack" style={{ gap: 6 }}>
-            <label className="photo" style={{ backgroundImage: shown ? `url(${shown})` : undefined }} data-testid="produk-foto">
-              {!shown && 'Foto'}
-              <input type="file" accept="image/*" hidden onChange={async (e) => { const file = e.target.files?.[0]; if (file) setF({ ...f, photo: await resizePhoto(file) }); }} />
+            <label className="photo ig" style={{ backgroundImage: shown ? `url(${shown})` : undefined }} data-testid="produk-foto">
+              {!shown && 'Foto 4:5'}
+              <input type="file" accept="image/*" hidden onChange={async (e) => { const file = e.target.files?.[0]; if (file) setF({ ...f, photo: await resizePhoto(file) }); e.target.value = ''; }} />
             </label>
-            {owner && p.catalog && shown && (isThumb
+            {owner && cat && shown && p.id && (isThumb
               ? <span className="muted small" data-testid="thumb-aktif">Thumbnail grup</span>
-              : <button type="button" className="btn small ghost" onClick={async () => { await setGroupThumb(p.catalog!.group, holder!.id); toast(`Foto ini menjadi thumbnail ${p.catalog!.group}`); }} data-testid="jadikan-thumb">Jadikan foto thumbnail</button>)}
+              : <button type="button" className="btn small ghost" onClick={async () => { await setGroupThumb(cat.group, holder!.id); toast(`Foto ini menjadi thumbnail ${cat.group}`); }} data-testid="jadikan-thumb">Jadikan foto thumbnail</button>)}
           </div>
           <div className="grow stack">
-            <Field label="Nama produk"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} data-testid="produk-nama" /></Field>
+            <Field label="Nama produk" hint={built && !nameTouched ? 'Otomatis dari jenis, bahan, varian, jumlah' : undefined}>
+              <input value={shownName} onChange={(e) => { setNameTouched(true); setF({ ...f, name: e.target.value }); }} data-testid="produk-nama" />
+            </Field>
             <Field label="Kode/SKU"><input value={f.sku || ''} onChange={(e) => setF({ ...f, sku: e.target.value })} /></Field>
+            {built && <span className="muted small" data-testid="pf-grup">Grup Kasir: <b>{built.product.catalog.group || '—'}</b> · daftar harga {built.product.catalog.list}{built.isNew ? '' : ` · ID ${built.id}`}</span>}
           </div>
         </div>
-        <Seg value={f.type} onChange={(type) => setF({ ...f, type })} options={(Object.keys(TYPE_LABEL) as ProductType[]).map((value) => ({ value, label: TYPE_LABEL[value] }))} />
-        <Field label="Kategori">
-          <select value={f.category_id || ''} onChange={(e) => setF({ ...f, category_id: e.target.value })}>
-            {categories.filter((c) => !c.deleted).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </Field>
-        <div className="cols">
-          <Field label="Harga jual"><MoneyInput value={f.price} onChange={(price) => setF({ ...f, price })} ariaLabel="Harga jual" /></Field>
-          <Field label="HPP/modal" hint={f.price ? `Laba per unit ${rp(f.price - f.cost)} (${(((f.price - f.cost) / f.price) * 100).toFixed(0)}%)` : undefined}><MoneyInput value={f.cost} onChange={(cost) => setF({ ...f, cost })} ariaLabel="HPP" /></Field>
-        </div>
+        {built ? (
+          <CatalogEditor draft={draft} setDraft={setDraft} products={products as CatalogProduct[]} catalog={built.product.catalog} />
+        ) : (
+          <>
+            <Seg value={f.type} onChange={(type) => setF({ ...f, type })} options={(Object.keys(TYPE_LABEL) as ProductType[]).map((value) => ({ value, label: TYPE_LABEL[value] }))} />
+            <Field label="Kategori">
+              <select value={f.category_id || ''} onChange={(e) => setF({ ...f, category_id: e.target.value })}>
+                {categories.filter((c) => !c.deleted).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </Field>
+            <Field label="Harga jual"><MoneyInput value={f.price} onChange={(price) => setF({ ...f, price })} ariaLabel="Harga jual" /></Field>
+          </>
+        )}
+        {built?.errors.map((e) => <div key={e} className="note warn small" data-testid="pf-galat">{e}</div>)}
+        <Field label="HPP/modal per unit" hint={(built ? draft.harga : f.price) ? `Laba per unit ${rp((built ? draft.harga : f.price) - f.cost)} dari harga dasar` : undefined}><MoneyInput value={f.cost} onChange={(cost) => setF({ ...f, cost })} ariaLabel="HPP" /></Field>
         <label className="check"><input type="checkbox" checked={!!f.track_stock} onChange={(e) => setF({ ...f, track_stock: e.target.checked })} /> Lacak stok (untuk buket siap jual, add-on, bahan)</label>
         {f.track_stock && <Field label="Stok minimum (peringatan)"><input type="number" value={f.min_stock || 0} onChange={(e) => setF({ ...f, min_stock: Number(e.target.value) })} /></Field>}
         <label className="check"><input type="checkbox" checked={f.active !== false} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Aktif (tampil di kasir)</label>
-        {p.catalog?.uang && <p className="muted small">Buket uang: satu foto dipakai semua SKU {p.catalog.varian} di {p.catalog.group}.</p>}
-        <Field label="Deskripsi" hint={p.catalog ? 'Tampil di panel Kasir saat varian ini dipilih' : undefined}><textarea rows={2} value={f.description || ''} placeholder={p.catalog?.deskripsi || ''} onChange={(e) => setF({ ...f, description: e.target.value })} data-testid="produk-deskripsi" /></Field>
+        {cat?.uang && <p className="muted small">Buket uang: satu foto dipakai semua SKU {cat.varian} di {cat.group}.</p>}
+        <Field label="Deskripsi" hint={cat ? 'Tampil di panel Kasir saat varian ini dipilih' : undefined}>
+          <textarea rows={2} value={built ? draft.deskripsi || '' : f.description || ''} placeholder={cat?.deskripsi || ''} data-testid="produk-deskripsi"
+            onChange={(e) => (built ? setDraft({ ...draft, deskripsi: e.target.value }) : setF({ ...f, description: e.target.value }))} />
+        </Field>
       </div>
     </Modal>
   );

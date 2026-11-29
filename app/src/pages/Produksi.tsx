@@ -11,6 +11,7 @@ import { assigneeOf, canEditText, canSetStatus, needsFlorist, recentlyEdited, ro
 import { useFlorists } from '../lib/staff';
 import type { SessionUser } from '../lib/session';
 import { CancelRequests } from '../components/Alerts';
+import { CardPrintModal } from '../components/CardPrint';
 import { useSession } from '../lib/session';
 import type { Order, Payment, ProductionStatus } from '../lib/types';
 
@@ -41,6 +42,7 @@ export default function Produksi() {
   const [payFor, setPayFor] = useState<string | null>(null);
   const [assignFor, setAssignFor] = useState<string | null>(null);
   const [textFor, setTextFor] = useState<string | null>(null);
+  const [cardFor, setCardFor] = useState<string | null>(null);
   const [returnFor, setReturnFor] = useState<string | null>(null);
   // v1.12: sewa papan akrilik yang belum dikembalikan (kasir/owner)
   const rentals = useLiveQuery(async () => (money ? (await db.orders.filter((o) => !!o.rental && !o.rental.returned_at && !o.void && !o.deleted).toArray()).sort((a, b) => a.rental!.due_back.localeCompare(b.rental!.due_back)) : []), [money]) || [];
@@ -75,6 +77,7 @@ export default function Produksi() {
   const payOrder = useLiveQuery(() => (payFor ? db.orders.get(payFor) : undefined), [payFor]);
   const assignOrder = useLiveQuery(() => (assignFor ? db.orders.get(assignFor) : undefined), [assignFor]);
   const textOrder = useLiveQuery(() => (textFor ? db.orders.get(textFor) : undefined), [textFor]);
+  const cardOrder = useLiveQuery(() => (cardFor ? db.orders.get(cardFor) : undefined), [cardFor]);
 
   const orders = board?.os || [];
   const list = useMemo(() => {
@@ -114,7 +117,7 @@ export default function Produksi() {
           return (
             <div key={c.st} className="bcol">
               <div className="bhead">{c.label} <span>{xs.reduce((s, o) => s + o.items.reduce((a, i) => a + i.qty, 0), 0)} item</span></div>
-              {xs.map((o) => <Card key={o.id} o={o} col={c} me={me} florists={florists} due={board ? dueOf(o) : null} onOpen={() => setOpen(o.id)} onPay={() => setPayFor(o.id)} onAssign={() => setAssignFor(o.id)} onEditText={() => setTextFor(o.id)} />)}
+              {xs.map((o) => <Card key={o.id} o={o} col={c} me={me} florists={florists} due={board ? dueOf(o) : null} onOpen={() => setOpen(o.id)} onPay={() => setPayFor(o.id)} onAssign={() => setAssignFor(o.id)} onEditText={() => setTextFor(o.id)} onPrintCard={() => setCardFor(o.id)} />)}
               {!xs.length && <Empty>—</Empty>}
             </div>
           );
@@ -158,12 +161,13 @@ export default function Produksi() {
       {assignOrder && <AssignFloristModal order={assignOrder} onClose={() => setAssignFor(null)} />}
       {textOrder && <TextEditModal order={textOrder} onClose={() => setTextFor(null)} />}
       {returnOrder && <RentalReturnModal order={returnOrder} onClose={() => setReturnFor(null)} />}
+      {cardOrder && <CardPrintModal order={cardOrder} onClose={() => setCardFor(null)} />}
     </div>
   );
 }
 
-function Card({ o, col, me, florists, due, onOpen, onPay, onAssign, onEditText }: {
-  o: Order; col: (typeof COLS)[number]; me: SessionUser | null; florists: Florist[]; due: number | null; onOpen: () => void; onPay: () => void; onAssign: () => void; onEditText: () => void;
+function Card({ o, col, me, florists, due, onOpen, onPay, onAssign, onEditText, onPrintCard }: {
+  o: Order; col: (typeof COLS)[number]; me: SessionUser | null; florists: Florist[]; due: number | null; onOpen: () => void; onPay: () => void; onAssign: () => void; onEditText: () => void; onPrintCard: () => void;
 }) {
   const role = me?.role;
   const roles = rolesOf(me);
@@ -201,6 +205,7 @@ function Card({ o, col, me, florists, due, onOpen, onPay, onAssign, onEditText }
         {money && due !== null && due > 0 && <div className="bc-pay"><Badge tone={due < o.total ? 'amber' : 'red'}>{due < o.total ? 'DP' : 'Belum bayar'}</Badge> sisa {rp(due)}</div>}
       </div>
       {canEditText(me, o) && <button className="btn ghost small bc-edit" onClick={onEditText} data-testid="btn-edit-teks">Edit kartu &amp; catatan</button>}
+      {col.st === 'siap' && !!o.card_message?.trim() && <button className="btn small bc-edit" onClick={onPrintCard} data-testid="btn-print-ucapan"><Icon name="print" size={15} />Print ucapan</button>}
       {unassigned && canAssign && <button className="btn" onClick={onAssign} data-testid="btn-tunjuk">Tunjuk perangkai</button>}
       {needPay
         ? <button className="btn primary" onClick={onPay} data-testid="btn-bayar-pelunasan">Bayar pelunasan · {rp(due!)}</button>

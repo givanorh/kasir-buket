@@ -3,7 +3,8 @@
 // (mis. Thumbelina 10 tangkai tanpa/dengan Lace). Tingkat dengan satu pilihan dilewati otomatis.
 // v1.13: foto & deskripsi varian di atas pilihan; add-on wajib tampil abu-abu (selalu ikut); owner bisa ganti foto
 // SKU dan menjadikannya thumbnail kartu grup.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { cascade, catalogItem, groupThumb, levelsOf, skuKey, optionLabel, PECAHAN, photoHolder, photoOf, priceItem, RENTAL, type CatalogProduct, type Choice } from '../lib/catalog';
 import { num, rp } from '../lib/format';
 import { resizePhoto, setGroupThumb, setSkuPhoto } from '../lib/photo';
@@ -43,6 +44,7 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
   const isThumb = !!own && !!thumbId && !!holder && skuKey(thumbId) === skuKey(holder.id);
   const desc = (product as (CatalogProduct & { description?: string }) | null)?.description || c?.deskripsi || head?.deskripsi || '';
   const [busyPhoto, setBusyPhoto] = useState(false);
+  const [zoom, setZoom] = useState<string | null>(null);
   async function upload(file?: File) {
     if (!file || !product) return;
     setBusyPhoto(true);
@@ -54,10 +56,11 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
   return (
     <div className="cfg" data-testid="configurator">
       <div className="cfg-media">
-        <div className={`cfg-photo ${photo ? '' : 'ph'} ${photo && !own ? 'borrowed' : ''}`} style={photo ? { backgroundImage: `url(${photo})` } : undefined} data-testid="cfg-foto">
+        <button type="button" className={`cfg-photo ${photo ? '' : 'ph'} ${photo && !own ? 'borrowed' : ''}`} style={photo ? { backgroundImage: `url(${photo})` } : undefined} data-testid="cfg-foto"
+          onClick={() => photo && setZoom(photo)} aria-label={photo ? 'Perbesar foto' : 'Belum ada foto'} disabled={!photo}>
           {!photo && (head?.jenis || '?').slice(0, 1).toUpperCase()}
           {photo && !own && product && <span className="cfg-photo-tag">foto grup</span>}
-        </div>
+        </button>
         <div className="cfg-head">
           <b>{head?.group}</b>
           {desc && <span className="muted small" data-testid="cfg-deskripsi">{desc}</span>}
@@ -146,6 +149,7 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
           </div>
         </div>
       )}
+      {zoom && <PhotoZoom src={zoom} title={product?.name || head?.group || ''} onClose={() => setZoom(null)} />}
       <div className="btns">
         <button className="btn ghost" onClick={onCancel}>Batal</button>
         <button className="btn primary grow" disabled={!product || !!uangInvalid} data-testid="cfg-tambah"
@@ -154,5 +158,21 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
         </button>
       </div>
     </div>
+  );
+}
+
+/** Foto layar penuh (klik di mana saja atau Esc untuk menutup). */
+export function PhotoZoom({ src, title, onClose }: { src: string; title: string; onClose: () => void }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
+  return createPortal(
+    <div className="photo-zoom" onClick={onClose} role="dialog" aria-label={`Foto ${title}`} data-testid="foto-besar">
+      <img src={src} alt={title} />
+      <span>{title}</span>
+    </div>,
+    document.body,
   );
 }

@@ -16,6 +16,8 @@ export interface ThermalPrinterPlugin {
   keepAwake(o: { on: boolean }): Promise<void>;
   /** v1.11: bagikan gambar (base64 PNG) lewat lembar bagikan Android */
   shareImage(o: { data: string; name: string; text?: string }): Promise<void>;
+  /** v1.14: cetak gambar (base64 PNG) satu halaman berukuran widthMm × heightMm lewat layanan cetak Android */
+  printImage(o: { data: string; name?: string; widthMm: number; heightMm: number }): Promise<void>;
 }
 export const ThermalPrinter = registerPlugin<ThermalPrinterPlugin>('ThermalPrinter');
 

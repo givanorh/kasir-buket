@@ -350,9 +350,11 @@ export function groupThumb(items: CatalogProduct[], thumbId?: string): { photo?:
 export function carryOver<T extends { id: string; photo?: string; description?: string }>(fresh: T[], existing: (CatalogProduct & { updated_at?: string })[]): T[] {
   const prev = new Map<string, CatalogProduct>();
   for (const p of [...existing].filter((x) => x.catalog && !x.deleted).sort((a, b) => (a.catalog!.list || '').localeCompare(b.catalog!.list || ''))) {
-    const k = skuKey(p.id);
-    const cur = prev.get(k);
-    prev.set(k, { ...cur, ...p, photo: p.photo || cur?.photo, description: p.description || cur?.description });
+    // kunci = ID SKU dan isi katalog (SKU yang diubah manual di halaman Produk tetap cocok dengan baris impor berikutnya)
+    for (const k of new Set([skuKey(p.id), skuKey(catalogId('0000', { ...p.catalog!, jumlah: p.catalog!.jumlah || 0 }))])) {
+      const cur = prev.get(k);
+      prev.set(k, { ...cur, ...p, photo: p.photo || cur?.photo, description: p.description || cur?.description });
+    }
   }
   const ids = new Set(existing.map((p) => p.id));
   return fresh.map((p) => {
@@ -416,4 +418,80 @@ export function templateGrid(items: CatalogProduct[]): (string | number)[][] {
       c.plastik || '', c.plastik_opsional ? 'Ya' : '', c.sewa ? 'Ya' : '', p.public === false ? 'Tidak' : '', p.description || c.deskripsi || ''];
   });
   return [TEMPLATE_HEADER, ...(rows.length ? rows : EXAMPLE_ROWS)];
+}
+
+// ---------------- v1.14: tambah/ubah SKU daftar harga dari halaman Produk ----------------
+export interface CatalogDraft {
+  jenis: string; bahan: string; levels: string[]; // levels = varian › sub varian › sub varian 2 (kosong diabaikan)
+  jumlah: number; satuan: 'tangkai' | 'lembar'; harga: number;
+  wajib: Addon[]; opsional: Addon[]; plastik: number; plastik_opsional?: boolean; sewa?: boolean; publik?: boolean; deskripsi?: string;
+}
+const trimAll = (a: Addon[]) => a.map((x) => ({ name: clean(x.name), price: Math.max(0, Math.round(Number(x.price) || 0)) })).filter((x) => x.name);
+/** ID SKU = rumus impor (productsFromRows): pl<list>-fnv(jenis|bahan|varian|jumlah|nama add-on wajib). */
+export const catalogId = (list: string, c: Pick<CatalogInfo, 'jenis' | 'bahan' | 'varian' | 'wajib'> & { jumlah?: number }) =>
+  `pl${list}-${fnv([c.jenis, c.bahan, c.varian, c.jumlah || 0].join('|') + '|' + c.wajib.map((w) => w.name).join('+'))}`;
+/** Versi daftar harga yang sedang berlaku (terbaru di antara SKU yang dijual); tanpa SKU = YYMM bulan ini. */
+export function currentList(products: CatalogProduct[], now = new Date()): string {
+  const lists = products.filter((p) => p.catalog && isSellable(p, now.toISOString())).map((p) => p.catalog!.list).sort();
+  return lists.pop() || `${String(now.getFullYear()).slice(2)}${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+/** Pilihan isian bertingkat dari katalog yang ada (untuk dropdown): jenis → bahan → varian › sub varian, nama add-on + harga tersering. */
+export function catalogOptions(products: CatalogProduct[], d: Pick<CatalogDraft, 'jenis' | 'bahan' | 'levels'>) {
+  const cat = products.filter((p) => p.catalog && !p.deleted).map((p) => p.catalog!);
+  const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
+  const sameJ = cat.filter((c) => c.jenis === d.jenis);
+  const sameB = sameJ.filter((c) => c.bahan === d.bahan);
+  const lv = (c: CatalogInfo) => c.varian.split(' · ');
+  const levels = [0, 1, 2].map((k) => uniq((sameB.length ? sameB : sameJ).filter((c) => lv(c).slice(0, k).join(' · ') === d.levels.slice(0, k).join(' · ')).map((c) => lv(c)[k] || '')));
+  const priceOf = new Map<string, Map<number, number>>();
+  for (const c of cat) for (const a of [...c.wajib, ...c.opsional]) {
+    const m = priceOf.get(a.name) || new Map<number, number>();
+    m.set(a.price, (m.get(a.price) || 0) + 1);
+    priceOf.set(a.name, m);
+  }
+  const addons = [...priceOf.entries()].map(([name, m]) => ({ name, price: [...m.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0] })).sort((a, b) => a.name.localeCompare(b.name));
+  return { jenis: uniq(cat.map((c) => c.jenis)), bahan: uniq(sameJ.map((c) => c.bahan)), levels, addons, plastik: uniq(cat.map((c) => String(c.plastik || ''))).map(Number).filter(Boolean) };
+}
+/** Rancangan → produk siap simpan (murni, diuji). `editing` = produk yang diubah (ID, versi, baris dipertahankan). */
+export function buildCatalogProduct(d: CatalogDraft, all: (CatalogProduct & { category_id?: string })[], editing?: CatalogProduct, now = new Date()) {
+  const errors: string[] = [];
+  const jenis = clean(d.jenis), bahan = clean(d.bahan);
+  const varian = d.levels.map(clean).filter(Boolean).join(' · ');
+  if (!jenis) errors.push('Jenis buket wajib diisi');
+  if (!(d.harga > 0)) errors.push('Harga dasar wajib diisi');
+  const wajib = trimAll(d.wajib), opsional = trimAll(d.opsional);
+  const list = editing?.catalog?.list || currentList(all, now);
+  const group = bahan ? `${jenis} · ${bahan}` : jenis;
+  const jumlah = Math.max(0, Math.round(d.jumlah || 0));
+  const id = editing?.id || catalogId(list, { jenis, bahan, varian, jumlah, wajib });
+  const sameKey = all.filter((p) => p.id !== editing?.id && p.catalog?.list === list && !p.deleted && p.catalog.jenis === jenis && p.catalog.bahan === bahan && p.catalog.varian === varian && (p.catalog.jumlah || 0) === jumlah);
+  const clash = sameKey.find((p) => p.catalog!.wajib.map((w) => w.name).join('+') === wajib.map((w) => w.name).join('+'));
+  if (clash) errors.push(`Kombinasi ini sudah ada: ${clash.name}`);
+  const inList = all.filter((p) => p.catalog?.list === list && !p.deleted);
+  const inGroup = inList.filter((p) => p.catalog!.group === group && p.id !== editing?.id);
+  const maxRow = (xs: CatalogProduct[]) => Math.max(0, ...xs.map((p) => p.catalog!.row || 0));
+  // baris baru: setelah SKU terakhir di grupnya (+0,01), atau setelah seluruh daftar bila grup baru
+  const row = editing?.catalog?.row ?? (inGroup.length ? Math.round((maxRow(inGroup) + 0.01) * 100) / 100 : Math.floor(maxRow(inList)) + 1);
+  const satuan = d.satuan === 'lembar' ? 'lembar' as const : 'tangkai' as const;
+  const catalog: CatalogInfo = {
+    list, group, jenis, bahan, varian, jumlah: jumlah || undefined, satuan: jumlah ? satuan : undefined, wajib, opsional,
+    plastik: Math.max(0, Math.round(d.plastik || 0)), plastik_opsional: d.plastik_opsional || undefined, uang: satuan === 'lembar' || undefined, sewa: d.sewa || undefined,
+    deskripsi: editing?.catalog?.deskripsi, row,
+  };
+  const dup = sameKey.length > 0 && wajib.length > 0;
+  const name = [jenis, bahan, varian.replace(/ · /g, ' '), unitLabel(catalog), dup ? `+ ${wajib.map((w) => w.name).join(' + ')}` : ''].filter(Boolean).join(' ');
+  return {
+    errors, id, isNew: !editing, category: { id: `cat-pl-${slug(jenis || 'x')}`, name: jenis },
+    product: { name, price: Math.round(d.harga), type: 'buket' as const, catalog, public: d.publik !== false, ...(d.deskripsi !== undefined ? { description: d.deskripsi } : {}) },
+  };
+}
+/** Rancangan dari produk yang ada (untuk mengubah). */
+export function draftOf(p?: CatalogProduct): CatalogDraft {
+  const c = p?.catalog;
+  return {
+    jenis: c?.jenis || '', bahan: c?.bahan || '', levels: ((v) => [...v, '', '', ''].slice(0, Math.max(3, v.length)))(c?.varian ? c.varian.split(' · ') : []),
+    jumlah: c?.jumlah || 0, satuan: c?.satuan === 'lembar' || c?.uang ? 'lembar' : 'tangkai', harga: p?.price || 0,
+    wajib: c?.wajib.map((a) => ({ ...a })) || [], opsional: c?.opsional.map((a) => ({ ...a })) || [], plastik: c?.plastik || 0,
+    plastik_opsional: c?.plastik_opsional, sewa: c?.sewa, publik: p?.public !== false, deskripsi: (p as { description?: string } | undefined)?.description,
+  };
 }

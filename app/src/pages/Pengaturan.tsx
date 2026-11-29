@@ -21,11 +21,12 @@ import { ROLE_LABEL } from '../lib/labels';
 import type { EngageCfg, Outlet, PrintTarget, ReviewTier, Role, Settings, SurveyQuestion } from '../lib/types';
 import { fmtShort } from '../lib/format';
 import { saveFile } from '../lib/share';
+import { CardTemplatesTab } from '../components/CardPrint';
 
 export default function Pengaturan() {
   const s = useSession();
   const owner = s.user?.role === 'owner';
-  type Tab = 'perangkat' | 'printer' | 'reset' | 'toko' | 'promo' | 'perangkai' | 'survei' | 'pengguna' | 'email' | 'impor' | 'log';
+  type Tab = 'perangkat' | 'printer' | 'reset' | 'toko' | 'promo' | 'perangkai' | 'survei' | 'pengguna' | 'email' | 'impor' | 'kartu' | 'log';
   const [tab, setTab] = useState<Tab>('perangkat');
   const tabs: { value: Tab; label: string }[] = [
     { value: 'perangkat', label: 'Perangkat' },
@@ -33,7 +34,7 @@ export default function Pengaturan() {
     ...(!owner ? [{ value: 'reset', label: 'Reset Password' }] as { value: Tab; label: string }[] : []),
     ...(owner ? [
       { value: 'toko', label: 'Toko & cabang' }, { value: 'promo', label: 'Promo, poin & ongkir' }, { value: 'perangkai', label: 'Perangkai' },
-      { value: 'survei', label: 'Survei' }, { value: 'pengguna', label: 'Staff' }, { value: 'email', label: 'Reset Password' }, { value: 'impor', label: 'Impor Kasir Pintar' }, { value: 'log', label: 'Log server' },
+      { value: 'survei', label: 'Survei' }, { value: 'pengguna', label: 'Staff' }, { value: 'email', label: 'Reset Password' }, { value: 'impor', label: 'Impor Kasir Pintar' }, { value: 'kartu', label: 'Kartu ucapan' }, { value: 'log', label: 'Log server' },
     ] as { value: Tab; label: string }[] : []),
   ];
   return (
@@ -50,6 +51,7 @@ export default function Pengaturan() {
       {tab === 'survei' && owner && <SurveyTab />}
       {tab === 'email' && owner && <EmailTab />}
       {tab === 'impor' && owner && <ImportTab />}
+      {tab === 'kartu' && owner && <CardTemplatesTab />}
       {tab === 'log' && owner && <LogTab />}
       </TabPanel>
     </div>

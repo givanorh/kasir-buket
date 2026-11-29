@@ -1,16 +1,27 @@
-// v1.13: foto produk (dipakai Produk & panel Kasir). JPEG sisi terpanjang 480 px ≈ 25–45 KB per foto.
+// v1.13: foto produk (dipakai Produk & panel Kasir). v1.14: rasio 4:5 (Instagram), 800 × 1000 px ≈ 70–130 KB per foto.
 import { db } from './db';
 import { save, saveMany } from './store';
 import { photoHolder, type CatalogProduct } from './catalog';
 import type { Product, Settings } from './types';
 
-export async function resizePhoto(file: File, size = 480, quality = 0.78): Promise<string> {
+/** Rasio foto produk = rasio potret feed Instagram 4:5 (1080 × 1350). Disimpan 800 × 1000 px agar tajam di panel Kasir. */
+export const PHOTO_RATIO = 4 / 5;
+export const PHOTO_SIZE = { w: 800, h: 1000 };
+
+/** Potong tengah ke 4:5 lalu perkecil (tidak diperbesar) ke maks. 800 × 1000 px, JPEG. */
+export async function resizePhoto(file: File, quality = 0.8): Promise<string> {
   const img = await createImageBitmap(file);
-  const scale = Math.min(1, size / Math.max(img.width, img.height));
+  const r = img.width / img.height;
+  // area sumber 4:5 di tengah gambar
+  const sw = r > PHOTO_RATIO ? img.height * PHOTO_RATIO : img.width;
+  const sh = r > PHOTO_RATIO ? img.height : img.width / PHOTO_RATIO;
+  const k = Math.min(1, PHOTO_SIZE.w / sw);
   const c = document.createElement('canvas');
-  c.width = Math.round(img.width * scale);
-  c.height = Math.round(img.height * scale);
-  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+  c.width = Math.round(sw * k);
+  c.height = Math.round(sh * k);
+  const g = c.getContext('2d')!;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', quality);
 }
 

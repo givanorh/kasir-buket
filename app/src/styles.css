@@ -761,8 +761,16 @@ button.trow:hover, .trow.click:hover { background: #faf9fa }
 .log-view .warn { color: #a86400; }
 
 /* v1.13 foto & deskripsi varian, add-on wajib abu-abu, filter cepat Kasir */
-.cfg-media { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; align-items: start }
-.cfg-photo { position: relative; aspect-ratio: 1; border-radius: 14px; background: var(--line-2) center/cover no-repeat; display: grid; place-items: center; font-size: 34px; font-weight: 800; color: var(--ink-3); overflow: hidden }
+/* v1.14: foto varian besar, rasio potret Instagram 4:5; tinggi = min(56% layar, lebar panel × 1,25) */
+.cs-cfg { container-type: inline-size }
+.cfg-media { display: flex; flex-direction: column; gap: 10px; align-items: stretch }
+.cfg-photo { position: relative; aspect-ratio: 4 / 5; height: 46vh; height: min(56vh, calc(100cqw * 1.25)); width: auto; max-width: 100%; align-self: center; border: 0; padding: 0; border-radius: 16px; background: var(--line-2) center/cover no-repeat; display: grid; place-items: center; font-size: 56px; font-weight: 800; color: var(--ink-3); overflow: hidden; cursor: zoom-in; box-shadow: 0 14px 34px -26px rgba(43, 29, 42, .7) }
+.cfg-photo:disabled { cursor: default; box-shadow: none; height: 120px; aspect-ratio: auto; width: 100% }
+.photo-zoom { position: fixed; inset: 0; z-index: 95; background: rgba(20, 12, 19, .9); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; cursor: zoom-out; animation: fade .15s }
+.photo-zoom img { max-width: 100%; max-height: calc(100vh - 90px); border-radius: 12px; object-fit: contain }
+.photo-zoom span { color: #fff; font-weight: 700 }
+.cs-thumb { grid-area: thumb; width: 48px; height: 60px; border-radius: 9px; background: var(--line-2) center/cover no-repeat; align-self: start }
+.cs-item.has-thumb { grid-template-columns: 48px minmax(0, 1fr) auto; grid-template-areas: "thumb main del" "thumb qty line" }
 .cfg-photo.borrowed { filter: saturate(.75) }
 .cfg-photo-tag { position: absolute; left: 6px; bottom: 6px; font-size: 10.5px; font-weight: 700; background: rgba(255,255,255,.88); color: var(--ink-2); border-radius: 99px; padding: 2px 7px }
 .cfg-head .muted.small { white-space: pre-line }
@@ -775,5 +783,27 @@ button.trow:hover, .trow.click:hover { background: #faf9fa }
 .chips .kf.on .ic { color: inherit }
 .chips .kf-add { border-style: dashed; color: var(--ink-3) }
 .kf-row { display: flex; align-items: center; gap: 6px }
-@media (min-width: 1600px) { .cfg-media { grid-template-columns: 140px minmax(0, 1fr) } }
 .cs-cfg { padding-top: 12px }
+
+/* v1.14 kartu ucapan 55 × 91 mm */
+.card-print { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 20px; align-items: start }
+.card-print-main { display: grid; place-items: center; background: var(--line-2); border-radius: 14px; padding: 16px }
+.card-prev { width: 100%; max-width: 280px; border-radius: 6px; overflow: hidden; box-shadow: 0 10px 30px -18px rgba(43, 29, 42, .6); background: #fff }
+.card-prev.mendatar { max-width: 100% }
+.card-prev img { display: block; width: 100%; height: 100% }
+.card-tpls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
+.card-tpls button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; font-weight: 600; font-size: 13px }
+.card-tpls button.on { border-color: var(--plum) }
+.card-tpls .card-prev { max-width: 90px; box-shadow: none }
+.card-tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px }
+.card-tpl-grid .card { display: flex; flex-direction: column; gap: 10px }
+.card-tpl-grid .card-prev { align-self: center; max-width: 220px }
+@media (max-width: 760px) { .card-print { grid-template-columns: 1fr } .card-print-main .card-prev { max-width: 220px } }
+/* v1.14 isian SKU varian */
+.combo { display: flex; gap: 6px; align-items: center }
+.combo input { flex: 1; min-width: 0 }
+.addon-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 8px; align-items: end }
+.addon-row .icon-btn { margin-bottom: 6px }
+.cat-editor { gap: 12px }
+.photo.ig { width: 112px; height: 140px }
+@media (max-width: 760px) { .cat-editor .cols3 { grid-template-columns: 1fr 1fr } }

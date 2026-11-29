@@ -170,8 +170,13 @@ export default function Kasir() {
       )}
       <div className="cs-list">
         {!cart.length && !config && <div className="cs-empty" data-testid="cart-empty"><Icon name="bag" size={28} /><b>Keranjang kosong</b><span className="muted small">Pilih produk di sebelah kiri. Foto, deskripsi, dan pilihan varian tampil di sini.</span></div>}
-        {cart.map((it, i) => (
-          <div key={`${it.product_id || it.name}-${i}`} className={`cs-item ${flash === i ? 'flash' : ''}`} data-testid="cart-line">
+        {cart.map((it, i) => {
+          const lp = it.product_id ? products.find((x) => x.id === it.product_id) : undefined;
+          // foto SKU; tanpa foto sendiri → thumbnail grup (sama dengan panel pemilih varian)
+          const th = lp ? cardPhoto(lp) || (lp.catalog ? groupThumb(groupItems.get(lp.catalog.group) || [], thumbs[lp.catalog.group]).photo : undefined) : undefined;
+          return (
+          <div key={`${it.product_id || it.name}-${i}`} className={`cs-item ${th ? 'has-thumb' : ''} ${flash === i ? 'flash' : ''}`} data-testid="cart-line">
+            {th && <div className="cs-thumb" style={{ backgroundImage: `url(${th})` }} aria-hidden="true" />}
             <div className="cs-main" onClick={() => {
               const p = it.choice !== undefined || it.parts ? catalogItems.find((x) => x.id === it.product_id) : undefined;
               if (p) setConfig({ group: p.catalog!.group, editIdx: i }); else setEditIdx(i);
@@ -187,7 +192,8 @@ export default function Kasir() {
             <div className="cline">{num(it.qty * it.price - it.discount)}</div>
             <button className="icon-btn cs-del" onClick={() => removeAt(i)} aria-label={`Hapus ${it.name}`} data-testid="line-remove"><Icon name="close" size={14} /></button>
           </div>
-        ))}
+          );
+        })}
       </div>
     </>
   );
