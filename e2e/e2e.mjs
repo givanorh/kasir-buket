@@ -228,6 +228,7 @@ try {
   const pp = await A.getByTestId('print-produksi').textContent();
   assert(/dialog cetak dibuka/.test(pk), 'struk pelanggan → printer kasir');
   assert(/dikirim ke perangkat ruang perangkai/.test(pp), 'tiket produksi → antre ke stasiun ruang perangkai');
+  await A.getByTestId('preview').filter({ hasText: 'SISA TAGIHAN' }).waitFor({ timeout: 5000 }).catch(() => {}); // pembayaran dimuat lewat liveQuery
   const prev = await A.getByTestId('preview').textContent();
   assert(/SISA TAGIHAN/.test(prev) && /DP QRIS/.test(prev), 'struk memuat DP & sisa tagihan');
   await A.screenshot({ path: path.join(SHOTS, '3-berhasil-struk.png') });
@@ -934,6 +935,80 @@ try {
   assert(wa.startsWith('https://wa.me/6285184416864?text=') && decodeURIComponent(wa).includes('Uang 20 lembar') && decodeURIComponent(wa).includes('Nama: Rina'), 'tombol WhatsApp ke nomor cabang dengan ringkasan pesanan');
   await Pg.screenshot({ path: path.join(SHOTS, '30-halaman-pelanggan.png'), fullPage: true });
   await ctxP.close();
+
+  // ---------- v1.13: panel kanan penuh, foto & deskripsi varian, add-on wajib abu-abu, thumbnail, filter, template, log ----------
+  await A.goto(BASE + '/#/kasir');
+  const mkPng = async (color) => Buffer.from(await A.evaluate((c) => { const cv = document.createElement('canvas'); cv.width = 640; cv.height = 480; const g = cv.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 640, 480); g.fillStyle = '#fff'; g.beginPath(); g.arc(320, 240, 120, 0, 7); g.fill(); return cv.toDataURL('image/png').split(',')[1]; }, color), 'base64');
+  const side = await A.getByTestId('cart-side').boundingBox();
+  assert(side && Math.round(side.x + side.width) === 1280 && Math.round(side.y) === 0 && Math.round(side.height) === 800 && (await A.getByTestId('cart-empty').isVisible()),
+    `panel keranjang + pembayaran menempel di kanan dari atas sampai bawah layar (${Math.round(side.width)} × ${Math.round(side.height)} px), tampil walau keranjang kosong`);
+  await A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).click();
+  await cfg.getByRole('button', { name: /^Lace/ }).click();
+  const wajibBtn = cfg.getByTestId('cfg-wajib').getByRole('button');
+  assert(await wajibBtn.isDisabled() && /Lace/.test(await wajibBtn.textContent()) && /20\.000/.test(await wajibBtn.textContent()), 'varian dengan add-on wajib: tombol "✓ Lace 20.000" tampil abu-abu (tidak bisa dilepas)');
+  assert((await cfg.getByTestId('cfg-harga').textContent()).includes('200.000'), 'Hand Bouquet Jute Thumbelina 10 + Lace: 180.000 + 20.000 = Rp 200.000');
+  await cfg.getByTestId('cfg-ganti-foto').locator('input[type=file]').setInputFiles({ name: 'jute.png', mimeType: 'image/png', buffer: await mkPng('#c98aa4') });
+  await A.waitForFunction(() => /data:image\/jpeg/.test(document.querySelector('[data-testid=cfg-foto]')?.style.backgroundImage || ''));
+  assert(true, 'owner mengunggah foto varian dari panel Kasir (diperkecil ke JPEG 480 px)');
+  await cfg.getByTestId('cfg-jadikan-thumb').click();
+  await cfg.getByTestId('cfg-thumb-aktif').waitFor();
+  const juteImg = A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).locator('.pimg');
+  assert(/data:image\/jpeg/.test(await juteImg.evaluate((e) => e.style.background || e.style.backgroundImage)), '"Jadikan foto thumbnail": kartu grup Hand Bouquet · Jute memakai foto varian Lace');
+  await cfg.getByRole('button', { name: /^Tanpa Lace/ }).click();
+  assert(await cfg.getByTestId('cfg-foto').getByText('foto grup').isVisible(), 'varian tanpa foto sendiri menampilkan thumbnail grup dengan tanda "foto grup"');
+  await A.screenshot({ path: path.join(SHOTS, '31-panel-foto-varian.png') });
+  await cfg.getByRole('button', { name: 'Batal' }).click();
+  // buket uang: satu foto untuk semua jumlah lembar
+  await A.getByPlaceholder('Cari buket atau kode').fill('cello uang 10');
+  await A.getByTestId('product-card').filter({ hasText: 'Hand Bouquet Cello Uang 10 lembar' }).click();
+  await cfg.getByTestId('cfg-ganti-foto').locator('input[type=file]').setInputFiles({ name: 'uang.png', mimeType: 'image/png', buffer: await mkPng('#6a9c78') });
+  await A.waitForFunction(() => /data:image\/jpeg/.test(document.querySelector('[data-testid=cfg-foto]')?.style.backgroundImage || ''));
+  await cfg.getByRole('button', { name: 'Batal' }).click();
+  await A.getByPlaceholder('Cari buket atau kode').fill('cello uang');
+  const uangCards = A.getByTestId('product-card').filter({ hasText: 'Hand Bouquet Cello Uang' });
+  const uangPh = await uangCards.evaluateAll((els) => els.map((e) => /data:image\/jpeg/.test(e.querySelector('.pimg').style.background || '')));
+  const uangStore = await A.evaluate(async () => {
+    const req = indexedDB.open('kasir-buket');
+    const dbx = await new Promise((r) => { req.onsuccess = () => r(req.result); });
+    const all = await new Promise((r) => { const q = dbx.transaction('products').objectStore('products').getAll(); q.onsuccess = () => r(q.result); });
+    return all.filter((p) => p.catalog?.uang && p.catalog.group === 'Hand Bouquet · Cello' && p.photo).length;
+  });
+  assert(uangPh.length === 7 && uangPh.every(Boolean) && uangStore === 1, `buket uang: 1 foto tersimpan (${uangStore} record) dipakai ${uangPh.length} SKU Uang 10–50 lembar`);
+  await A.getByPlaceholder('Cari buket atau kode').fill('');
+  // filter cepat: Thumbelina bawaan + terlaris buatan owner
+  await A.getByTestId('kasir-filter').filter({ hasText: 'Thumbelina' }).click();
+  assert((await A.getByTestId('product-card').count()) === 8 && (await A.getByTestId('group-card').count()) === 0, 'filter Thumbelina: 8 SKU dari 6 grup langsung tampil sebagai kartu');
+  await A.screenshot({ path: path.join(SHOTS, '32-filter-thumbelina.png') });
+  await A.getByTestId('filter-atur').click();
+  await A.getByTestId('filter-modal').getByRole('radio', { name: 'Terlaris' }).click();
+  await A.getByTestId('filter-label').fill('Laris');
+  await A.getByTestId('filter-tambah').click();
+  await A.getByTestId('filter-simpan').click();
+  await A.getByTestId('kasir-filter').filter({ hasText: 'Laris' }).click();
+  await A.getByTestId('filter-info').filter({ hasText: /^[1-9]\d* SKU terlaris/ }).waitFor();
+  const laris = await A.getByTestId('product-card').allTextContents();
+  assert(laris.length === 3 && laris.some((t) => t.includes('Round Bouquet Cello Bunga 20 tangkai')) && laris.some((t) => t.includes('Uang 30 lembar')), `filter Terlaris 30 hari: ${laris.length} SKU yang pernah terjual (produk arsip tidak ikut)`);
+  await A.getByRole('button', { name: 'Semua', exact: true }).click();
+  // contoh template daftar harga
+  await A.goto(BASE + '/#/produk');
+  const [dl] = await Promise.all([A.waitForEvent('download'), A.getByTestId('btn-template-harga').click()]);
+  const tpl = fs.readFileSync(await dl.path());
+  assert(tpl.subarray(0, 2).toString() === 'PK' && dl.suggestedFilename().endsWith('.xlsx') && tpl.includes('Harga Dasar') && tpl.includes('Petunjuk') && tpl.includes('Lace=20000'),
+    `tombol Contoh template: ${dl.suggestedFilename()} (${Math.round(tpl.length / 1024)} KB) berisi kolom Harga Dasar, add-on "Nama=harga", lembar Petunjuk`);
+  // log server: galat aplikasi dari perangkat tercatat, owner membacanya di Pengaturan
+  await A.evaluate(() => { setTimeout(() => { throw new Error('uji galat e2e'); }, 0); });
+  await A.waitForTimeout(800);
+  await A.goto(BASE + '/#/pengaturan');
+  await A.getByRole('radio', { name: 'Log server' }).click();
+  await A.getByTestId('log-baris').waitFor();
+  const errLines = await A.getByTestId('log-baris').textContent();
+  assert(/ERROR \[aplikasi\] .*uji galat e2e/.test(errLines) && /vano v1\.13\.0/.test(errLines), 'galat JavaScript di perangkat kasir tercatat di log server (ERROR [aplikasi], akun & versi aplikasi)');
+  await A.getByRole('radio', { name: 'Semua' }).click();
+  await A.getByTestId('log-baris').getByText(/\[sync\] Push vano/).first().waitFor();
+  assert(/INFO  \[proses\] Kasir Buket server v1\.13\.0 berjalan/.test(await A.getByTestId('log-baris').textContent()), 'log harian memuat start server, kiriman data, dan galat');
+  await A.screenshot({ path: path.join(SHOTS, '33-log-server.png') });
+  const logFile = fs.readdirSync(path.join(dataDir, 'logs'));
+  assert(logFile.length === 1 && /^server-\d{4}-\d{2}-\d{2}\.log$/.test(logFile[0]), `berkas log harian di DATA_DIR/logs: ${logFile[0]}`);
   smtp.close();
   console.log('\nSEMUA UJI E2E LULUS');
 } catch (e) {

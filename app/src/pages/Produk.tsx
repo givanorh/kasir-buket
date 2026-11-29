@@ -6,8 +6,11 @@ import { getDeviceConfig, newId, save, saveMany, stockLevels } from '../lib/stor
 import { Empty, Field, Modal, MoneyInput, Seg, toast } from '../components/ui';
 import { Icon } from '../components/icons';
 import { fmtDate } from '../lib/format';
-import { isSellable, parsePriceList, PLASTIK_FREE_MAX, priceItem, productsFromRows, type PriceRow } from '../lib/catalog';
-import { parseXlsxGrid, parseCsv } from '../lib/sheet';
+import { carryOver, isSellable, skuKey, parsePriceList, photoHolder, photoOf, PLASTIK_FREE_MAX, priceItem, productsFromRows, TEMPLATE_GUIDE, templateGrid, type CatalogProduct, type PriceRow } from '../lib/catalog';
+import { parseXlsxGrid, parseCsv, writeXlsx } from '../lib/sheet';
+import { resizePhoto, setGroupThumb, setSkuPhoto } from '../lib/photo';
+import { saveFile } from '../lib/share';
+import { useSession } from '../lib/session';
 import type { Category, Product, ProductType, StockMove } from '../lib/types';
 
 const TYPE_LABEL: Record<ProductType, string> = { buket: 'Buket', addon: 'Add-on', jasa: 'Jasa', bahan: 'Bahan baku' };
@@ -60,6 +63,7 @@ export default function Produk() {
         <Seg value={view} onChange={setView} options={[{ value: 'aktif', label: 'Aktif' }, { value: 'arsip', label: 'Arsip' }, { value: 'semua', label: 'Semua' }]} />
         <button className="btn" onClick={() => setCats(true)}>Kategori</button>
         <button className="btn" onClick={() => setImp(true)} data-testid="btn-impor-harga"><Icon name="upload" size={18} />Impor daftar harga</button>
+        <button className="btn ghost" onClick={() => downloadTemplate(products)} data-testid="btn-template-harga" title="Format ideal: satu baris = satu SKU. Berisi daftar harga yang sedang berlaku; ubah lalu impor kembali.">Contoh template</button>
         <button className="btn primary" onClick={() => setEdit({ id: '', name: '', type: 'buket', price: 0, cost: 0, active: true, category_id: categories[0]?.id })} data-testid="btn-produk-baru">＋ Produk</button>
       </div>
       {fixes.length > 0 && (
@@ -90,7 +94,7 @@ export default function Produk() {
         {!list.length && <Empty>Belum ada produk.</Empty>}
       </div>
       <p className="muted small">Margin = (harga − HPP) ÷ harga. Merah bila di bawah 30% atau HPP lebih besar dari harga jual.</p>
-      {edit && <ProductForm p={edit} categories={categories} onClose={() => setEdit(null)} />}
+      {edit && <ProductForm p={edit} products={products} categories={categories} onClose={() => setEdit(null)} />}
       {adj && <StockAdjust p={adj} current={stock.get(adj.id) || 0} onClose={() => setAdj(null)} />}
       {cats && <CategoryManager categories={categories} onClose={() => setCats(false)} />}
       {imp && <PriceListImport products={products} onClose={() => setImp(false)} />}
@@ -98,23 +102,34 @@ export default function Produk() {
   );
 }
 
-async function resizePhoto(file: File): Promise<string> {
-  const img = await createImageBitmap(file);
-  const size = 320;
-  const scale = Math.min(1, size / Math.max(img.width, img.height));
-  const c = document.createElement('canvas');
-  c.width = Math.round(img.width * scale);
-  c.height = Math.round(img.height * scale);
-  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.72);
+/** v1.13: template daftar harga ideal (.xlsx): lembar "Daftar Harga" berisi SKU yang sedang dijual + lembar "Petunjuk". */
+async function downloadTemplate(products: Product[]) {
+  const now = new Date().toISOString();
+  const items = products.filter((p) => p.catalog && isSellable(p, now)) as (Product & CatalogProduct)[];
+  const x = writeXlsx([
+    { name: 'Daftar Harga', rows: templateGrid(items), widths: [16, 18, 38, 8, 9, 12, 28, 28, 9, 10, 10, 8, 34] },
+    { name: 'Petunjuk', rows: TEMPLATE_GUIDE, widths: [18, 96, 40] },
+  ]);
+  await saveFile(new Blob([x as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `template-daftar-harga${items.length ? '-' + items[0].catalog!.list : ''}.xlsx`);
+  toast(items.length ? `Template berisi ${items.length} SKU daftar harga yang berlaku` : 'Template contoh diunduh');
 }
 
-function ProductForm({ p, categories, onClose }: { p: Product; categories: Category[]; onClose: () => void }) {
+function ProductForm({ p, products, categories, onClose }: { p: Product; products: Product[]; categories: Category[]; onClose: () => void }) {
   const [f, setF] = useState(p);
+  const owner = useSession().user?.role === 'owner';
+  const settings = useLiveQuery(() => db.settings.get('toko'));
+  // v1.13: foto per SKU; buket uang berbagi 1 foto per grup+varian
+  const group = p.catalog ? (products.filter((x) => x.catalog?.group === p.catalog!.group && x.catalog.list === p.catalog!.list && !x.deleted) as (Product & CatalogProduct)[]) : [];
+  const shown = p.catalog ? (f.photo !== p.photo ? f.photo : photoOf(f as CatalogProduct, group)) : f.photo;
+  const holder = p.catalog ? photoHolder(f as Product & CatalogProduct, group) : null;
+  const chosen = p.catalog ? settings?.group_thumbs?.[p.catalog.group] : undefined;
+  const isThumb = !!holder && !!chosen && !!shown && skuKey(chosen) === skuKey(holder.id);
   async function submit() {
     const id = f.id || newId('pr');
-    const { id: _, created_at, updated_at, ...patch } = f;
-    await save<Product>('products', id, patch);
+    const { id: _, created_at, updated_at, photo, ...rest } = f;
+    const photoChanged = photo !== p.photo;
+    if (p.catalog?.uang && photoChanged && photo) await setSkuPhoto(f as Product & CatalogProduct, group as (Product & CatalogProduct)[], photo);
+    await save<Product>('products', id, p.catalog?.uang ? rest : { ...rest, ...(photoChanged || !p.id ? { photo } : {}) });
     toast('Produk disimpan');
     onClose();
   }
@@ -126,10 +141,15 @@ function ProductForm({ p, categories, onClose }: { p: Product; categories: Categ
       </>}>
       <div className="stack">
         <div className="photo-row">
-          <label className="photo" style={{ backgroundImage: f.photo ? `url(${f.photo})` : undefined }}>
-            {!f.photo && 'Foto'}
-            <input type="file" accept="image/*" hidden onChange={async (e) => { const file = e.target.files?.[0]; if (file) setF({ ...f, photo: await resizePhoto(file) }); }} />
-          </label>
+          <div className="stack" style={{ gap: 6 }}>
+            <label className="photo" style={{ backgroundImage: shown ? `url(${shown})` : undefined }} data-testid="produk-foto">
+              {!shown && 'Foto'}
+              <input type="file" accept="image/*" hidden onChange={async (e) => { const file = e.target.files?.[0]; if (file) setF({ ...f, photo: await resizePhoto(file) }); }} />
+            </label>
+            {owner && p.catalog && shown && (isThumb
+              ? <span className="muted small" data-testid="thumb-aktif">Thumbnail grup</span>
+              : <button type="button" className="btn small ghost" onClick={async () => { await setGroupThumb(p.catalog!.group, holder!.id); toast(`Foto ini menjadi thumbnail ${p.catalog!.group}`); }} data-testid="jadikan-thumb">Jadikan foto thumbnail</button>)}
+          </div>
           <div className="grow stack">
             <Field label="Nama produk"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} data-testid="produk-nama" /></Field>
             <Field label="Kode/SKU"><input value={f.sku || ''} onChange={(e) => setF({ ...f, sku: e.target.value })} /></Field>
@@ -148,7 +168,8 @@ function ProductForm({ p, categories, onClose }: { p: Product; categories: Categ
         <label className="check"><input type="checkbox" checked={!!f.track_stock} onChange={(e) => setF({ ...f, track_stock: e.target.checked })} /> Lacak stok (untuk buket siap jual, add-on, bahan)</label>
         {f.track_stock && <Field label="Stok minimum (peringatan)"><input type="number" value={f.min_stock || 0} onChange={(e) => setF({ ...f, min_stock: Number(e.target.value) })} /></Field>}
         <label className="check"><input type="checkbox" checked={f.active !== false} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Aktif (tampil di kasir)</label>
-        <Field label="Deskripsi"><textarea rows={2} value={f.description || ''} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
+        {p.catalog?.uang && <p className="muted small">Buket uang: satu foto dipakai semua SKU {p.catalog.varian} di {p.catalog.group}.</p>}
+        <Field label="Deskripsi" hint={p.catalog ? 'Tampil di panel Kasir saat varian ini dipilih' : undefined}><textarea rows={2} value={f.description || ''} placeholder={p.catalog?.deskripsi || ''} onChange={(e) => setF({ ...f, description: e.target.value })} data-testid="produk-deskripsi" /></Field>
       </div>
     </Modal>
   );
@@ -232,7 +253,7 @@ function PriceListImport({ products, onClose }: { products: Product[]; onClose: 
       const now = new Date().toISOString();
       const writes = [
         ...plan.categories.map((c) => ({ c: 'categories' as const, id: c.id, patch: { name: c.name, sort: c.sort } })),
-        ...plan.products.map(({ id, ...p }) => ({ c: 'products' as const, id, patch: { ...p, valid_from: fromIso > now ? fromIso : null, valid_until: null } })),
+        ...carryOver(plan.products as (typeof plan.products[number] & { photo?: string; description?: string })[], products as CatalogProduct[]).map(({ id, ...p }) => ({ c: 'products' as const, id, patch: { ...p, valid_from: fromIso > now ? fromIso : null, valid_until: null } })),
         ...(archive ? toArchive.map((p) => ({ c: 'products' as const, id: p.id, patch: { valid_until: fromIso } })) : []),
       ];
       await saveMany(writes);
@@ -244,7 +265,8 @@ function PriceListImport({ products, onClose }: { products: Product[]; onClose: 
     <Modal title="Impor daftar harga varian" onClose={onClose} wide
       footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn primary grow" disabled={!plan?.products.length || busy} onClick={publish} data-testid="terbitkan-harga">Terbitkan {plan?.products.length || 0} produk</button></>}>
       <div className="stack" data-testid="impor-harga">
-        <p className="muted small">Format: kolom Jenis, Bahan, Varian, Tangkai, Harga, Add-On Wajib, Harga, Add-On Opsional, Harga, Plastik (tabel papan: Nama Produk, Ukuran, Jenis Sticker, Varian, Tangkai Bunga, Harga, Deskripsi). Sel kosong mengikuti baris di atasnya. Plastik gratis untuk harga dasar ≤ {num(PLASTIK_FREE_MAX)}.</p>
+        <p className="muted small">Format ideal: tombol <b>Contoh template</b> (satu baris = satu SKU: Jenis, Bahan, Varian, Jumlah, Satuan, Harga Dasar, Add-On Wajib, Add-On Opsional, Plastik, Plastik Opsional, Sewa 24 Jam, Publik, Deskripsi). Format lama juga terbaca: Jenis, Bahan, Varian, Tangkai, Harga, Add-On Wajib, Harga, Add-On Opsional, Harga, Plastik (tabel papan: Nama Produk, Ukuran, Jenis Sticker, Varian, Tangkai Bunga, Harga, Deskripsi). Sel kosong mengikuti baris di atasnya. Plastik gratis untuk harga dasar ≤ {num(PLASTIK_FREE_MAX)}. Foto & deskripsi SKU ikut ke versi baru.</p>
+        <button type="button" className="btn small ghost" style={{ alignSelf: 'flex-start' }} onClick={() => downloadTemplate(products)}>Unduh contoh template (.xlsx)</button>
         <input type="file" accept=".xlsx,.csv" onChange={(e) => e.target.files?.[0] && read(e.target.files[0])} data-testid="file-harga" aria-label="Berkas daftar harga" />
         {warn.map((w, i) => <div key={i} className="note warn small">{w}</div>)}
         {plan && (

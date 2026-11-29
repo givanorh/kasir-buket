@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import qrcode from 'qrcode-generator';
 import { db, getMeta, setMeta } from '../lib/db';
 import { cartTotals, minDownPayment, pointsEarned, scheduledQtyOn } from '../lib/calc';
 import { addDays, dayKey, fmtDate, fmtTime, fromLocalInput, memberNo, num, rp, toLocalInput } from '../lib/format';
-import { activeOutletId, activeShift, checkout, getDeviceConfig, openShift, stockLevels, type CheckoutInput, type DeviceConfig } from '../lib/store';
+import { activeOutletId, activeShift, checkout, getDeviceConfig, newId, openShift, save, stockLevels, type CheckoutInput, type DeviceConfig } from '../lib/store';
 import { printOrder, stationHealth, type PrintResult } from '../lib/print';
 import { notify, rowsFromItems, rpS, shareCart, shareDoc, SHARE_FOOTER, storeHeader } from '../lib/share';
 import { buildStruk, buildTiket } from '../lib/print/receipts';
@@ -16,8 +17,8 @@ import { Badge, Field, Modal, MoneyInput, Seg, toast } from '../components/ui';
 import { Icon } from '../components/icons';
 import { ReceiptPreview } from '../components/ReceiptPreview';
 import { useFlorists } from '../lib/staff';
-import type { Fulfillment, Order, OrderItem, Product } from '../lib/types';
-import { groupsOf, isSellable, rentalDueBack, rentalFee, rentalKampus, type CatalogProduct } from '../lib/catalog';
+import type { Fulfillment, Order, OrderItem, Product, Settings } from '../lib/types';
+import { bestSellers, DEFAULT_FILTERS, filterHit, groupThumb, groupsOf, isSellable, photoOf, rentalDueBack, rentalFee, rentalKampus, type CatalogProduct, type KasirFilter } from '../lib/catalog';
 import { Configurator } from '../components/Configurator';
 
 const TINTS = ['#f3dfe6', '#e3ece5', '#efe6dc', '#e2e6f1', '#ece3f0', '#f2ecd8'];
@@ -30,6 +31,7 @@ export default function Kasir() {
   const stock = useLiveQuery(() => stockLevels(), []) || new Map<string, number>();
   const shift = useLiveQuery(async () => (await activeShift()) ?? null, []); // undefined = memuat, null = belum dibuka
   const role = useSession().user?.role;
+  const owner = role === 'owner';
   const [opening, setOpening] = useState<number | null>(null); // null = modal kembalian bawaan dari Pengaturan
   // animasi masuk berurutan hanya saat halaman pertama dibuka, bukan setiap kali mencari/memfilter
   const [enter, setEnter] = useState(true);
@@ -37,8 +39,11 @@ export default function Kasir() {
   const settings = useLiveQuery(() => db.settings.get('toko'));
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
+  // v1.13: filter cepat buatan owner (kata kunci / terlaris)
+  const [flt, setFlt] = useState('');
+  const [fltEdit, setFltEdit] = useState(false);
   const [cart, setCart] = useState<OrderItem[]>([]);
-  // v1.11: keranjang samping. Layar lebar: kolom kanan tetap terbuka selama keranjang berisi.
+  // v1.13: satu panel kanan (keranjang + pembayaran). Layar ≥ 1024 px: menempel di kanan dari atas sampai bawah layar.
   // HP/tablet tegak: laci dari kanan (drawer), terbuka otomatis setiap produk dipilih.
   const [drawer, setDrawer] = useState(false);
   const [flash, setFlash] = useState<number | null>(null);
@@ -51,21 +56,42 @@ export default function Kasir() {
   // v1.12: pemilih varian (daftar harga) di panel samping; editIdx menunjuk baris yang sedang diubah
   const [config, setConfig] = useState<{ group: string; productId?: string; editIdx?: number } | null>(null);
   useEffect(() => { if (!cart.length && !config) setDrawer(false); }, [cart.length, config]);
+  useEffect(() => { if (!cart.length) setPay(null); }, [cart.length]);
+  const gated = shift === null && role !== 'owner';
+  // panel penuh di kanan: isi halaman (termasuk judul atas) diberi ruang selebar panel
+  useEffect(() => {
+    if (gated || shift === undefined) return;
+    document.documentElement.classList.add('kb-pos');
+    return () => document.documentElement.classList.remove('kb-pos');
+  }, [gated, shift === undefined]); // eslint-disable-line
 
   const nowIso = new Date().toISOString().slice(0, 13); // dihitung ulang per jam (daftar harga berlaku mulai tanggal)
   const sellable = useMemo(() => products.filter((p) => p.type !== 'bahan' && isSellable(p)), [products, nowIso]); // eslint-disable-line
   const catalogItems = useMemo(() => sellable.filter((p) => p.catalog) as (Product & CatalogProduct)[], [sellable]);
   const groups = useMemo(() => groupsOf(catalogItems), [catalogItems]);
+  const groupItems = useMemo(() => new Map(groups.map((g) => [g.group, g.items])), [groups]);
+  const thumbs = settings?.group_thumbs || {};
+  const filters = settings?.kasir_filters ?? DEFAULT_FILTERS;
+  const activeF = filters.find((f) => f.id === flt);
+  const sinceIso = useMemo(() => new Date(Date.now() - (activeF?.days || 30) * 86400e3).toISOString(), [activeF?.id, activeF?.days]); // eslint-disable-line
+  const recentOrders = useLiveQuery(() => (activeF?.kind === 'terlaris' ? db.orders.where('created_at').above(sinceIso).toArray() : Promise.resolve([] as Order[])), [activeF?.kind, sinceIso]) || [];
   const s = q.trim().toLowerCase();
   const words = s.split(/\s+/).filter(Boolean);
   const hit = (p: Product) => words.every((w) => p.name.toLowerCase().includes(w) || (p.sku || '').toLowerCase().includes(w));
-  // tanpa kata cari: kartu grup varian + produk biasa; dengan kata cari: SKU varian yang cocok langsung
-  const list = useMemo(() => sellable
+  const filtered = useMemo(() => {
+    if (!activeF) return null;
+    if (activeF.kind === 'terlaris') return bestSellers(recentOrders, sellable, sinceIso, activeF.limit || 12).map((x) => x.product);
+    const qq = activeF.query || activeF.label;
+    return sellable.filter((p) => (p.catalog ? filterHit(p, qq) : qq.toLowerCase().split(/\s+/).filter(Boolean).every((w) => p.name.toLowerCase().includes(w))))
+      .sort((a, b) => (a.catalog?.row ?? 1e6) - (b.catalog?.row ?? 1e6) || a.name.localeCompare(b.name));
+  }, [activeF, sellable, recentOrders, sinceIso]);
+  // tanpa kata cari/filter: kartu grup varian + produk biasa; dengan kata cari/filter: SKU varian yang cocok langsung
+  const list = useMemo(() => (filtered || sellable
     .filter((p) => !p.catalog || words.length > 0)
     .filter((p) => !cat || p.category_id === cat)
-    .filter((p) => !words.length || hit(p))
-    .sort((a, b) => (a.catalog?.row ?? 1e6) - (b.catalog?.row ?? 1e6) || a.name.localeCompare(b.name)), [sellable, q, cat]); // eslint-disable-line
-  const groupCards = words.length ? [] : groups.filter((g) => !cat || g.items[0].category_id === cat);
+    .sort((a, b) => (a.catalog?.row ?? 1e6) - (b.catalog?.row ?? 1e6) || a.name.localeCompare(b.name)))
+    .filter((p) => !words.length || hit(p)), [sellable, q, cat, filtered]); // eslint-disable-line
+  const groupCards = words.length || filtered ? [] : groups.filter((g) => !cat || g.items[0].category_id === cat);
   const usedCats = new Set(sellable.map((p) => p.category_id));
   const inCart = useMemo(() => {
     const m = new Map<string, number>();
@@ -107,13 +133,12 @@ export default function Kasir() {
     }
     setConfig(null);
   }
-  const configItems = config ? catalogItems.filter((p) => p.catalog!.group === config.group) : [];
+  const configItems = config ? groupItems.get(config.group) || [] : [];
   const editing = config?.editIdx !== undefined ? cart[config.editIdx] : undefined;
   const editProduct = editing ? catalogItems.find((p) => p.id === editing.product_id) : config?.productId ? catalogItems.find((p) => p.id === config.productId) : undefined;
-  const showSide = cart.length > 0 || !!config;
+  const cardPhoto = (p: Product) => (p.catalog ? photoOf(p as CatalogProduct, groupItems.get(p.catalog.group) || []) : p.photo);
 
   async function startPay() {
-    setDrawer(false);
     const cfg = storeCfg(settings).engage;
     if (cfg.enabled && cfg.every_n > 0) {
       const n = (await getMeta<number>('engage_count', 0)) + 1;
@@ -123,17 +148,81 @@ export default function Kasir() {
     setPay({ reviewDiscount: 0, survey: {} });
   }
 
-  return (
-    shift === null && role !== 'owner' ? (
-      <div className="gate" data-testid="shift-gate">
-        <div className="gate-mark"><Icon name="shift" size={28} /></div>
-        <h2>Buka shift untuk mulai berjualan</h2>
-        <p className="muted">Kasir hanya bisa dipakai setelah shift dibuka, agar uang di laci bisa direkap saat tutup shift. Owner tetap bisa berjualan tanpa shift.</p>
-        <Field label="Kas awal di laci kasir" hint={`Modal kembalian, biasanya ${rp(storeCfg(settings).drawerFloat)}`}><MoneyInput value={opening ?? storeCfg(settings).drawerFloat} onChange={setOpening} ariaLabel="Kas awal" /></Field>
-        <button className="btn primary big" onClick={async () => { await openShift(opening ?? storeCfg(settings).drawerFloat); toast('Shift dibuka. Selamat berjualan'); }} data-testid="gate-buka-shift">Buka shift</button>
+  if (gated) return (
+    <div className="gate" data-testid="shift-gate">
+      <div className="gate-mark"><Icon name="shift" size={28} /></div>
+      <h2>Buka shift untuk mulai berjualan</h2>
+      <p className="muted">Kasir hanya bisa dipakai setelah shift dibuka, agar uang di laci bisa direkap saat tutup shift. Owner tetap bisa berjualan tanpa shift.</p>
+      <Field label="Kas awal di laci kasir" hint={`Modal kembalian, biasanya ${rp(storeCfg(settings).drawerFloat)}`}><MoneyInput value={opening ?? storeCfg(settings).drawerFloat} onChange={setOpening} ariaLabel="Kas awal" /></Field>
+      <button className="btn primary big" onClick={async () => { await openShift(opening ?? storeCfg(settings).drawerFloat); toast('Shift dibuka. Selamat berjualan'); }} data-testid="gate-buka-shift">Buka shift</button>
+    </div>
+  );
+
+  // isi atas panel: pemilih varian + baris keranjang (tetap tampil saat pembayaran, jumlah masih bisa diubah)
+  const cartBody = (
+    <>
+      {config && (
+        <div className="cs-cfg">
+          <Configurator key={`${config.group}-${config.productId || ''}-${config.editIdx ?? ''}`} items={configItems} owner={owner} thumbId={thumbs[config.group]}
+            initial={editing && editProduct ? { product: editProduct, choice: editing.choice, qty: editing.qty, note: editing.note } : editProduct ? { product: editProduct } : undefined}
+            onAdd={(it) => addConfigured(it, config.editIdx)} onCancel={() => setConfig(null)} />
+        </div>
+      )}
+      <div className="cs-list">
+        {!cart.length && !config && <div className="cs-empty" data-testid="cart-empty"><Icon name="bag" size={28} /><b>Keranjang kosong</b><span className="muted small">Pilih produk di sebelah kiri. Foto, deskripsi, dan pilihan varian tampil di sini.</span></div>}
+        {cart.map((it, i) => (
+          <div key={`${it.product_id || it.name}-${i}`} className={`cs-item ${flash === i ? 'flash' : ''}`} data-testid="cart-line">
+            <div className="cs-main" onClick={() => {
+              const p = it.choice !== undefined || it.parts ? catalogItems.find((x) => x.id === it.product_id) : undefined;
+              if (p) setConfig({ group: p.catalog!.group, editIdx: i }); else setEditIdx(i);
+            }} title="Ubah pilihan, potongan, catatan">
+              <div className="cname">{it.name}</div>
+              <div className="csub">{num(it.price)}{(it.parts || []).filter((p) => p.show !== false).map((p) => ` · +${p.label}`).join('')}{it.discount ? ` · potongan ${num(it.discount)}` : ''}{it.note ? ` · ${it.note}` : ''}</div>
+            </div>
+            <div className="qty">
+              <button onClick={() => setQtyAt(i, it.qty - 1)} disabled={it.qty <= 1} aria-label={`Kurangi ${it.name}`} data-testid="line-minus"><Icon name="minus" size={16} /></button>
+              <input type="number" inputMode="numeric" min={1} value={it.qty} onChange={(e) => setQtyAt(i, Number(e.target.value))} aria-label={`Jumlah ${it.name}`} data-testid="line-qty" />
+              <button onClick={() => setQtyAt(i, it.qty + 1)} disabled={it.qty >= maxOf(it)} aria-label={`Tambah ${it.name}`} data-testid="line-plus"><Icon name="plus" size={16} /></button>
+            </div>
+            <div className="cline">{num(it.qty * it.price - it.discount)}</div>
+            <button className="icon-btn cs-del" onClick={() => removeAt(i)} aria-label={`Hapus ${it.name}`} data-testid="line-remove"><Icon name="close" size={14} /></button>
+          </div>
+        ))}
       </div>
-    ) : (
-    <div className={`pos ${showSide ? 'has-cart' : ''}`}>
+    </>
+  );
+
+  const side = (
+    <>
+      <div className={`cart-scrim ${drawer ? 'open' : ''}`} onClick={() => { setDrawer(false); setConfig(null); }} aria-hidden="true" />
+      <aside className={`cart-side ${drawer ? 'open' : ''} ${pay ? 'paying' : ''}`} aria-label="Keranjang dan pembayaran" data-testid="cart-side">
+        <div className="cs-head">
+          <h2>{pay ? 'Pembayaran' : 'Keranjang'} <span className="muted">{totals.qty} item</span></h2>
+          {cart.length > 0 && !pay && <button className="btn ghost small" onClick={() => { setCart([]); setConfig(null); }}>Kosongkan</button>}
+          <button className="icon-btn cs-close" onClick={() => setDrawer(false)} aria-label="Tutup keranjang"><Icon name="close" /></button>
+        </div>
+        {pay ? (
+          <Checkout items={cart} engage={pay} onClose={() => setPay(null)}
+            onDone={(order, results) => { setPay(null); setCart([]); setConfig(null); setDone({ order, results }); }}>{cartBody}</Checkout>
+        ) : (
+          <>
+            <div className="cs-body">{cartBody}</div>
+            {cart.length > 0 && <div className="cs-foot">
+              <div className="row total"><span>Total</span><b data-testid="cart-total">{rp(totals.total)}</b></div>
+              <div className="btns">
+                <button className="btn ghost cs-more" onClick={() => setDrawer(false)}>Pilih produk lain</button>
+                <button className="btn small" onClick={() => shareCart(cart)} data-testid="bagikan-keranjang"><Icon name="upload" size={16} />Bagikan rincian</button>
+              </div>
+              <button className="btn accent big" onClick={startPay} data-testid="btn-bayar">Bayar · {rp(totals.total)}</button>
+            </div>}
+          </>
+        )}
+      </aside>
+    </>
+  );
+
+  return (
+    <div className="pos">
       <div className="pos-main">
         {shift === null && <div className="note warn">Shift belum dibuka (akun owner tetap bisa berjualan). Rekap kas laci lebih akurat bila shift dibuka di menu <a href="#/shift">Shift</a>.</div>}
         <div className="pos-search">
@@ -142,18 +231,26 @@ export default function Kasir() {
           <StationChip />
         </div>
         <div className="chips scroll">
-          <button className={!cat ? 'on' : ''} onClick={() => setCat('')}>Semua</button>
+          <button className={!cat && !flt ? 'on' : ''} onClick={() => { setCat(''); setFlt(''); }}>Semua</button>
+          {filters.map((f) => (
+            <button key={f.id} className={`kf ${flt === f.id ? 'on' : ''}`} onClick={() => { setFlt(flt === f.id ? '' : f.id); setCat(''); }} data-testid="kasir-filter" title={f.kind === 'terlaris' ? `${f.limit || 12} SKU terlaris ${f.days || 30} hari terakhir` : `Kata kunci: ${f.query || f.label}`}>
+              <Icon name="star" size={14} />{f.label}
+            </button>
+          ))}
+          {owner && <button className="kf-add" onClick={() => setFltEdit(true)} data-testid="filter-atur" title="Atur filter cepat">+ Filter</button>}
           {categories.filter((c) => !c.deleted && usedCats.has(c.id)).sort((a, b) => (a.sort || 0) - (b.sort || 0)).map((c) => (
-            <button key={c.id} className={cat === c.id ? 'on' : ''} onClick={() => setCat(c.id)}>{c.name}</button>
+            <button key={c.id} className={cat === c.id ? 'on' : ''} onClick={() => { setCat(c.id); setFlt(''); }}>{c.name}</button>
           ))}
         </div>
+        {activeF && <div className="muted small" data-testid="filter-info">{activeF.kind === 'terlaris' ? `${list.length} SKU terlaris ${activeF.days || 30} hari terakhir (jumlah terjual dari semua cabang)` : `${list.length} SKU cocok dengan "${activeF.query || activeF.label}"`}</div>}
         <div className={`grid ${enter ? 'enter' : ''}`}>
           {groupCards.map((g, i) => {
             const n = cart.filter((it) => g.items.some((p) => p.id === it.product_id)).reduce((t, it) => t + it.qty, 0);
+            const th = groupThumb(g.items, thumbs[g.group]).photo;
             return (
               <div key={g.group} className={`pwrap ${n ? 'in' : ''} ${config?.group === g.group ? 'cfg-on' : ''}`} style={{ ['--i' as string]: i }} data-testid="group-card">
                 <button className="pcard" onClick={() => { setConfig({ group: g.group }); setDrawer(true); }}>
-                  <div className="pimg ph" style={{ backgroundColor: TINTS[i % TINTS.length] }}>{g.jenis.slice(0, 1).toUpperCase()}</div>
+                  <div className={`pimg ${th ? '' : 'ph'}`} style={th ? { background: `center/cover url(${th})` } : { backgroundColor: TINTS[i % TINTS.length] }}>{!th && g.jenis.slice(0, 1).toUpperCase()}</div>
                   <div className="pinfo">
                     <span className="pname">{g.group}</span>
                     <span className="pprice">mulai {rp(g.min)}</span>
@@ -167,10 +264,11 @@ export default function Kasir() {
           {list.map((p, i) => {
             const st = p.track_stock ? stock.get(p.id) || 0 : null;
             const n = inCart.get(p.id) || 0;
+            const ph = cardPhoto(p);
             return (
               <div key={p.id} className={`pwrap ${n ? 'in' : ''}`} style={{ ['--i' as string]: i }} data-testid="product-card">
                 <button className="pcard" onClick={() => add(p)} disabled={st !== null && st <= 0 && !n}>
-                  <div className={`pimg ${p.photo ? '' : 'ph'}`} style={p.photo ? { background: `center/cover url(${p.photo})` } : { backgroundColor: TINTS[i % TINTS.length] }}>{!p.photo && p.name.slice(0, 1).toUpperCase()}</div>
+                  <div className={`pimg ${ph ? '' : 'ph'}`} style={ph ? { background: `center/cover url(${ph})` } : { backgroundColor: TINTS[i % TINTS.length] }}>{!ph && p.name.slice(0, 1).toUpperCase()}</div>
                   <div className="pinfo">
                     <span className="pname">{p.name}</span>
                     <span className="pprice">{rp(p.price)}</span>
@@ -181,64 +279,18 @@ export default function Kasir() {
               </div>
             );
           })}
-          {!list.length && !groupCards.length && <div className="empty">Belum ada produk. Tambahkan di menu Produk, atau pakai Item custom.</div>}
+          {!list.length && !groupCards.length && <div className="empty">{activeF ? (activeF.kind === 'terlaris' ? 'Belum ada penjualan pada periode ini.' : 'Tidak ada produk yang cocok dengan filter ini.') : 'Belum ada produk. Tambahkan di menu Produk, atau pakai Item custom.'}</div>}
         </div>
       </div>
 
-      {showSide && (
-        <>
-          <div className={`cart-scrim ${drawer ? 'open' : ''}`} onClick={() => { setDrawer(false); setConfig(null); }} aria-hidden="true" />
-          <aside className={`cart-side ${drawer ? 'open' : ''}`} aria-label="Keranjang" data-testid="cart-side">
-            <div className="cs-head">
-              <h2>Keranjang <span className="muted">{totals.qty} item</span></h2>
-              <button className="icon-btn cs-close" onClick={() => setDrawer(false)} aria-label="Tutup keranjang"><Icon name="close" /></button>
-            </div>
-            {config && (
-              <div className="cs-cfg">
-                <Configurator key={`${config.group}-${config.productId || ''}-${config.editIdx ?? ''}`} items={configItems}
-                  initial={editing && editProduct ? { product: editProduct, choice: editing.choice, qty: editing.qty, note: editing.note } : editProduct ? { product: editProduct } : undefined}
-                  onAdd={(it) => addConfigured(it, config.editIdx)} onCancel={() => setConfig(null)} />
-              </div>
-            )}
-            <div className="cs-list">
-              {cart.map((it, i) => (
-                <div key={`${it.product_id || it.name}-${i}`} className={`cs-item ${flash === i ? 'flash' : ''}`} data-testid="cart-line">
-                  <div className="cs-main" onClick={() => {
-                    const p = it.choice !== undefined || it.parts ? catalogItems.find((x) => x.id === it.product_id) : undefined;
-                    if (p) setConfig({ group: p.catalog!.group, editIdx: i }); else setEditIdx(i);
-                  }} title="Ubah pilihan, potongan, catatan">
-                    <div className="cname">{it.name}</div>
-                    <div className="csub">{num(it.price)}{(it.parts || []).filter((p) => p.show !== false).map((p) => ` · +${p.label}`).join('')}{it.discount ? ` · potongan ${num(it.discount)}` : ''}{it.note ? ` · ${it.note}` : ''}</div>
-                  </div>
-                  <div className="qty">
-                    <button onClick={() => setQtyAt(i, it.qty - 1)} disabled={it.qty <= 1} aria-label={`Kurangi ${it.name}`} data-testid="line-minus"><Icon name="minus" size={16} /></button>
-                    <input type="number" inputMode="numeric" min={1} value={it.qty} onChange={(e) => setQtyAt(i, Number(e.target.value))} aria-label={`Jumlah ${it.name}`} data-testid="line-qty" />
-                    <button onClick={() => setQtyAt(i, it.qty + 1)} disabled={it.qty >= maxOf(it)} aria-label={`Tambah ${it.name}`} data-testid="line-plus"><Icon name="plus" size={16} /></button>
-                  </div>
-                  <div className="cline">{num(it.qty * it.price - it.discount)}</div>
-                  <button className="icon-btn cs-del" onClick={() => removeAt(i)} aria-label={`Hapus ${it.name}`} data-testid="line-remove"><Icon name="close" size={14} /></button>
-                </div>
-              ))}
-            </div>
-            {cart.length > 0 && <div className="cs-foot">
-              <div className="row total"><span>Total</span><b data-testid="cart-total">{rp(totals.total)}</b></div>
-              <div className="btns">
-                <button className="btn ghost small" onClick={() => setCart([])}>Kosongkan</button>
-                <button className="btn small" onClick={() => shareCart(cart)} data-testid="bagikan-keranjang"><Icon name="upload" size={16} />Bagikan rincian</button>
-              </div>
-              <button className="btn accent big" onClick={startPay} data-testid="btn-bayar">Bayar · {rp(totals.total)}</button>
-              <button className="btn ghost cs-more" onClick={() => setDrawer(false)}>Pilih produk lain</button>
-            </div>}
-          </aside>
-          {cart.length > 0 && <div className="tag-wrap cs-tag">
-            <div className="cart-tag" data-testid="cart-tag">
-              <button className="tag-open" onClick={() => setDrawer(true)} aria-expanded={drawer} data-testid="cart-open">
-                <span><span className="tag-count">{totals.qty} item · lihat keranjang</span><span className="tag-total">{rp(totals.total)}</span></span>
-              </button>
-            </div>
-          </div>}
-        </>
-      )}
+      {createPortal(side, document.body)}
+      {cart.length > 0 && <div className="tag-wrap cs-tag">
+        <div className="cart-tag" data-testid="cart-tag">
+          <button className="tag-open" onClick={() => setDrawer(true)} aria-expanded={drawer} data-testid="cart-open">
+            <span><span className="tag-count">{totals.qty} item · {pay ? 'lanjut bayar' : 'lihat keranjang'}</span><span className="tag-total">{rp(totals.total)}</span></span>
+          </button>
+        </div>
+      </div>}
 
       {editIdx !== null && cart[editIdx] && (
         <ItemEditor locked={!!cart[editIdx].parts} item={cart[editIdx]} onClose={() => setEditIdx(null)}
@@ -250,13 +302,56 @@ export default function Kasir() {
           onSave={(it) => { setCart((c) => [...c, it]); setFlash(cart.length); setDrawer(true); setCustom(false); }} />
       )}
       {engage && <EngageModal base={cartTotals(cart).subtotal - cartTotals(cart).item_discount} onClose={(r) => { setEngage(false); setPay(r); }} />}
-      {pay && (
-        <Checkout items={cart} engage={pay} onClose={() => setPay(null)}
-          onDone={(order, results) => { setPay(null); setCart([]); setDone({ order, results }); }} />
-      )}
+      {fltEdit && <FilterManager filters={filters} sellable={sellable} onClose={() => setFltEdit(false)} />}
       {done && <Success order={done.order} results={done.results} onClose={() => setDone(null)} />}
     </div>
-    )
+  );
+}
+
+/** v1.13: owner mengatur filter cepat Kasir: kata kunci (mis. Thumbelina) atau terlaris N hari. */
+function FilterManager({ filters, sellable, onClose }: { filters: KasirFilter[]; sellable: Product[]; onClose: () => void }) {
+  const [list, setList] = useState<KasirFilter[]>(filters);
+  const [f, setF] = useState<{ label: string; kind: 'kata' | 'terlaris'; query: string; days: number; limit: number }>({ label: '', kind: 'kata', query: '', days: 30, limit: 12 });
+  const count = (x: { kind: string; label: string; query?: string }) => x.kind === 'kata' ? sellable.filter((p) => p.catalog ? filterHit(p as CatalogProduct, x.query || x.label) : (x.query || x.label).toLowerCase().split(/\s+/).filter(Boolean).every((w) => p.name.toLowerCase().includes(w))).length : null;
+  const n = f.kind === 'kata' && (f.query || f.label).trim() ? count(f) : null;
+  const addOne = () => {
+    const label = f.label.trim() || (f.kind === 'terlaris' ? `Terlaris ${f.days} hari` : f.query.trim());
+    if (!label) return;
+    setList([...list, f.kind === 'kata' ? { id: newId('kf'), label, kind: 'kata', query: (f.query.trim() || label).toLowerCase() } : { id: newId('kf'), label, kind: 'terlaris', days: f.days, limit: f.limit }]);
+    setF({ ...f, label: '', query: '' });
+  };
+  const move = (i: number, d: number) => { const x = [...list]; const j = i + d; if (j < 0 || j >= x.length) return; [x[i], x[j]] = [x[j], x[i]]; setList(x); };
+  async function persist() {
+    await save<Settings>('settings', 'toko', { kasir_filters: list });
+    toast('Filter Kasir disimpan');
+    onClose();
+  }
+  return (
+    <Modal title="Filter cepat Kasir" onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn primary grow" onClick={persist} data-testid="filter-simpan">Simpan {list.length} filter</button></>}>
+      <div className="stack" data-testid="filter-modal">
+        <p className="muted small">Filter tampil sebagai tombol bintang di atas daftar produk Kasir, untuk semua kasir. Kata kunci mencari di nama, grup, dan varian SKU (semua kata harus cocok). Terlaris = SKU dengan jumlah terjual terbanyak dalam N hari terakhir.</p>
+        {list.map((x, i) => (
+          <div key={x.id} className="row kf-row" data-testid="filter-baris">
+            <span className="grow"><b>{x.label}</b> <span className="muted small">{x.kind === 'terlaris' ? `${x.limit || 12} SKU terlaris ${x.days || 30} hari` : `kata kunci "${x.query || x.label}" · ${count(x)} SKU`}</span></span>
+            <button className="icon-btn" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Naikkan">↑</button>
+            <button className="icon-btn" onClick={() => move(i, 1)} disabled={i === list.length - 1} aria-label="Turunkan">↓</button>
+            <button className="btn small danger" onClick={() => setList(list.filter((y) => y.id !== x.id))}>Hapus</button>
+          </div>
+        ))}
+        {!list.length && <div className="muted small">Belum ada filter.</div>}
+        <div className="section-title">Tambah filter</div>
+        <Seg value={f.kind} onChange={(kind) => setF({ ...f, kind })} options={[{ value: 'kata', label: 'Kata kunci' }, { value: 'terlaris', label: 'Terlaris' }]} />
+        <div className="cols">
+          <Field label="Nama tombol"><input value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} placeholder={f.kind === 'kata' ? 'Thumbelina' : `Terlaris ${f.days} hari`} data-testid="filter-label" /></Field>
+          {f.kind === 'kata'
+            ? <Field label="Kata kunci" hint={n !== null ? `${n} SKU cocok` : 'Kosong = sama dengan nama tombol'}><input value={f.query} onChange={(e) => setF({ ...f, query: e.target.value })} placeholder="thumbelina jute" data-testid="filter-kata" /></Field>
+            : <Field label="Periode (hari)"><input type="number" min={1} value={f.days} onChange={(e) => setF({ ...f, days: Math.max(1, Number(e.target.value) || 30) })} /></Field>}
+        </div>
+        {f.kind === 'terlaris' && <Field label="Jumlah SKU ditampilkan"><input type="number" min={1} max={48} value={f.limit} onChange={(e) => setF({ ...f, limit: Math.max(1, Math.min(48, Number(e.target.value) || 12)) })} /></Field>}
+        <button className="btn" onClick={addOne} disabled={f.kind === 'kata' && !(f.label.trim() || f.query.trim())} data-testid="filter-tambah">+ Tambah ke daftar</button>
+      </div>
+    </Modal>
   );
 }
 
@@ -382,7 +477,13 @@ function EngageModal({ base, onClose }: { base: number; onClose: (r: EngageResul
   );
 }
 
-function Checkout({ items, engage, onClose, onDone }: { items: OrderItem[]; engage: EngageResult; onClose: () => void; onDone: (o: Order, r: PrintResult[]) => void }) {
+/**
+ * v1.13: pembayaran menyatu di panel kanan (bukan jendela terpisah). `children` = isi keranjang yang tetap tampil di atas
+ * formulir; tombol Simpan menempel di bawah panel.
+ */
+function Checkout({ items, engage, onClose, onDone, children }: { items: OrderItem[]; engage: EngageResult; onClose: () => void; onDone: (o: Order, r: PrintResult[]) => void; children?: ReactNode }) {
+  const payRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { payRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, []);
   const settings = useLiveQuery(() => db.settings.get('toko'));
   const cfg = storeCfg(settings);
   const florists = useFlorists();
@@ -548,11 +649,10 @@ function Checkout({ items, engage, onClose, onDone }: { items: OrderItem[]; enga
   }
 
   return (
-    <Modal title="Pembayaran" onClose={onClose} wide
-      footer={<><button className="btn" onClick={bagikan} data-testid="bagikan-checkout"><Icon name="upload" size={18} />Bagikan rincian</button><button className="btn primary big grow" disabled={busy || invalid} onClick={submit} data-testid="btn-simpan">
-        {busy ? 'Menyimpan…' : f.payType === 'lunas' ? `Simpan dan cetak · ${rp(t.total)}` : `Simpan pesanan · bayar ${rp(payAmount)}`}
-      </button></>}>
-      <div className="checkout">
+    <>
+    <div className="cs-body">
+      {children}
+      <div className="cs-pay" ref={payRef} data-testid="checkout">
         <div className="stack">
           <div className="section-title">Pelanggan</div>
           <Field label="Nomor HP" hint={!cust && mn ? 'Nomor belum tersimpan: transaksi tetap bisa dilanjutkan. Centang Daftarkan member bila pelanggan setuju.' : undefined}>
@@ -666,7 +766,6 @@ function Checkout({ items, engage, onClose, onDone }: { items: OrderItem[]; enga
         <div className="stack">
           <div className="section-title">Ringkasan</div>
           <div className="sum">
-            {items.map((it, i) => <div key={i} className="row muted"><span>{it.qty}× {it.name}</span><span>{num(it.qty * it.price - it.discount)}</span></div>)}
             <div className="row"><span>Subtotal</span><span>{rp(t.subtotal - t.item_discount)}</span></div>
             <div className="row"><span>Diskon</span><MoneyInput value={f.disc} onChange={(disc) => setF({ ...f, disc })} ariaLabel="Diskon transaksi" /></div>
             {engage.reviewDiscount > 0 && <div className="row"><span>Diskon ulasan{engage.reviewTier ? ` (${engage.reviewTier})` : ' Google Maps'}</span><span>−{rp(engage.reviewDiscount)}</span></div>}
@@ -699,7 +798,18 @@ function Checkout({ items, engage, onClose, onDone }: { items: OrderItem[]; enga
           )}
         </div>
       </div>
-    </Modal>
+    </div>
+    <div className="cs-foot">
+      <div className="row total"><span>Total{fee ? ' + ongkir' : ''}</span><b>{rp(t.total)}</b></div>
+      <div className="btns">
+        <button className="btn ghost small" onClick={onClose} data-testid="kembali-keranjang">Kembali ke keranjang</button>
+        <button className="btn small" onClick={bagikan} data-testid="bagikan-checkout"><Icon name="upload" size={16} />Bagikan rincian</button>
+      </div>
+      <button className="btn primary big" disabled={busy || invalid} onClick={submit} data-testid="btn-simpan">
+        {busy ? 'Menyimpan…' : f.payType === 'lunas' ? `Simpan dan cetak · ${rp(t.total)}` : `Simpan pesanan · bayar ${rp(payAmount)}`}
+      </button>
+    </div>
+    </>
   );
 }
 

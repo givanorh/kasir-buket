@@ -82,7 +82,7 @@ export function priceItem(c: CatalogInfo, base: number, ch: Choice = {}): Priced
   return { unit, base, parts, spec, cost };
 }
 
-export interface CatalogProduct { id: string; name: string; price: number; cost?: number; catalog?: CatalogInfo; active?: boolean; deleted?: boolean; valid_from?: string | null; valid_until?: string | null; type?: string; sku?: string }
+export interface CatalogProduct { id: string; name: string; price: number; cost?: number; catalog?: CatalogInfo; active?: boolean; deleted?: boolean; valid_from?: string | null; valid_until?: string | null; type?: string; sku?: string; photo?: string; description?: string; public?: boolean }
 
 /** Baris keranjang dari produk katalog + pilihan. */
 export function catalogItem(p: CatalogProduct, ch: Choice = {}, qty = 1): OrderItem {
@@ -149,7 +149,16 @@ export function optionLabel(value: string, options: { value: string }[]): string
 }
 
 // ---------------- pembaca daftar harga (Excel) ----------------
-export interface PriceRow { row: number; jenis: string; bahan: string; varian: string; jumlah: number; satuan: 'tangkai' | 'lembar'; harga: number; wajib: Addon[]; opsional: Addon[]; plastik: number; plastik_opsional?: boolean; deskripsi?: string; uang?: boolean; sewa?: boolean }
+export interface PriceRow { row: number; jenis: string; bahan: string; varian: string; jumlah: number; satuan: 'tangkai' | 'lembar'; harga: number; wajib: Addon[]; opsional: Addon[]; plastik: number; plastik_opsional?: boolean; deskripsi?: string; uang?: boolean; sewa?: boolean; publik?: false }
+
+/** "Lace=20000; Pita=5000" → [{Lace, 20000}, {Pita, 5000}]; "Edelweiss=Gratis" → harga 0. */
+export function parseAddons(s: string): Addon[] {
+  return String(s || '').split(/\s*;\s*/).map((x) => x.trim()).filter(Boolean).map((x) => {
+    const m = x.match(/^(.*?)\s*[=:]\s*([^=:]*)$/);
+    return m ? { name: m[1].trim(), price: money(m[2]) ?? 0 } : { name: x, price: 0 };
+  }).filter((a) => a.name);
+}
+export const formatAddons = (a: Addon[]) => a.map((x) => `${x.name}=${x.price}`).join('; ');
 
 const clean = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
 const money = (v: unknown): number | null => {
@@ -170,7 +179,7 @@ const isMoneyVarian = (s: string) => /\b(uang|money)\b/i.test(s);
 export function parsePriceList(grid: string[][]): { rows: PriceRow[]; warnings: string[] } {
   const rows: PriceRow[] = [];
   const warnings: string[] = [];
-  let mode: 0 | 1 | 2 = 0;
+  let mode: 0 | 1 | 2 | 3 = 0;
   let col: Record<string, number> = {};
   let ctx: Record<string, string> = {};
   let lembar = false;
@@ -179,6 +188,14 @@ export function parsePriceList(grid: string[][]): { rows: PriceRow[]; warnings: 
     const r = grid[i] || [];
     const cells = r.map(clean);
     const low = cells.map((x) => x.toLowerCase());
+    // v1.13: format datar (template "Contoh template"): satu baris = satu SKU, judul kolom "Harga Dasar"
+    if (low.includes('jenis') && low.includes('harga dasar')) {
+      mode = 3; ctx = {};
+      const f = (re: RegExp) => low.findIndex((x) => re.test(x));
+      col = { jenis: low.indexOf('jenis'), bahan: low.indexOf('bahan'), varian: low.indexOf('varian'), jumlah: f(/^jumlah$|tangkai|lembar/), satuan: low.indexOf('satuan'), harga: low.indexOf('harga dasar'),
+        wajib: f(/add-?on wajib/), opsional: f(/add-?on opsional/), plastik: low.indexOf('plastik'), plastikOps: f(/plastik opsional/), sewa: f(/^sewa/), publik: low.indexOf('publik'), deskripsi: low.indexOf('deskripsi') };
+      continue;
+    }
     if (low.includes('jenis') && low.includes('harga') && low.includes('varian')) {
       mode = 1; ctx = {}; lembar = false;
       const hargaIdx = low.map((x, k) => (x === 'harga' ? k : -1)).filter((k) => k >= 0);
@@ -191,6 +208,24 @@ export function parsePriceList(grid: string[][]): { rows: PriceRow[]; warnings: 
       continue;
     }
     if (!mode) continue;
+    if (mode === 3) {
+      const j = get(r, 'jenis'), b = get(r, 'bahan');
+      if (j) { ctx = { jenis: j }; }
+      if (b || j) ctx.bahan = b;
+      const harga = money(get(r, 'harga'));
+      if (harga === null) continue;
+      const varian = get(r, 'varian').split(/\s*(?:>|·)\s*/).filter(Boolean).join(' · ');
+      if (!ctx.jenis) { warnings.push(`Baris ${i + 1}: Jenis kosong, dilewati`); continue; }
+      const satuan = /lembar/i.test(get(r, 'satuan')) ? 'lembar' as const : 'tangkai' as const;
+      const yes = (k: string) => /^(ya|y|yes|1|true|✓|v)$/i.test(get(r, k));
+      rows.push({
+        row: i + 1, jenis: ctx.jenis, bahan: ctx.bahan || '', varian, jumlah: Number(get(r, 'jumlah').replace(/[^\d]/g, '')) || 0, satuan, harga,
+        wajib: parseAddons(get(r, 'wajib')), opsional: parseAddons(get(r, 'opsional')), plastik: money(get(r, 'plastik')) ?? 0,
+        plastik_opsional: yes('plastikOps') || undefined, uang: satuan === 'lembar' || undefined, sewa: yes('sewa') || undefined,
+        deskripsi: get(r, 'deskripsi') || undefined, publik: col.publik >= 0 && /^(tidak|no|n|0|false)$/i.test(get(r, 'publik')) ? false : undefined,
+      });
+      continue;
+    }
     if (low.some((x) => /jumlah lembar uang/.test(x))) { lembar = true; continue; }
     if (mode === 1) {
       const j = get(r, 'jenis'), b = get(r, 'bahan'), v = get(r, 'varian');
@@ -223,7 +258,7 @@ export function parsePriceList(grid: string[][]): { rows: PriceRow[]; warnings: 
   // plastik kosong pada varian yang boleh memakai plastik (Jilbab): jadi opsi pelanggan dengan nilai plastik umum
   const vals = rows.map((r) => r.plastik).filter((x) => x > 0);
   const common = vals.sort((a, b) => vals.filter((v) => v === b).length - vals.filter((v) => v === a).length)[0] || 0;
-  for (const r of rows) if (!r.plastik && /jilbab|hijab/i.test(r.varian) && common) { r.plastik = common; r.plastik_opsional = true; }
+  for (const r of rows) if (mode !== 3 && !r.plastik && /jilbab|hijab/i.test(r.varian) && common) { r.plastik = common; r.plastik_opsional = true; }
   if (!rows.length) warnings.push('Tidak ada baris harga yang terbaca. Pastikan judul kolom "Jenis", "Varian", "Harga" ada.');
   return { rows, warnings };
 }
@@ -253,7 +288,7 @@ export function productsFromRows(rows: PriceRow[], list: string) {
     };
     const name = [r.jenis, r.bahan, r.varian.replace(/ · /g, ' '), unitLabel(c), dup ? `+ ${r.wajib.map((w) => w.name).join(' + ')}` : ''].filter(Boolean).join(' ');
     const id = `pl${list}-${fnv(key(r) + '|' + r.wajib.map((w) => w.name).join('+'))}`;
-    return { id, name, price: r.harga, cost: 0, type: 'buket' as const, category_id: cats.get(r.jenis)!.id, active: true, public: true, catalog: c };
+    return { id, name, price: r.harga, cost: 0, type: 'buket' as const, category_id: cats.get(r.jenis)!.id, active: true, public: r.publik !== false, catalog: c };
   });
   return { products, categories: [...cats.values()] };
 }
@@ -285,4 +320,100 @@ export function rentalFines(f: FineInput) {
   const periods = f.lateMs > 0 ? Math.ceil(f.lateMs / (24 * 3600e3)) : 0;
   if (periods && f.perDay > 0) lines.push({ label: `Terlambat ${periods} × 24 jam × ${rpN(f.perDay)}`, amount: periods * f.perDay });
   return { lines, total: lines.reduce((s, l) => s + l.amount, 0), periods };
+}
+
+// ---------------- v1.13: foto varian, thumbnail grup, filter Kasir, template daftar harga ----------------
+/** Kunci SKU lintas versi daftar harga: "pl2612-abc" dan "pl2701-abc" adalah SKU yang sama. */
+export const skuKey = (id: string) => id.replace(/^pl\d{4}-/, '');
+const sameMoney = (a: CatalogProduct, b: CatalogProduct) => !!a.catalog?.uang && !!b.catalog?.uang && a.catalog.group === b.catalog.group && a.catalog.varian === b.catalog.varian;
+const byRow = <T extends CatalogProduct>(xs: T[]) => [...xs].sort((a, b) => (a.catalog?.row ?? 0) - (b.catalog?.row ?? 0));
+
+/** Produk yang menyimpan foto: SKU itu sendiri; buket uang (Money Flower / Uang) berbagi satu foto per grup+varian, disimpan di SKU baris teratas. */
+export function photoHolder<T extends CatalogProduct>(p: T, items: T[]): T {
+  if (!p.catalog?.uang) return p;
+  return byRow(items.filter((x) => sameMoney(x, p)))[0] || p;
+}
+/** Foto yang ditampilkan untuk satu SKU (undefined bila belum ada). */
+export function photoOf(p: CatalogProduct, items: CatalogProduct[]): string | undefined {
+  if (!p.catalog?.uang) return p.photo || undefined;
+  return p.photo || byRow(items.filter((x) => sameMoney(x, p))).find((x) => x.photo)?.photo || undefined;
+}
+/** Thumbnail kartu grup: SKU pilihan owner (cocok lintas versi daftar harga), atau foto SKU pertama yang punya foto. */
+export function groupThumb(items: CatalogProduct[], thumbId?: string): { photo?: string; productId?: string } {
+  const pick = thumbId ? items.find((p) => p.id === thumbId) || items.find((p) => skuKey(p.id) === skuKey(thumbId)) : undefined;
+  const ph = pick && photoOf(pick, items);
+  if (pick && ph) return { photo: ph, productId: pick.id };
+  const first = byRow(items).find((p) => photoOf(p, items));
+  return first ? { photo: photoOf(first, items), productId: first.id } : {};
+}
+/** Impor versi baru: foto, deskripsi, dan status publik ikut dari SKU yang sama di versi sebelumnya. */
+export function carryOver<T extends { id: string; photo?: string; description?: string }>(fresh: T[], existing: (CatalogProduct & { updated_at?: string })[]): T[] {
+  const prev = new Map<string, CatalogProduct>();
+  for (const p of [...existing].filter((x) => x.catalog && !x.deleted).sort((a, b) => (a.catalog!.list || '').localeCompare(b.catalog!.list || ''))) {
+    const k = skuKey(p.id);
+    const cur = prev.get(k);
+    prev.set(k, { ...cur, ...p, photo: p.photo || cur?.photo, description: p.description || cur?.description });
+  }
+  const ids = new Set(existing.map((p) => p.id));
+  return fresh.map((p) => {
+    if (ids.has(p.id)) return p; // ID sama = versi sama: data lama tidak disentuh (patch tanpa foto)
+    const o = prev.get(skuKey(p.id));
+    return o ? { ...p, ...(o.photo && !p.photo ? { photo: o.photo } : {}), ...(o.description && !p.description ? { description: o.description } : {}) } : p;
+  });
+}
+
+/** Filter Kasir buatan owner: kata kunci (semua kata harus cocok) atau terlaris N hari. */
+export interface KasirFilter { id: string; label: string; kind: 'kata' | 'terlaris'; query?: string; days?: number; limit?: number }
+export const DEFAULT_FILTERS: KasirFilter[] = [{ id: 'f-thumbelina', label: 'Thumbelina', kind: 'kata', query: 'thumbelina' }];
+export function filterHit(p: CatalogProduct, query: string): boolean {
+  const hay = `${p.name} ${p.sku || ''} ${p.catalog?.group || ''} ${p.catalog?.varian || ''}`.toLowerCase();
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return words.length > 0 && words.every((w) => hay.includes(w));
+}
+/** SKU terlaris: Σ qty per SKU (lintas versi daftar harga) dari pesanan tidak batal sejak `sinceIso`, dipetakan ke produk yang dijual sekarang. */
+export function bestSellers<T extends CatalogProduct>(orders: { created_at?: string; void?: boolean; items: { product_id?: string; qty: number }[] }[], sellable: T[], sinceIso: string, limit = 12): { product: T; qty: number }[] {
+  const qty = new Map<string, number>();
+  for (const o of orders) {
+    if (o.void || !o.created_at || o.created_at < sinceIso) continue;
+    for (const it of o.items || []) if (it.product_id) qty.set(skuKey(it.product_id), (qty.get(skuKey(it.product_id)) || 0) + it.qty);
+  }
+  return sellable.map((product) => ({ product, qty: qty.get(skuKey(product.id)) || 0 })).filter((x) => x.qty > 0)
+    .sort((a, b) => b.qty - a.qty || (a.product.catalog?.row ?? 0) - (b.product.catalog?.row ?? 0)).slice(0, limit);
+}
+
+/** Judul kolom template daftar harga ideal (format datar, satu baris = satu SKU). */
+export const TEMPLATE_HEADER = ['Jenis', 'Bahan', 'Varian', 'Jumlah', 'Satuan', 'Harga Dasar', 'Add-On Wajib', 'Add-On Opsional', 'Plastik', 'Plastik Opsional', 'Sewa 24 Jam', 'Publik', 'Deskripsi'];
+export const TEMPLATE_GUIDE: string[][] = [
+  ['Kolom', 'Isi', 'Contoh'],
+  ['Jenis', 'Wajib. Jenis produk; menjadi kategori di Kasir.', 'Hand Bouquet'],
+  ['Bahan', 'Bahan pembungkus. Jenis + Bahan = satu kartu grup di Kasir.', 'Cello'],
+  ['Varian', 'Pilihan bertingkat dipisah tanda >. Kosongkan bila tidak ada.', '25 cm > Cutting Sticker XL > Full Bunga'],
+  ['Jumlah', 'Angka tangkai bunga atau lembar uang.', '10'],
+  ['Satuan', 'tangkai, atau lembar untuk buket uang (pelanggan memilih uang sendiri / dari toko).', 'tangkai'],
+  ['Harga Dasar', 'Wajib. Angka tanpa titik/Rp. Patokan DP 50% (≥ 300.000) dan plastik gratis (≤ 300.000).', '150000'],
+  ['Add-On Wajib', 'Selalu ikut dihitung. Nama=harga, beberapa dipisah ;', 'Lace=20000; Pita=5000'],
+  ['Add-On Opsional', 'Dipilih pelanggan. Nama=harga, beberapa dipisah ;', 'Edelweiss + Tile=50000'],
+  ['Plastik', 'Harga plastik. Gratis & tidak ditulis bila harga dasar ≤ 300.000. Kosong = tanpa plastik.', '5000'],
+  ['Plastik Opsional', 'Ya bila pelanggan boleh memilih tanpa plastik (mis. Jilbab).', 'Ya'],
+  ['Sewa 24 Jam', 'Ya untuk produk sewa: Harga Dasar = tarif per 24 jam.', 'Ya'],
+  ['Publik', 'Tidak = disembunyikan dari halaman pemesanan pelanggan /pesan. Kosong = tampil.', 'Tidak'],
+  ['Deskripsi', 'Keterangan yang tampil di panel Kasir dan halaman /pesan.', 'Bunga segar, wrapping 2 lapis'],
+  ['', '', ''],
+  ['Aturan', 'Satu baris = satu SKU (kombinasi varian + jumlah + add-on wajib). Jenis/Bahan kosong mengikuti baris di atasnya.', ''],
+  ['', 'Impor ulang dengan tanggal berlaku baru membuat versi baru; versi lama diarsipkan, histori transaksi tetap, foto & deskripsi ikut pindah.', ''],
+];
+const EXAMPLE_ROWS: (string | number)[][] = [
+  ['Hand Bouquet', 'Cello', 'Bunga Biasa', 3, 'tangkai', 35000, '', '', 3000, '', '', '', 'Contoh baris'],
+  ['Hand Bouquet', 'Jute', 'Thumbelina', 10, 'tangkai', 120000, 'Lace=20000', '', 3000, '', '', '', ''],
+  ['Hand Bouquet', 'Cello', 'Uang', 20, 'lembar', 90000, 'Bunga 3 kuntum=15000', '', 3000, '', '', '', ''],
+  ['Papan Ucapan', '(Sewa) Acrylic', '50 x 80cm 2mm > Biasa > Full Bunga', 10, 'tangkai', 50000, '', '', '', '', 'Ya', '', 'Wajib meninggalkan kartu identitas'],
+];
+/** Isi lembar "Daftar Harga": katalog yang sedang dijual (urut baris), atau contoh bila belum ada. */
+export function templateGrid(items: CatalogProduct[]): (string | number)[][] {
+  const rows = byRow(items.filter((p) => p.catalog)).map((p) => {
+    const c = p.catalog!;
+    return [c.jenis, c.bahan, c.varian.split(' · ').join(' > '), c.jumlah || '', c.jumlah ? c.satuan || 'tangkai' : '', p.price, formatAddons(c.wajib), formatAddons(c.opsional),
+      c.plastik || '', c.plastik_opsional ? 'Ya' : '', c.sewa ? 'Ya' : '', p.public === false ? 'Tidak' : '', p.description || c.deskripsi || ''];
+  });
+  return [TEMPLATE_HEADER, ...(rows.length ? rows : EXAMPLE_ROWS)];
 }

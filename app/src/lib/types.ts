@@ -35,6 +35,10 @@ export interface Settings extends Base {
   drawer_float?: number;
   /** v1.9: kas kecil di laci meja kamar. target = jumlah tetap (bawaan 500.000); anchors[outlet] = saldo hasil hitung owner */
   petty?: { target?: number; anchors?: Record<string, PettyAnchor> };
+  /** v1.13: thumbnail kartu grup di Kasir: nama grup → ID SKU yang fotonya dipakai */
+  group_thumbs?: Record<string, string>;
+  /** v1.13: filter cepat di Kasir buatan owner (mis. Thumbelina, Terlaris 30 hari) */
+  kasir_filters?: import('./catalog').KasirFilter[];
 }
 
 /** Titik awal saldo kas kecil: saldo = opening + Σ masuk − Σ keluar (laci meja kamar) sejak `at`. */

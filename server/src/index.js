@@ -21,9 +21,10 @@ import { sendMail } from './smtp.js';
 import { expandMapsUrl, roadDistanceKm, orsDistanceKm } from './geo.js';
 import { createNotifier } from './notify.js';
 import { createEventSync, KINDS as EV_KINDS } from './evsync.js';
+import { createLogger } from './log.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '1.12.0';
+export const VERSION = '1.13.0';
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const ROLES = ['owner', 'kasir', 'perangkai'];
@@ -105,7 +106,10 @@ export function createServer(opts = {}) {
   const tokenDays = Number(process.env.TOKEN_DAYS || 180);
   const store = opts.store || openDb(dataDir);
   const { db } = store;
+  // v1.13: log berkas harian (data/logs/server-YYYY-MM-DD.log) untuk melacak galat sejak sistem dipakai.
+  const log = opts.log || createLogger(dataDir, { echo: !!opts.logEcho });
   const limiter = createLimiter();
+  const clientLogLimiter = createLimiter(30, 10 * 60 * 1000); // per perangkat: 30 laporan galat / 10 menit
   const forgotLimiter = createLimiter(3, 15 * 60 * 1000);
   const selfResetLimiter = createLimiter(5, 15 * 60 * 1000); // per akun: 5 kali salah → kunci 15 menit
   const sendMailFn = opts.sendMail || sendMail;
@@ -322,7 +326,7 @@ export function createServer(opts = {}) {
         text: `Halo ${u.name},\n\nKata sandi akun "${u.username}" di ${storeName()} sudah direset atas permintaan Anda dari menu Pengaturan › Reset Password.\n\nKata sandi baru:\n\n    ${pw}\n\nGunakan saat masuk berikutnya. Perangkat yang sedang masuk tidak ikut keluar. Bila Anda tidak meminta reset ini, segera hubungi owner.\n`,
       });
     } catch (e) {
-      console.error('Kirim sandi baru gagal:', e.message);
+      log.error('email', 'Kirim sandi baru gagal', `${u.username}: ${e.message}`);
       throw new HttpError(502, 'Email gagal dikirim, kata sandi lama tetap berlaku. Owner perlu memeriksa Pengaturan › Reset Password.');
     }
     store.tx(() => {
@@ -374,12 +378,12 @@ export function createServer(opts = {}) {
     return { storeName: s.store_name || 'Kasir Buket', address: o.address || s.address || '' };
   }
   const notifier = createNotifier({
-    store, sendMail: (cfg, msg) => sendMailFn(cfg, msg), smtpConfig: emailConfig, storeInfo,
+    store, sendMail: (cfg, msg) => sendMailFn(cfg, msg), smtpConfig: emailConfig, storeInfo, log: (msg) => log.warn('notifikasi', msg),
     now: opts.now, delayMs: opts.notifyDelayMs ?? Number(process.env.NOTIFY_DELAY_MS ?? 15000),
   });
 
   const evsync = createEventSync({ store, smtpConfig: emailConfig, storeName, now: opts.now });
-  const evReconcileAll = () => { try { evsync.reconcileAll(); } catch (e) { console.error('Sinkron kalender event:', e.message); } };
+  const evReconcileAll = () => { try { evsync.reconcileAll(); } catch (e) { log.error('kalender', 'Sinkron kalender event gagal', e.stack || e.message); } };
 
   /** Kalender event toko → Google Calendar owner (email akun owner + email tambahan). */
   function handleCalsync(user, method, parts, body) {
@@ -528,7 +532,7 @@ export function createServer(opts = {}) {
       });
     } catch (e) {
       q.delCode.run(u.id);
-      console.error('Kirim email reset gagal:', e.message);
+      log.error('email', 'Kirim email reset gagal', `${u.username}: ${e.message}`);
       throw new HttpError(502, 'Email gagal dikirim. Owner perlu memeriksa Pengaturan › Reset Password.');
     }
     return { ...generic, to: maskEmail(u.email) };
@@ -642,6 +646,7 @@ export function createServer(opts = {}) {
     const u = q.userByName.get(uname);
     if (!u || !u.active || !verifyPassword(body.password || '', u.pass)) {
       limiter.fail(key);
+      log.warn('login', 'Login gagal', `username=${uname.slice(0, 40)} ip=${req.socket.remoteAddress}${u && !u.active ? ' (akun nonaktif)' : ''}`);
       throw new HttpError(401, 'Username atau kata sandi salah');
     }
     limiter.reset(key);
@@ -765,8 +770,27 @@ export function createServer(opts = {}) {
         to: ow.email,
         subject: `Persetujuan pembatalan ${o.no} (${rp(o.total)})`,
         text: `Halo ${ow.name},\n\n${cr.by_name} mengajukan pembatalan pesanan ${o.no} yang sudah lunas.\n\nPelanggan: ${o.customer_name || 'Umum'}\nTotal: ${rp(o.total)}\nItem: ${(o.items || []).map((i) => `${i.qty}x ${i.name}`).join(', ')}\nAlasan: ${cr.reason}\n\nBuka aplikasi › Pesanan untuk menyetujui atau menolak.\n\n${storeName()}\n`,
-      }).catch((e) => console.error('Email persetujuan pembatalan gagal:', e.message));
+      }).catch((e) => log.error('email', 'Email persetujuan pembatalan gagal', `${o.no}: ${e.message}`));
     }
+  }
+
+  const orderNo = (id) => { try { const r = q.getRec.get('orders', id); return (r && JSON.parse(r.data).no) || id; } catch { return id; } };
+  const clip = (v, n) => String(v ?? '').slice(0, n);
+  /** v1.13: laporan galat dari aplikasi (layar putih, galat JS) masuk ke log server agar bisa dilacak dari satu tempat. */
+  function handleClientLog(user, body) {
+    const key = user.deviceId || user.id;
+    if (clientLogLimiter.blocked(key)) return { ok: false, limited: true };
+    clientLogLimiter.fail(key);
+    const lvl = body.level === 'warn' ? 'warn' : 'error';
+    log[lvl]('aplikasi', clip(body.message, 500) || '(tanpa pesan)',
+      `${user.username} v${clip(body.version, 20) || '?'} ${clip(body.page, 80)} ${clip(body.ua, 120)}${body.stack ? ` :: ${clip(body.stack, 2000)}` : ''}`);
+    return { ok: true };
+  }
+  /** v1.13: owner membaca log server dari menu Pengaturan › Log server. */
+  function handleLogs(user, parts, url) {
+    if (user.role !== 'owner') throw new HttpError(403, 'Khusus owner');
+    if (!parts[2]) return { files: log.files() };
+    return { date: parts[2], lines: log.read(parts[2], { level: url.searchParams.get('level') || '', limit: url.searchParams.get('limit') || 500 }) };
   }
 
   function handlePush(user, body) {
@@ -805,13 +829,17 @@ export function createServer(opts = {}) {
       }
     });
     if (results.some((r) => r.seq)) broadcast();
+    const rejected = results.filter((r) => r.error);
+    for (const r of rejected) log.warn('sync', 'Perubahan ditolak', `${user.username} ${r.c}/${r.id}: ${r.error}`);
+    const orderIds = results.filter((r) => r.seq && r.c === 'orders').map((r) => r.id);
+    log.info('sync', `Push ${user.username}`, `${results.length} perubahan, ${results.length - rejected.length} diterima, ${rejected.length} ditolak${orderIds.length ? `; pesanan ${orderIds.slice(0, 10).map(orderNo).join(', ')}` : ''}`);
     for (const r of results) {
       if (r.c !== 'orders' || !r.seq) continue;
-      try { notifier.reconcileById(r.id); } catch (e) { console.error('Notifikasi perangkai:', e.message); }
+      try { notifier.reconcileById(r.id); } catch (e) { log.error('notifikasi', 'Notifikasi perangkai gagal', `${r.id}: ${e.stack || e.message}`); }
     }
     for (const r of results) {
       if (r.c !== 'events' || !r.seq) continue;
-      try { evsync.reconcileById(r.id); } catch (e) { console.error('Sinkron kalender event:', e.message); }
+      try { evsync.reconcileById(r.id); } catch (e) { log.error('kalender', 'Sinkron kalender event gagal', `${r.id}: ${e.stack || e.message}`); }
     }
     for (const id of askOwner) mailOwnersCancel(id);
     return { results, head: store.state.seq };
@@ -945,8 +973,16 @@ export function createServer(opts = {}) {
     const url = new URL(req.url, 'http://x');
     if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url);
     const parts = url.pathname.split('/').filter(Boolean); // ['api', ...]
+    const route = `${req.method} /${parts.slice(0, 3).join('/')}`;
+    const t0 = Date.now();
+    let who = '-';
+    if (route !== 'GET /api/events') {
+      res.on('finish', () => {
+        const ms = Date.now() - t0;
+        if (ms > 5000) log.warn('http', 'Permintaan lambat', `${req.method} ${url.pathname} ${ms} ms ${who} → ${res.statusCode}`);
+      });
+    }
     try {
-      const route = `${req.method} /${parts.slice(0, 3).join('/')}`;
       if (route === 'GET /api/health') return send(res, 200, { ok: true, version: VERSION, instanceId: store.instanceId, needsSetup: q.countUsers.get().n === 0, serverTime: now() });
       if (route === 'POST /api/setup') return send(res, 200, handleSetup(await readJson(req)));
       if (route === 'POST /api/auth/login') return send(res, 200, handleLogin(await readJson(req), req));
@@ -954,6 +990,9 @@ export function createServer(opts = {}) {
       if (route === 'POST /api/auth/reset') return send(res, 200, handleReset(await readJson(req)));
       if (route === 'GET /api/public/catalog') return send(res, 200, publicCatalog(), { 'Cache-Control': 'public, max-age=60' });
       const user = authUser(req, url);
+      who = user.username;
+      if (route === 'POST /api/client-log') return send(res, 200, handleClientLog(user, await readJson(req, 64 * 1024)));
+      if (parts[1] === 'logs' && req.method === 'GET') return send(res, 200, handleLogs(user, parts, url));
       if (route === 'GET /api/auth/me') return send(res, 200, { user: { id: user.id, name: user.name, username: user.username, role: user.role, roles: rolesOf(user), outlet_id: user.outlet_id }, device: q.deviceById.get(user.deviceId) || null });
       if (route === 'POST /api/auth/self-reset') return send(res, 200, await handleSelfReset(user, await readJson(req)));
       if (route === 'GET /api/sync/pull') return send(res, 200, handlePull(url, user));
@@ -986,7 +1025,9 @@ export function createServer(opts = {}) {
       throw new HttpError(404, 'Endpoint tidak ditemukan');
     } catch (e) {
       const status = e.status || 500;
-      if (status === 500) console.error(e);
+      if (status >= 500) log.error('http', `${req.method} ${url.pathname} → ${status}`, `${who} ${e.stack || e.message}`);
+      else if (status !== 401 && status !== 404) log.warn('http', `${req.method} ${url.pathname} → ${status}`, `${who} ${e.message}`);
+      if (res.headersSent) { try { res.end(); } catch { /* abaikan */ } return; }
       return send(res, status, { error: status === 500 ? 'Kesalahan server' : e.message });
     }
   });
@@ -998,19 +1039,27 @@ export function createServer(opts = {}) {
     for (const r of sseClients) r.write(msg);
   }, Number(process.env.SSE_BEAT_MS || 25000));
   const notifyTimer = opts.noNotifyTimer ? null : setInterval(() => {
-    try { evsync.remind(); } catch (e) { console.error('Pengingat kalender:', e.message); }
-    notifier.tick().catch((e) => console.error('Notifikasi:', e.message));
+    try { evsync.remind(); } catch (e) { log.error('kalender', 'Pengingat kalender gagal', e.stack || e.message); }
+    notifier.tick().catch((e) => log.error('notifikasi', 'Putaran notifikasi gagal', e.stack || e.message));
   }, Number(process.env.NOTIFY_INTERVAL_MS || 5000));
-  const runBackup = () => { try { backup(store, dataDir); } catch (e) { console.error('Backup gagal:', e.message); } };
+  const runBackup = () => { try { backup(store, dataDir); log.info('backup', 'Cadangan harian dibuat'); } catch (e) { log.error('backup', 'Backup gagal', e.stack || e.message); } };
   const backupTimer = opts.noBackup ? null : setInterval(runBackup, 24 * 3600 * 1000);
   if (!opts.noBackup) runBackup();
   server.on('close', () => { clearInterval(heartbeat); if (notifyTimer) clearInterval(notifyTimer); if (backupTimer) clearInterval(backupTimer); for (const r of sseClients) r.end(); });
-  return { server, store, notifier, evsync };
+  return { server, store, notifier, evsync, log };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 8080);
   const host = process.env.HOST || '0.0.0.0';
-  const { server } = createServer();
-  server.listen(port, host, () => console.log(`Kasir Buket server v${VERSION} berjalan di http://${host}:${port}`));
+  const { server, log } = createServer({ logEcho: true });
+  // galat yang lolos dari semua penanganan tetap tercatat sebelum proses berhenti (jendela server memulai ulang otomatis)
+  process.on('uncaughtException', (e) => { log.error('proses', 'Galat tak tertangani, server berhenti', e.stack || e.message); process.exit(1); });
+  process.on('unhandledRejection', (e) => { log.error('proses', 'Promise ditolak tanpa penanganan', (e && e.stack) || String(e)); });
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK']) process.on(sig, () => { log.info('proses', `Server dihentikan (${sig})`); process.exit(0); });
+  server.on('error', (e) => {
+    if (e.code === 'EADDRINUSE') { log.error('proses', `Port ${port} sudah dipakai proses lain. Server tidak dimulai.`); process.exit(3); }
+    log.error('proses', 'Server HTTP galat', e.stack || e.message);
+  });
+  server.listen(port, host, () => log.info('proses', `Kasir Buket server v${VERSION} berjalan di http://${host}:${port}`, `node ${process.version}, data ${path.resolve(process.env.DATA_DIR || path.resolve(__dirname, '../data'))}, log ${log.dir}`));
 }

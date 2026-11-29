@@ -20,11 +20,12 @@ import { FN_OPTIONS, KIND_OPTIONS, codeMeaning, sampleNo, splitCode, type Device
 import { ROLE_LABEL } from '../lib/labels';
 import type { EngageCfg, Outlet, PrintTarget, ReviewTier, Role, Settings, SurveyQuestion } from '../lib/types';
 import { fmtShort } from '../lib/format';
+import { saveFile } from '../lib/share';
 
 export default function Pengaturan() {
   const s = useSession();
   const owner = s.user?.role === 'owner';
-  type Tab = 'perangkat' | 'printer' | 'reset' | 'toko' | 'promo' | 'perangkai' | 'survei' | 'pengguna' | 'email' | 'impor';
+  type Tab = 'perangkat' | 'printer' | 'reset' | 'toko' | 'promo' | 'perangkai' | 'survei' | 'pengguna' | 'email' | 'impor' | 'log';
   const [tab, setTab] = useState<Tab>('perangkat');
   const tabs: { value: Tab; label: string }[] = [
     { value: 'perangkat', label: 'Perangkat' },
@@ -32,7 +33,7 @@ export default function Pengaturan() {
     ...(!owner ? [{ value: 'reset', label: 'Reset Password' }] as { value: Tab; label: string }[] : []),
     ...(owner ? [
       { value: 'toko', label: 'Toko & cabang' }, { value: 'promo', label: 'Promo, poin & ongkir' }, { value: 'perangkai', label: 'Perangkai' },
-      { value: 'survei', label: 'Survei' }, { value: 'pengguna', label: 'Staff' }, { value: 'email', label: 'Reset Password' }, { value: 'impor', label: 'Impor Kasir Pintar' },
+      { value: 'survei', label: 'Survei' }, { value: 'pengguna', label: 'Staff' }, { value: 'email', label: 'Reset Password' }, { value: 'impor', label: 'Impor Kasir Pintar' }, { value: 'log', label: 'Log server' },
     ] as { value: Tab; label: string }[] : []),
   ];
   return (
@@ -49,6 +50,7 @@ export default function Pengaturan() {
       {tab === 'survei' && owner && <SurveyTab />}
       {tab === 'email' && owner && <EmailTab />}
       {tab === 'impor' && owner && <ImportTab />}
+      {tab === 'log' && owner && <LogTab />}
       </TabPanel>
     </div>
   );
@@ -703,6 +705,57 @@ function ImportTab() {
 
 
 interface EmailCfg { host?: string; port?: number; user?: string; from?: string; fromName?: string; hasPassword?: boolean; configured: boolean; passLen?: number }
+/** v1.13: log server harian (galat server, galat aplikasi dari semua perangkat, login gagal, perubahan ditolak). */
+function LogTab() {
+  type LogFile = { date: string; size: number; errors: number; warns: number };
+  const [files, setFiles] = useState<LogFile[] | null>(null);
+  const [date, setDate] = useState('');
+  const [level, setLevel] = useState<'' | 'ERROR' | 'WARN' | 'INFO'>('ERROR');
+  const [lines, setLines] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const loadFiles = () => api<{ files: LogFile[] }>('/api/logs').then((r) => { setFiles(r.files); setDate((d) => d || r.files[0]?.date || ''); }).catch((e) => toast(e.message, 'err'));
+  const loadLines = () => {
+    if (!date) return;
+    setBusy(true);
+    api<{ lines: string[] }>(`/api/logs/${date}?level=${level}&limit=1000`).then((r) => setLines(r.lines.slice().reverse()))
+      .catch((e) => toast(e.message, 'err')).finally(() => setBusy(false));
+  };
+  useEffect(() => { loadFiles(); }, []);
+  useEffect(() => { loadLines(); }, [date, level]);
+  function download() {
+    const blob = new Blob([lines.slice().reverse().join('\r\n') + '\r\n'], { type: 'text/plain;charset=utf-8' });
+    saveFile(blob, `server-${date}${level ? `-${level}` : ''}.log`).catch((e) => toast((e as Error).message, 'err'));
+  }
+  if (!files) return null;
+  const cur = files.find((f) => f.date === date);
+  return (
+    <section className="card" data-testid="log-server">
+      <h3>Log server</h3>
+      <p className="muted small">Berkas harian di folder server <code>data\logs\server-YYYY-MM-DD.log</code> (jam WIB, disimpan 30 hari). ERROR = galat server atau galat aplikasi dari perangkat; WARN = login gagal, perubahan data ditolak, permintaan lambat; INFO = server mulai, kiriman data, cadangan harian.</p>
+      {files.length === 0 ? <Empty>Belum ada log.</Empty> : (
+        <>
+          <div className="cols">
+            <Field label="Tanggal">
+              <select value={date} onChange={(e) => setDate(e.target.value)} data-testid="log-tanggal">
+                {files.map((f) => <option key={f.date} value={f.date}>{f.date} · {f.errors} error · {f.warns} warn · {Math.ceil(f.size / 1024)} KB</option>)}
+              </select>
+            </Field>
+            <Field group label="Level"><Seg value={level} onChange={setLevel} options={[{ value: 'ERROR', label: 'Error' }, { value: 'WARN', label: 'Warn' }, { value: 'INFO', label: 'Info' }, { value: '', label: 'Semua' }]} /></Field>
+          </div>
+          <div className="btns">
+            <button className="btn ghost" disabled={busy} onClick={() => { loadFiles(); loadLines(); }}>Muat ulang</button>
+            <button className="btn ghost" disabled={!lines.length} onClick={download}>Unduh .log</button>
+            {cur && <span className="muted small">{lines.length} baris ditampilkan (terbaru di atas)</span>}
+          </div>
+          {lines.length === 0 ? <Empty>{busy ? 'Memuat…' : `Tidak ada baris ${level || ''} pada tanggal ini.`}</Empty> : (
+            <pre className="log-view" data-testid="log-baris">{lines.map((l, i) => <div key={i} className={/ ERROR /.test(l) ? 'red' : / WARN /.test(l) ? 'warn' : ''}>{l}</div>)}</pre>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 function EmailTab() {
   const [cfg, setCfg] = useState<EmailCfg | null>(null);
   const [f, setF] = useState({ host: 'smtp.gmail.com', port: 465, user: '', pass: '', fromName: '' });

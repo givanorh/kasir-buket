@@ -1,16 +1,22 @@
 // v1.12: pemilih varian bertingkat untuk produk daftar harga (ditampilkan di panel keranjang Kasir).
 // Tingkat = bagian varian (dipisah " · ", mis. 25 cm › Cutting Sticker XL › Full Bunga) › jumlah tangkai/lembar › pembeda add-on wajib
 // (mis. Thumbelina 10 tangkai tanpa/dengan Lace). Tingkat dengan satu pilihan dilewati otomatis.
+// v1.13: foto & deskripsi varian di atas pilihan; add-on wajib tampil abu-abu (selalu ikut); owner bisa ganti foto
+// SKU dan menjadikannya thumbnail kartu grup.
 import { useMemo, useState } from 'react';
-import { cascade, catalogItem, levelsOf, optionLabel, PECAHAN, priceItem, RENTAL, type CatalogProduct, type Choice } from '../lib/catalog';
+import { cascade, catalogItem, groupThumb, levelsOf, skuKey, optionLabel, PECAHAN, photoHolder, photoOf, priceItem, RENTAL, type CatalogProduct, type Choice } from '../lib/catalog';
 import { num, rp } from '../lib/format';
-import type { OrderItem } from '../lib/types';
+import { resizePhoto, setGroupThumb, setSkuPhoto } from '../lib/photo';
+import { toast } from './ui';
+import type { OrderItem, Product } from '../lib/types';
 
-export function Configurator({ items, initial, onAdd, onCancel }: {
+export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }: {
   items: CatalogProduct[];
   initial?: { product: CatalogProduct; choice?: Choice; qty?: number; note?: string };
   onAdd: (it: OrderItem) => void;
   onCancel: () => void;
+  owner?: boolean;
+  thumbId?: string;
 }) {
   const [sel, setSel] = useState<string[]>(() => (initial ? levelsOf(initial.product) : []));
   const [ch, setCh] = useState<Choice>(initial?.choice || {});
@@ -28,11 +34,44 @@ export function Configurator({ items, initial, onAdd, onCancel }: {
   const pick = (k: number, v: string) => setSel([...steps.slice(0, k).map((s) => s.value), v]);
   const head = items[0]?.catalog;
   const uangInvalid = c?.uang && choice.uang?.sumber === 'toko' && !choice.uang.pecahan;
+  // foto: SKU terpilih (buket uang: foto bersama) → thumbnail grup sebagai cadangan
+  const thumb = groupThumb(items, thumbId);
+  const own = product ? photoOf(product, items) : undefined;
+  const photo = own || thumb.photo;
+  const holder = product ? photoHolder(product, items) : null;
+  // tombol tetap tampil selama owner belum memilih foto ini secara eksplisit (tanpa pilihan, kartu memakai foto pertama)
+  const isThumb = !!own && !!thumbId && !!holder && skuKey(thumbId) === skuKey(holder.id);
+  const desc = (product as (CatalogProduct & { description?: string }) | null)?.description || c?.deskripsi || head?.deskripsi || '';
+  const [busyPhoto, setBusyPhoto] = useState(false);
+  async function upload(file?: File) {
+    if (!file || !product) return;
+    setBusyPhoto(true);
+    try {
+      await setSkuPhoto(product as Product & CatalogProduct, items as (Product & CatalogProduct)[], await resizePhoto(file));
+      toast(c?.uang ? `Foto disimpan untuk semua SKU ${c.varian}` : 'Foto varian disimpan');
+    } catch (e) { toast((e as Error).message, 'err'); } finally { setBusyPhoto(false); }
+  }
   return (
     <div className="cfg" data-testid="configurator">
-      <div className="cfg-head">
-        <b>{head?.group}</b>
-        {head?.deskripsi && <span className="muted small">{head.deskripsi}</span>}
+      <div className="cfg-media">
+        <div className={`cfg-photo ${photo ? '' : 'ph'} ${photo && !own ? 'borrowed' : ''}`} style={photo ? { backgroundImage: `url(${photo})` } : undefined} data-testid="cfg-foto">
+          {!photo && (head?.jenis || '?').slice(0, 1).toUpperCase()}
+          {photo && !own && product && <span className="cfg-photo-tag">foto grup</span>}
+        </div>
+        <div className="cfg-head">
+          <b>{head?.group}</b>
+          {desc && <span className="muted small" data-testid="cfg-deskripsi">{desc}</span>}
+          {owner && product && (
+            <div className="cfg-owner">
+              <label className={`btn small ghost ${busyPhoto ? 'disabled' : ''}`} data-testid="cfg-ganti-foto">{own ? 'Ganti foto' : 'Tambah foto'}
+                <input type="file" accept="image/*" hidden onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
+              </label>
+              {own && (isThumb
+                ? <span className="muted small" data-testid="cfg-thumb-aktif">Thumbnail grup</span>
+                : <button className="btn small ghost" onClick={async () => { await setGroupThumb(head!.group, holder!.id); toast('Foto ini menjadi thumbnail kartu grup'); }} data-testid="cfg-jadikan-thumb">Jadikan foto thumbnail</button>)}
+            </div>
+          )}
+        </div>
       </div>
       {steps.map((s) => (s.options.length > 1 ? (
         <div key={s.level} className="cfg-step">
@@ -48,6 +87,12 @@ export function Configurator({ items, initial, onAdd, onCancel }: {
       {product && c && priced && (
         <div className="stack">
           <div className="cfg-name" data-testid="cfg-name">{product.name}</div>
+          {c.wajib.length > 0 && (
+            <div className="chips small cfg-wajib" data-testid="cfg-wajib" title="Add-on wajib varian ini: selalu ikut dihitung">
+              {c.wajib.map((a) => <button key={a.name} disabled aria-pressed="true">✓ {a.name} <i>{a.price ? num(a.price) : 'gratis'}</i></button>)}
+              <span className="muted small">add-on wajib</span>
+            </div>
+          )}
           {c.opsional.length > 0 && (
             <div className="chips small" data-testid="cfg-opsional">
               {c.opsional.map((a) => {

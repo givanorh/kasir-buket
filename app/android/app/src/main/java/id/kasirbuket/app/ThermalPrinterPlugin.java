@@ -227,7 +227,10 @@ public class ThermalPrinterPlugin extends Plugin {
             }
             Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
             Intent send = new Intent(Intent.ACTION_SEND);
-            send.setType(name.endsWith(".jpg") ? "image/jpeg" : "image/png");
+            // v1.13: juga berkas non-gambar (template daftar harga .xlsx, log server .log)
+            send.setType(name.endsWith(".jpg") ? "image/jpeg"
+                : name.endsWith(".xlsx") ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                : name.endsWith(".log") || name.endsWith(".txt") ? "text/plain" : "image/png");
             send.putExtra(Intent.EXTRA_STREAM, uri);
             if (text != null && !text.isEmpty()) send.putExtra(Intent.EXTRA_TEXT, text);
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);

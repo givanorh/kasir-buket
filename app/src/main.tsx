@@ -7,8 +7,11 @@ import '@fontsource/plus-jakarta-sans/latin-700.css';
 import '@fontsource/plus-jakarta-sans/latin-800.css';
 import './styles.css';
 import { isNative } from './lib/session';
+import { installErrorReporter } from './lib/errlog';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
-createRoot(document.getElementById('root')!).render(<App />);
+installErrorReporter();
+createRoot(document.getElementById('root')!).render(<ErrorBoundary><App /></ErrorBoundary>);
 
 if (!isNative() && 'serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});

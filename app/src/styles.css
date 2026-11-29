@@ -717,15 +717,28 @@ button.trow:hover, .trow.click:hover { background: #faf9fa }
 .station-hero .muted { color: var(--ink-2) }
 .cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
 .stat b { display: block; font-size: 26px }
+/* v1.13: satu panel kanan (keranjang + pembayaran) di luar alur halaman (portal ke body) */
+:root { --cs-w: clamp(400px, 31vw, 500px) }
+.cart-side { position: fixed; top: 0; right: 0; bottom: 0; overflow: hidden }
+.cs-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 8px }
+.cs-body .cs-list { overflow: visible; flex: none }
+.cs-head { border-bottom: 1px solid var(--line-2); padding-bottom: 10px }
+.cs-head h2 { flex: 1 }
+.cs-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 48px 24px; color: var(--ink-3) }
+.cs-empty b { color: var(--ink-2) }
+.cs-pay { display: flex; flex-direction: column; gap: 14px; padding: 14px 16px 18px; border-top: 6px solid var(--line-2); scroll-margin-top: 0 }
+.cs-pay > .stack { gap: 10px }
+.cart-side.paying .cs-list { padding-top: 4px }
 @media (min-width: 1024px) {
-  .pos.has-cart { grid-template-columns: minmax(0, 1fr) 400px }
-  .cart-side { position: sticky; top: 76px; max-height: calc(100vh - 96px); animation: rise .2s var(--ease-out) }
+  html.kb-pos .main { padding-right: var(--cs-w) }
+  .cart-side { width: var(--cs-w); border-radius: 0; border-width: 0 0 0 1px; z-index: 35; box-shadow: -18px 0 40px -34px rgba(43, 29, 42, .45); animation: none }
   .cs-close, .cs-more, .cs-tag { display: none !important }
+  .cs-head { padding-top: 18px }
 }
 @media (max-width: 1023px) {
-  .cart-side { position: fixed; top: 0; right: 0; bottom: 0; width: min(92vw, 420px); border-radius: var(--r-lg) 0 0 var(--r-lg); z-index: 85; transform: translateX(105%); transition: transform 300ms var(--ease-out); padding-bottom: env(safe-area-inset-bottom) }
+  .cart-side { width: min(100vw, 460px); border-radius: var(--r-lg) 0 0 var(--r-lg); z-index: 75; transform: translateX(105%); transition: transform 300ms var(--ease-out); padding-bottom: env(safe-area-inset-bottom) }
   .cart-side.open { transform: none }
-  .cart-scrim { display: block; position: fixed; inset: 0; background: rgba(43, 29, 42, .35); z-index: 84; opacity: 0; pointer-events: none; transition: opacity 300ms var(--ease-out) }
+  .cart-scrim { display: block; position: fixed; inset: 0; background: rgba(43, 29, 42, .35); z-index: 74; opacity: 0; pointer-events: none; transition: opacity 300ms var(--ease-out) }
   .cart-scrim.open { opacity: 1; pointer-events: auto }
 }
 .pos-search { flex-wrap: wrap }
@@ -740,3 +753,27 @@ button.trow:hover, .trow.click:hover { background: #faf9fa }
 .cfg .btns { display: flex; gap: 8px }
 .pwrap.cfg-on .pcard { outline: 2px dashed var(--plum) }
 .rental-box { background: var(--paper); border-radius: 12px; padding: 10px 12px }
+
+/* v1.13 Log server */
+.log-view { max-height: 60vh; overflow: auto; font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; background: var(--line-2); border-radius: 10px; padding: 10px 12px; white-space: pre-wrap; word-break: break-word; margin: 0; }
+.log-view > div { padding: 2px 0; border-bottom: 1px dashed rgba(0,0,0,.06); }
+.log-view .red { color: var(--red, #c0392b); }
+.log-view .warn { color: #a86400; }
+
+/* v1.13 foto & deskripsi varian, add-on wajib abu-abu, filter cepat Kasir */
+.cfg-media { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; align-items: start }
+.cfg-photo { position: relative; aspect-ratio: 1; border-radius: 14px; background: var(--line-2) center/cover no-repeat; display: grid; place-items: center; font-size: 34px; font-weight: 800; color: var(--ink-3); overflow: hidden }
+.cfg-photo.borrowed { filter: saturate(.75) }
+.cfg-photo-tag { position: absolute; left: 6px; bottom: 6px; font-size: 10.5px; font-weight: 700; background: rgba(255,255,255,.88); color: var(--ink-2); border-radius: 99px; padding: 2px 7px }
+.cfg-head .muted.small { white-space: pre-line }
+.cfg-owner { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px }
+.cfg-owner .btn.disabled { opacity: .5; pointer-events: none }
+.cfg-wajib { align-items: center }
+.cfg-wajib button, .cfg-wajib button:disabled { background: var(--line-2); color: var(--ink-3); border-color: var(--line); opacity: 1; cursor: not-allowed }
+.chips .kf { display: inline-flex; align-items: center; gap: 5px }
+.chips .kf .ic { color: #c08a12 }
+.chips .kf.on .ic { color: inherit }
+.chips .kf-add { border-style: dashed; color: var(--ink-3) }
+.kf-row { display: flex; align-items: center; gap: 6px }
+@media (min-width: 1600px) { .cfg-media { grid-template-columns: 140px minmax(0, 1fr) } }
+.cs-cfg { padding-top: 12px }

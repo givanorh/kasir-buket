@@ -223,6 +223,18 @@ export async function shareBlob(blob: Blob, name: string, text = ''): Promise<Sh
   return copied ? 'copied' : 'downloaded';
 }
 
+/** v1.13: simpan berkas (template .xlsx, log .log): Android → lembar bagikan (simpan ke Drive/Files/WA); browser → unduhan. */
+export async function saveFile(blob: Blob, name: string): Promise<void> {
+  if (isNative()) { await ThermalPrinter.shareImage({ data: await toBase64(blob), name, text: '' }); return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
 /** Kop toko: nama toko, cabang aktif, nomor WA cabang. */
 export async function storeHeader(outletId?: string) {
   const st = await db.settings.get('toko');

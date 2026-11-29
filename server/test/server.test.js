@@ -479,3 +479,29 @@ test('v1.12 katalog publik /api/public/catalog: tanpa login, hanya produk daftar
   assert.equal((await json('POST', '/api/public/catalog', {})).status, 401);
   assert.ok((await json('GET', '/api/public/catalog')).status === 200);
 });
+
+test('v1.13 log server: berkas harian WIB, login gagal, push ditolak, galat aplikasi; hanya owner yang membaca', async () => {
+  const today = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+  await json('POST', '/api/auth/login', { username: 'vano', password: 'salah-log' });
+  await json('POST', '/api/sync/push', { changes: [{ c: 'costs', id: 'cost-log-1', patch: { amount: 1 } }] }, kasir);
+  const cl = await json('POST', '/api/client-log', { message: 'TypeError: x is undefined', stack: 'at Kasir (Kasir.tsx:10)\n  at App', version: '1.13.0', page: '#/kasir' }, kasir);
+  assert.equal(cl.body.ok, true);
+  assert.equal((await json('POST', '/api/client-log', { message: 'tanpa login' })).status, 401);
+  // berkas ada di DATA_DIR/logs dengan nama tanggal WIB
+  const file = path.join(dir, 'logs', `server-${today}.log`);
+  assert.ok(fs.existsSync(file));
+  const text = fs.readFileSync(file, 'utf8');
+  assert.match(text, /WARN  \[login\] Login gagal \| username=vano/);
+  assert.ok(!text.includes('salah-log'), 'kata sandi tidak pernah ditulis ke log');
+  assert.match(text, /WARN  \[sync\] Perubahan ditolak \| \S+ costs\/cost-log-1: Tidak punya izin/);
+  assert.match(text, /ERROR \[aplikasi\] TypeError: x is undefined \| \S+ v1\.13\.0 #\/kasir/);
+  assert.ok(text.split('\n').filter(Boolean).every((l) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}\+07:00 (INFO |WARN |ERROR) \[/.test(l)), 'satu kejadian satu baris, stempel WIB');
+  // owner membaca daftar & isi, bisa disaring level; kasir ditolak
+  assert.equal((await json('GET', '/api/logs', null, kasir)).status, 403);
+  const files = (await json('GET', '/api/logs', null, owner)).body.files;
+  assert.equal(files[0].date, today);
+  assert.ok(files[0].errors >= 1 && files[0].warns >= 2);
+  const errs = (await json('GET', `/api/logs/${today}?level=ERROR`, null, owner)).body.lines;
+  assert.ok(errs.length >= 1 && errs.every((l) => l.includes(' ERROR ')));
+  assert.equal((await json('GET', '/api/logs/..%2F..%2Fkasir', null, owner)).status, 400, 'nama tanggal divalidasi (tidak bisa membaca berkas lain)');
+});

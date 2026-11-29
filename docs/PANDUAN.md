@@ -317,6 +317,24 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 5. **Halaman pelanggan** `alamat-server/pesan`: pelanggan mengetik buket yang diinginkan (mis. "buket uang 20 lembar", "round 20 tangkai pakai edelweiss tile"), memilih bila ada beberapa kemungkinan, melihat total, lalu menekan **Kirim pesanan via WhatsApp** ke cabang pilihan. Tidak ada data yang disimpan di server.
    - Selama memakai ngrok gratis, pelanggan akan melihat halaman peringatan ngrok lebih dulu dan setiap kunjungan memakai ± 5 permintaan dari kuota. Bagikan alamat ini ke pelanggan setelah server pindah ke VPS dan memakai domain sendiri (mis. `pesan.zivdec.com`).
 
+## 8k. Fitur Versi 1.13 (mulai dipakai)
+1. **Log server**: setiap kejadian penting ditulis ke `data\logs\server-YYYY-MM-DD.log` di PC server (jam WIB, disimpan 30 hari, tidak ikut ke GitHub).
+   - Owner: Pengaturan › **Log server** › pilih tanggal (jumlah error/warn per hari tampil di daftar) › level **Error / Warn / Info / Semua** › **Unduh .log** bila perlu dikirim untuk diperiksa.
+   - ERROR = galat server atau galat aplikasi dari perangkat kasir/perangkai (layar galat, tombol tidak bereaksi). WARN = login gagal, perubahan data ditolak server, permintaan lebih dari 5 detik. INFO = server mulai/berhenti, setiap kiriman data (jumlah diterima/ditolak, nomor pesanan), cadangan harian.
+   - Bila aplikasi mengalami galat, perangkat menampilkan pesan **Terjadi galat pada aplikasi** dengan tombol **Muat ulang**; data yang belum terkirim tetap tersimpan di perangkat.
+   - Jendela server (`jalankan-lokal-windows.bat`) memulai ulang server otomatis 5 detik setelah server berhenti karena galat. Bila port 8080 sudah dipakai, server tidak dimulai (tutup jendela server lama).
+2. **Panel kanan Kasir**: keranjang dan pembayaran menjadi satu panel di kanan layar dari atas sampai bawah. Tekan **Bayar** → isian pelanggan, pengambilan, ringkasan, dan pembayaran muncul di panel yang sama, keranjang tetap terlihat di atasnya. **Kembali ke keranjang** membatalkan mode bayar tanpa mengosongkan keranjang. Di HP/tablet tegak panel berupa laci dari kanan.
+3. **Foto & deskripsi varian**: saat varian dipilih, panel menampilkan foto dan deskripsi SKU itu. Deskripsi diubah di Produk › klik produk › **Deskripsi** (kosong = deskripsi dari Excel).
+   - Owner: **Tambah foto / Ganti foto** langsung di panel Kasir atau di Produk. Setiap SKU punya foto sendiri; buket uang (Money Flower, Uang) cukup 1 foto untuk semua jumlah lembar.
+   - **Jadikan foto thumbnail**: foto SKU itu dipakai kartu grup di Kasir. Tanpa pilihan, kartu memakai foto SKU pertama yang berfoto.
+   - Impor daftar harga versi baru membawa foto, deskripsi, dan thumbnail ke SKU yang sama.
+4. **Add-on wajib** tampil sebagai tombol abu-abu bertanda ✓ (selalu ikut dihitung, tidak bisa dilepas); add-on opsional tetap tombol biasa.
+5. **Filter cepat Kasir** (tombol bintang di sebelah **Semua**): bawaan **Thumbelina** (8 SKU dari 6 grup). Owner: **+ Filter** › Kata kunci (semua kata harus cocok dengan nama/grup/varian, jumlah SKU cocok tampil saat mengetik) atau **Terlaris** (N SKU terjual terbanyak dalam N hari, dari semua cabang) › **Simpan**.
+6. **Contoh template** (di sebelah **Impor daftar harga**): mengunduh `template-daftar-harga-<versi>.xlsx` berisi daftar harga yang sedang berlaku dalam format ideal + lembar **Petunjuk**. Ubah harga di berkas itu lalu impor kembali.
+   - Kolom: Jenis | Bahan | Varian | Jumlah | Satuan | Harga Dasar | Add-On Wajib | Add-On Opsional | Plastik | Plastik Opsional | Sewa 24 Jam | Publik | Deskripsi.
+   - Varian bertingkat dipisah `>` (contoh `25 cm > Cutting Sticker XL > Full Bunga`); beberapa add-on ditulis `Lace=20000; Pita=5000`; Satuan `lembar` = buket uang; Publik `Tidak` = tidak tampil di halaman /pesan.
+   - Format lama (Varian_Buket.xlsx) tetap bisa diimpor.
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.
@@ -389,3 +407,10 @@ Setiap basis data punya ID unik. Bila perangkat masuk ke server dengan ID berbed
 - **Build**: mengubah kode sumber aplikasi menjadi berkas siap pakai di `app/dist` yang disajikan server.
 - **Commit / push**: commit menyimpan perubahan ke riwayat Git di PC; push mengirim riwayat itu ke GitHub.
 - **ID deterministik**: ID yang dihitung dari isi data, sehingga impor ulang berkas yang sama menghasilkan ID yang sama dan tidak menggandakan data.
+- **Log**: catatan kejadian berurutan waktu yang ditulis program; dipakai melacak penyebab galat.
+- **Level log**: tingkat kejadian; ERROR = gagal, WARN = perlu diperhatikan, INFO = catatan normal.
+- **Stack trace**: daftar urutan fungsi yang sedang berjalan saat galat terjadi; menunjukkan berkas dan baris penyebab.
+- **Retensi**: lama berkas log disimpan sebelum dihapus otomatis (30 hari).
+- **Thumbnail**: gambar kecil pada kartu grup di Kasir.
+- **Format datar**: tabel satu baris per SKU tanpa sel gabungan; kebalikan tabel bertingkat yang mengandalkan sel kosong mengikuti baris atas.
+- **Portal (React)**: teknik menampilkan komponen di luar elemen induknya (langsung di `body`) agar posisi tetapnya tidak terganggu animasi halaman.
