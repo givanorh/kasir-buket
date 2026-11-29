@@ -436,3 +436,27 @@ test('v1.10 status antri/dirangkai hanya oleh perangkai yang ditunjuk; tanpa per
   const o = (await json('GET', '/api/sync/pull?since=0', null, owner)).body.changes.filter((c) => c.id === 'o-tunjuk').pop().data;
   assert.deepEqual([o.production_status, o.florist_id], ['selesai', iin.id]);
 });
+
+test('v1.11 kartu ucapan & catatan: perangkai mana pun boleh mengedit, server mengecap pengubah; selesai/batal dikunci kecuali owner', async () => {
+  const push = (tok, id, patch) => json('POST', '/api/sync/push', { changes: [{ c: 'orders', id, patch }] }, tok).then((r) => r.body.results[0]);
+  const pull = async () => (await json('GET', '/api/sync/pull?since=0', null, owner)).body.changes.filter((c) => c.id === 'o-teks').pop().data;
+  assert.ok((await push(kasir, 'o-teks', { no: '261201-KK902', total: 150000, production_status: 'antri', fulfillment: 'ambil', card_message: 'Selamat', notes: 'pink' })).seq);
+  let o = await pull();
+  assert.equal(o.text_edited_at, undefined, 'pesanan baru dari checkout tidak dicap "diubah"');
+  // perangkai (tidak ditunjuk) mengedit kartu; kolom selain produksi/kartu/catatan tetap disaring; cap palsu diabaikan
+  assert.ok((await push(perangkai, 'o-teks', { card_message: 'Selamat wisuda, Rina!', total: 1, text_edited_name: 'Palsu' })).seq);
+  o = await pull();
+  assert.equal(o.card_message, 'Selamat wisuda, Rina!');
+  assert.equal(o.total, 150000);
+  assert.equal(o.text_edited_name, 'Perangkai 1');
+  assert.ok(o.text_edited_at && o.text_edited_by);
+  // panjang dibatasi 500 karakter
+  await push(kasir, 'o-teks', { notes: 'x'.repeat(800) });
+  assert.equal((await pull()).notes.length, 500);
+  // selesai: kasir & perangkai ditolak, owner boleh
+  await push(kasir, 'o-teks', { production_status: 'selesai' });
+  assert.match((await push(perangkai, 'o-teks', { card_message: 'Ubah lagi' })).error, /hanya bisa diubah owner/);
+  assert.match((await push(kasir, 'o-teks', { notes: 'Ubah lagi' })).error, /hanya bisa diubah owner/);
+  assert.ok((await push(owner, 'o-teks', { card_message: 'Koreksi owner' })).seq);
+  assert.equal((await pull()).card_message, 'Koreksi owner');
+});

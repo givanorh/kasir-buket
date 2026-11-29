@@ -289,6 +289,20 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 3. Lewat ngrok, pemberitahuan data baru (SSE) kini tersambung juga dari APK, sehingga perubahan dari perangkat lain muncul dalam hitungan detik tanpa menghabiskan kuota ngrok.
 4. Versi web lewat ngrok: berkas manifest dimuat dengan cookie sehingga tidak lagi tercatat galat `ERR_NGROK_6024` di Traffic Inspector ngrok.
 
+## 8i. Fitur Versi 1.11
+1. **Edit kartu ucapan & catatan** dari Produksi: tombol **Edit kartu & catatan** di kartu pesanan dan di detail. Bisa dipakai owner, Admin, dan semua perangkai selama pesanan belum Selesai/Batal (setelahnya hanya owner). Kartu diberi tanda "Diubah 14.32 oleh Nazra". Setelah simpan, tekan **Cetak ulang tiket produksi** agar tiket bertanda `*** REVISI ***` tercetak di ruang perangkai. Undangan kalender perangkai ikut diperbarui otomatis.
+2. **Satu stasiun cetak untuk semua cabang**:
+   - Teknis: printer Bluetooth tidak bisa tersambung ke internet sendiri. HP perangkai menjadi jembatan: kasir (Toko Utama/Cabang 1) → server → HP stasiun (± 1 detik lewat SSE) → printer Bluetooth.
+   - Langkah sekali di HP perangkai: pasangkan (pair) printer di Pengaturan Bluetooth Android → aplikasi › Pengaturan › Printer › Printer produksi = Bluetooth, pilih printernya → centang **Stasiun cetak** → **Buka Mode Stasiun**.
+   - Di semua perangkat kasir: Printer produksi = **Kirim ke stasiun**.
+   - Biarkan Mode Stasiun terbuka dan HP tetap dicas; layar dijaga menyala karena Android menghentikan aplikasi saat layar mati.
+   - Tiket memuat nama cabang besar. Gagal cetak dicoba ulang otomatis maks. 3 kali (jeda 30 detik). Kasir melihat indikator "Stasiun cetak aktif · terakhir 14.05" atau peringatan tiket tertunda > 2 menit.
+3. **Keranjang samping** di Kasir: panel keranjang muncul otomatis saat produk dipilih (layar lebar: kolom kanan; HP/tablet tegak: laci dari kanan). Klik ulang produk tidak menambah jumlah; jumlah diubah di panel (−/+, ketik angka, × untuk hapus).
+4. **Ongkir dari cabang akun**: titik awal = cabang akun yang login (Putri → Cabang 1, Tiara → Toko Utama), tampil di layar Pembayaran. Owner bisa memilih cabang asal. Syarat: Staff › cabang tiap akun benar, dan Toko & cabang › lokasi tiap cabang terisi. Rumus tetap: km ditagih × Rp 3.000, minimal Rp 15.000.
+5. **DP wajib**: bila ada buket berharga dasar ≥ Rp 300.000, DP minimal = 50% × nilai baris buket tersebut (item lain dan ongkir tidak dihitung). Contoh: buket 350.000 + hand bouquet 50.000 + ongkir 15.000 → DP minimal 175.000. Akun Admin tidak bisa memilih Bayar nanti dan tidak bisa menyimpan bila bayar di bawah minimal; owner hanya diberi peringatan.
+6. **Bagikan rincian**: tombol di panel keranjang dan layar Pembayaran membuat gambar PNG (tabel item, diskon, ongkir, total, DP/sisa, pengambilan, kartu ucapan, label BELUM DIBAYAR). Di APK langsung muncul lembar bagikan (WhatsApp); di PC gambar disalin (tempel Ctrl+V di WhatsApp Web/Desktop) dan diunduh.
+7. **Nomor WhatsApp cabang** di Toko & cabang (bawaan: Toko Utama 0851-8441-6864, Cabang 0851-6137-0160), tampil di kop gambar rincian.
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.
@@ -314,6 +328,9 @@ Setiap basis data punya ID unik. Bila perangkat masuk ke server dengan ID berbed
 - **GitHub Release**: halaman unduhan versi aplikasi di repositori (tab Releases), berisi catatan rilis dan berkas (Assets) seperti APK.
 - **Variabel repositori (Actions variable)**: nilai konfigurasi yang dibaca workflow saat build, diatur di Settings tanpa mengubah kode.
 - **SSE (Server-Sent Events)**: satu sambungan HTTP yang dibiarkan terbuka; server mengirim pemberitahuan "ada data baru" lewat sambungan itu.
+- **Stasiun cetak**: perangkat (HP perangkai) yang otomatis mencetak tiket kiriman kasir dari semua cabang ke printer yang tersambung padanya.
+- **Tiket REVISI**: salinan tiket produksi setelah kartu ucapan/catatan diubah, bertanda `*** REVISI ***`.
+- **DP wajib**: uang muka minimal yang harus dibayar sebelum pesanan disimpan.
 - **ERR_NGROK_6024**: halaman peringatan ngrok gratis untuk permintaan dari peramban tanpa header `ngrok-skip-browser-warning` atau cookie ngrok.
 - **Stasiun cetak**: perangkat yang otomatis mencetak tugas cetak kiriman perangkat lain.
 - **Event rutin**: event yang diproyeksikan ke setiap tahun pada tanggal dan bulan yang sama tanpa perlu disalin manual.

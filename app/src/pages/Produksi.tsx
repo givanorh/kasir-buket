@@ -6,8 +6,8 @@ import { getDeviceConfig, setProductionStatus, type DeviceConfig } from '../lib/
 import { retryJob } from '../lib/print';
 import { Badge, Empty, Seg } from '../components/ui';
 import { Icon } from '../components/icons';
-import { AssignFloristModal, OrderDetail, PelunasanModal } from '../components/Order';
-import { assigneeOf, canSetStatus, needsFlorist, rolesOf, type Florist } from '../lib/rules';
+import { AssignFloristModal, OrderDetail, PelunasanModal, TextEditModal } from '../components/Order';
+import { assigneeOf, canEditText, canSetStatus, needsFlorist, recentlyEdited, rolesOf, type Florist } from '../lib/rules';
 import { useFlorists } from '../lib/staff';
 import type { SessionUser } from '../lib/session';
 import { CancelRequests } from '../components/Alerts';
@@ -40,6 +40,7 @@ export default function Produksi() {
   const [open, setOpen] = useState<string | null>(null);
   const [payFor, setPayFor] = useState<string | null>(null);
   const [assignFor, setAssignFor] = useState<string | null>(null);
+  const [textFor, setTextFor] = useState<string | null>(null);
   const [flor, setFlor] = useState('');
   const florists = useFlorists();
   const [cfg, setCfg] = useState<DeviceConfig | null>(null);
@@ -69,6 +70,7 @@ export default function Produksi() {
   const sel = useLiveQuery(() => (open ? db.orders.get(open) : undefined), [open]);
   const payOrder = useLiveQuery(() => (payFor ? db.orders.get(payFor) : undefined), [payFor]);
   const assignOrder = useLiveQuery(() => (assignFor ? db.orders.get(assignFor) : undefined), [assignFor]);
+  const textOrder = useLiveQuery(() => (textFor ? db.orders.get(textFor) : undefined), [textFor]);
 
   const orders = board?.os || [];
   const list = useMemo(() => {
@@ -98,6 +100,7 @@ export default function Produksi() {
           <span className="station" data-testid="station">
             <Icon name="print" size={16} />Stasiun cetak aktif ({station.join(', ')}) · antre {myJobs.filter((j) => j.status !== 'error').length}
             {myJobs.filter((j) => j.status === 'error').map((j) => <button key={j.id} className="btn small danger" onClick={() => retryJob(j)} title={j.error}>Ulangi gagal</button>)}
+            <a className="btn small" href="#/stasiun" data-testid="buka-stasiun">Mode Stasiun</a>
           </span>
         )}
       </div>
@@ -107,7 +110,7 @@ export default function Produksi() {
           return (
             <div key={c.st} className="bcol">
               <div className="bhead">{c.label} <span>{xs.reduce((s, o) => s + o.items.reduce((a, i) => a + i.qty, 0), 0)} item</span></div>
-              {xs.map((o) => <Card key={o.id} o={o} col={c} me={me} florists={florists} due={board ? dueOf(o) : null} onOpen={() => setOpen(o.id)} onPay={() => setPayFor(o.id)} onAssign={() => setAssignFor(o.id)} />)}
+              {xs.map((o) => <Card key={o.id} o={o} col={c} me={me} florists={florists} due={board ? dueOf(o) : null} onOpen={() => setOpen(o.id)} onPay={() => setPayFor(o.id)} onAssign={() => setAssignFor(o.id)} onEditText={() => setTextFor(o.id)} />)}
               {!xs.length && <Empty>—</Empty>}
             </div>
           );
@@ -131,12 +134,13 @@ export default function Produksi() {
       {sel && <OrderDetail order={sel} onClose={() => setOpen(null)} />}
       {payOrder && <PelunasanModal order={payOrder} onClose={() => setPayFor(null)} />}
       {assignOrder && <AssignFloristModal order={assignOrder} onClose={() => setAssignFor(null)} />}
+      {textOrder && <TextEditModal order={textOrder} onClose={() => setTextFor(null)} />}
     </div>
   );
 }
 
-function Card({ o, col, me, florists, due, onOpen, onPay, onAssign }: {
-  o: Order; col: (typeof COLS)[number]; me: SessionUser | null; florists: Florist[]; due: number | null; onOpen: () => void; onPay: () => void; onAssign: () => void;
+function Card({ o, col, me, florists, due, onOpen, onPay, onAssign, onEditText }: {
+  o: Order; col: (typeof COLS)[number]; me: SessionUser | null; florists: Florist[]; due: number | null; onOpen: () => void; onPay: () => void; onAssign: () => void; onEditText: () => void;
 }) {
   const role = me?.role;
   const roles = rolesOf(me);
@@ -168,10 +172,12 @@ function Card({ o, col, me, florists, due, onOpen, onPay, onAssign }: {
         {o.items.map((it, i) => <div key={i} className="bc-item"><b>{it.qty}×</b> {it.name}{it.note && <div className="muted">› {it.note}</div>}</div>)}
         {o.notes && <div className="bc-note"><b>Catatan:</b> {o.notes}</div>}
         {o.card_message && <div className="bc-note"><b>Kartu:</b> “{o.card_message}”</div>}
+        {recentlyEdited(o) && <div className="bc-edited" data-testid="teks-diubah">Diubah {fmtTime(o.text_edited_at)} oleh {o.text_edited_name || '-'}</div>}
         <div className="muted">{o.customer_name || 'Umum'}</div>
         {o.florist && <div className="bc-who">Perangkai: {assignedName}{mine ? ' (Anda)' : ''}</div>}
         {money && due !== null && due > 0 && <div className="bc-pay"><Badge tone={due < o.total ? 'amber' : 'red'}>{due < o.total ? 'DP' : 'Belum bayar'}</Badge> sisa {rp(due)}</div>}
       </div>
+      {canEditText(me, o) && <button className="btn ghost small bc-edit" onClick={onEditText} data-testid="btn-edit-teks">Edit kartu &amp; catatan</button>}
       {unassigned && canAssign && <button className="btn" onClick={onAssign} data-testid="btn-tunjuk">Tunjuk perangkai</button>}
       {needPay
         ? <button className="btn primary" onClick={onPay} data-testid="btn-bayar-pelunasan">Bayar pelunasan · {rp(due!)}</button>

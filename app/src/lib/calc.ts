@@ -22,6 +22,22 @@ export function cartTotals(items: OrderItem[], orderDiscount = 0, extraFee = 0):
   return { subtotal, item_discount: itemDisc, order_discount: od, extra_fee: fee, total: base - od + fee, cost_total: cost, qty };
 }
 
+/**
+ * v1.11: buket berharga dasar ≥ Rp 300.000 wajib DP 50% dari nilai baris buket tersebut saja (item lain dan ongkir
+ * boleh dibayar saat pelunasan). Harga dasar = `base_price` (katalog varian, tanpa add-on/plastik) atau `price`.
+ * DP minimal = ⌈percent% × Σ (qty × harga − potongan) baris yang memenuhi⌉.
+ */
+export function minDownPayment(items: OrderItem[], threshold = 300000, percent = 50): { min: number; base: number; lines: number } {
+  let base = 0, lines = 0;
+  for (const it of items) {
+    const unitBase = it.base_price ?? it.price;
+    if (unitBase < threshold) continue;
+    base += Math.max(0, it.qty * it.price - (it.discount || 0));
+    lines++;
+  }
+  return { min: Math.ceil((base * percent) / 100), base, lines };
+}
+
 export const paidOf = (orderId: string, payments: Payment[]) =>
   payments.filter((p) => p.order_id === orderId && !p.void).reduce((s, p) => s + p.amount, 0);
 

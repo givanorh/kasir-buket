@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from './lib/db';
+import { db, getMeta, setMeta } from './lib/db';
+import { saveMany } from './lib/store';
+import { waSeeds } from './lib/settings';
 import { loadSession, useSession } from './lib/session';
 import { sync, useSyncStatus } from './lib/sync';
 import { startPrintStation, stopPrintStation } from './lib/print';
@@ -18,12 +20,13 @@ import Pelanggan from './pages/Pelanggan';
 import Laporan from './pages/Laporan';
 import ShiftPage from './pages/Shift';
 import Pengaturan from './pages/Pengaturan';
+import Stasiun from './pages/Stasiun';
 import type { Role } from './lib/types';
 import { ROLE_LABEL, rolesLabel } from './lib/labels';
 
 export { ROLE_LABEL };
 
-const PAGES: { key: string; label: string; roles: Role[]; el: () => ReactElement }[] = [
+const PAGES: { key: string; label: string; roles: Role[]; el: () => ReactElement; hidden?: boolean }[] = [
   { key: 'kasir', label: 'Kasir', roles: ['owner', 'kasir'], el: () => <Kasir /> },
   { key: 'produksi', label: 'Produksi', roles: ['owner', 'kasir', 'perangkai'], el: () => <Produksi /> },
   { key: 'riwayat', label: 'Riwayat', roles: ['owner', 'kasir', 'perangkai'], el: () => <Riwayat /> },
@@ -33,6 +36,8 @@ const PAGES: { key: string; label: string; roles: Role[]; el: () => ReactElement
   { key: 'laporan', label: 'Laporan', roles: ['owner'], el: () => <Laporan /> },
   { key: 'kalender', label: 'Kalender', roles: ['owner'], el: () => <Kalender /> },
   { key: 'pengaturan', label: 'Pengaturan', roles: ['owner', 'kasir', 'perangkai'], el: () => <Pengaturan /> },
+  // v1.11: layar khusus HP stasiun cetak di ruang perangkai (dibuka dari Produksi / Pengaturan › Printer)
+  { key: 'stasiun', label: 'Mode Stasiun', roles: ['owner', 'kasir', 'perangkai'], el: () => <Stasiun />, hidden: true },
 ];
 
 // tautan lama tetap berlaku: v1.6 Belanja bahan → Laporan › Perhitungan HPP; v1.7 Pesanan → Riwayat
@@ -130,6 +135,19 @@ function Shell() {
   const pill = useThumb(navRef, 'a.on', [page.key, allowed.length]);
   const store = useLiveQuery(() => db.settings.get('toko'));
 
+  // v1.11: owner mengisi nomor WA bawaan cabang sekali setelah sinkron (tidak menimpa isian yang sudah ada)
+  const outlets = useLiveQuery(() => db.outlets.toArray(), []);
+  const st = useSyncStatus();
+  useEffect(() => {
+    if (role !== 'owner' || !outlets?.length || !st.lastSync || st.syncing || st.pending) return;
+    (async () => {
+      if (await getMeta<boolean>('wa_seeded', false)) return;
+      await setMeta('wa_seeded', true);
+      const seeds = waSeeds(outlets);
+      if (seeds.length) await saveMany(seeds.map((x) => ({ c: 'outlets' as const, id: x.id, patch: { wa: x.wa } })));
+    })();
+  }, [role, outlets?.length, st.lastSync, st.syncing, st.pending]);
+
   useEffect(() => {
     sync.start();
     const restart = () => startPrintStation();
@@ -143,7 +161,7 @@ function Shell() {
       <nav className={`side ${pill ? 'has-pill' : ''}`} ref={navRef}>
         {pill && <span className="nav-pill" style={pill} aria-hidden="true" />}
         <div className="brand"><span className="brand-mark"><Icon name="flower" /></span><span>{store?.store_name || 'Kasir Buket'}</span></div>
-        {allowed.map((p) => (
+        {allowed.filter((p) => !p.hidden).map((p) => (
           <a key={p.key} href={`#/${p.key}`} className={p === page ? 'on' : ''}><Icon name={p.key} /><span>{p.label}</span>
             {p.key === 'produksi' && role === 'owner' && pendingCancels > 0 && <em className="navbadge" title="Pengajuan pembatalan menunggu persetujuan">{pendingCancels}</em>}</a>
         ))}

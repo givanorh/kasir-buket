@@ -9,7 +9,7 @@ export interface Base {
   deleted?: boolean;
 }
 
-export interface Outlet extends Base { name: string; address?: string; phone?: string; code?: string; active?: boolean; location?: { lat: number; lng: number } | null; maps_input?: string }
+export interface Outlet extends Base { name: string; address?: string; phone?: string; code?: string; active?: boolean; location?: { lat: number; lng: number } | null; maps_input?: string; /** v1.11: nomor WhatsApp cabang (08…) untuk gambar rincian & halaman pelanggan */ wa?: string }
 /** Cermin akun dari server. `role` = peran utama; `roles` (v1.10) = semua peran (pegawai boleh Admin + Perangkai). */
 export interface Staff extends Base { name: string; username: string; role: Role; roles?: Role[]; active: boolean; outlet_id?: string | null }
 export interface Device extends Base { code: string; name?: string; user_id?: string; outlet_id?: string; last_seen?: string; /** ringkasan browser + sistem, diisi server saat login */ ua?: string }
@@ -25,6 +25,7 @@ export interface Settings extends Base {
   expense_categories: ExpenseCategory[];
   daily_capacity?: number; // kapasitas buket per hari (0 = tidak dibatasi)
   dp_min_percent?: number;
+  dp_threshold?: number; // v1.11: harga dasar minimal buket yang wajib DP (bawaan 300.000)
   florists?: string[]; // daftar perangkai yang bisa ditunjuk saat checkout
   delivery?: Partial<DeliveryCfg>;
   loyalty?: Partial<LoyaltyCfg>;
@@ -100,7 +101,12 @@ export interface OrderItem {
   discount: number; // potongan per baris (Rp)
   note?: string;
   type?: ProductType;
+  base_price?: number; // v1.12: harga dasar varian (tanpa add-on/plastik); dipakai aturan DP & plastik
+  parts?: ItemPart[]; // v1.12: rincian add-on/plastik/uang/sewa yang sudah termasuk di `price`
 }
+
+/** Rincian harga satu baris: `price` = harga dasar + Σ amount (per unit). `show: false` = tidak dicetak terpisah. */
+export interface ItemPart { label: string; amount: number; kind: 'wajib' | 'opsional' | 'plastik' | 'uang' | 'sewa'; show?: boolean }
 
 export type Fulfillment = 'sekarang' | 'ambil' | 'antar';
 export type ProductionStatus = 'antri' | 'dirangkai' | 'siap' | 'selesai' | 'batal';
@@ -152,6 +158,9 @@ export interface Order extends Base {
   review_tier?: string; // nama kolom diskon ulasan yang dipilih
   survey?: Record<string, string>; // id pertanyaan -> jawaban (data v1.2: teks pertanyaan -> jawaban)
   cancel_request?: CancelRequest | null; // pengajuan pembatalan pesanan lunas oleh Admin, diputus owner
+  text_edited_at?: string; // v1.11: kartu ucapan/catatan terakhir diubah (dicap server)
+  text_edited_by?: string;
+  text_edited_name?: string;
 }
 
 export interface CancelRequest {
@@ -244,6 +253,7 @@ export interface PrintJob extends Base {
   printed_by?: string;
   printed_at?: string;
   error?: string;
+  copy_label?: string; // v1.11: label salinan (mis. REVISI) ikut dicetak stasiun
 }
 
 /** Frekuensi biaya: per bulan, tiap N bulan, per tahun, sekali (pada `date`), atau persen dari penjualan bersih periode. */

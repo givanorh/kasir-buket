@@ -4,9 +4,15 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothSocket;
+import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.util.Base64;
+import android.view.WindowManager;
+
+import androidx.core.content.FileProvider;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -18,6 +24,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -31,6 +39,8 @@ import java.util.concurrent.Executors;
  *  - Bluetooth Classic SPP (printer yang sudah dipasangkan/paired di pengaturan Bluetooth Android)
  *  - TCP port 9100 (printer WiFi/LAN)
  * Data dikirim dari JavaScript sebagai base64. Semua pencetakan diantrikan satu per satu.
+ * v1.11: keepAwake (layar tetap menyala untuk Mode Stasiun cetak) dan shareImage (bagikan gambar rincian pesanan
+ * ke WhatsApp/aplikasi lain lewat lembar bagikan Android; berkas ditaruh di cache dan dibagikan via FileProvider).
  */
 @CapacitorPlugin(
     name = "ThermalPrinter",
@@ -180,5 +190,58 @@ public class ThermalPrinterPlugin extends Plugin {
                 try { socket.close(); } catch (Exception ignored) { }
             }
         });
+    }
+
+    @PluginMethod
+    public void keepAwake(final PluginCall call) {
+        final boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
+        final Activity act = getActivity();
+        if (act == null) {
+            call.reject("Aktivitas tidak tersedia");
+            return;
+        }
+        act.runOnUiThread(() -> {
+            if (on) act.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else act.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void shareImage(final PluginCall call) {
+        final String data = call.getString("data");
+        String name = call.getString("name", "rincian.png");
+        final String text = call.getString("text", "");
+        if (data == null) {
+            call.reject("Data gambar kosong");
+            return;
+        }
+        if (!name.matches("[A-Za-z0-9._-]{1,80}")) name = "rincian.png";
+        try {
+            byte[] bytes = Base64.decode(data, Base64.DEFAULT);
+            File dir = new File(getContext().getCacheDir(), "bagikan");
+            if (!dir.exists() && !dir.mkdirs()) throw new Exception("Folder cache tidak bisa dibuat");
+            File file = new File(dir, name);
+            try (FileOutputStream fo = new FileOutputStream(file)) {
+                fo.write(bytes);
+            }
+            Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType(name.endsWith(".jpg") ? "image/jpeg" : "image/png");
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            if (text != null && !text.isEmpty()) send.putExtra(Intent.EXTRA_TEXT, text);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent chooser = Intent.createChooser(send, "Bagikan rincian");
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Activity act = getActivity();
+            if (act != null) act.startActivity(chooser);
+            else {
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(chooser);
+            }
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Gagal membagikan gambar: " + e.getMessage(), e);
+        }
     }
 }

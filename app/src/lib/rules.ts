@@ -76,3 +76,18 @@ export function proxyMessage(status: number, code: string | null, text: string):
   if (/cloudflare/i.test(text)) return `Ditolak perantara Cloudflare (status ${status}). Periksa tunnel di PC toko.`;
   return `Server tidak menjawab dengan benar (status ${status}). Kemungkinan tunnel/perantara atau server toko sedang mati.`;
 }
+
+/**
+ * v1.11: siapa yang boleh mengedit kartu ucapan & catatan rangkaian dari Produksi.
+ * Owner selalu; kasir dan perangkai (semua akun perangkai, tidak hanya yang ditunjuk) selama pesanan belum selesai/batal.
+ */
+export function canEditText(me: { role?: Role; roles?: Role[] } | null | undefined, order: Pick<Order, 'void' | 'production_status'>): boolean {
+  const rs = rolesOf(me);
+  if (!rs.length) return false;
+  if (rs.includes('owner')) return true;
+  if (order.void || order.production_status === 'selesai' || order.production_status === 'batal') return false;
+  return rs.includes('kasir') || rs.includes('perangkai');
+}
+
+/** Label "diubah" ditampilkan 24 jam setelah kartu/catatan diedit. */
+export const recentlyEdited = (o: Pick<Order, 'text_edited_at'>, now = Date.now()) => !!o.text_edited_at && now - new Date(o.text_edited_at).getTime() < 24 * 3600e3;

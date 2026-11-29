@@ -282,7 +282,7 @@ a { color: var(--plum) }
 .toast.err { background: var(--red) }
 
 /* kasir */
-.pos { display: flex; flex-direction: column; gap: 14px; padding-bottom: 110px }
+/* .pos: lihat v1.11 di bawah */
 .pos-search { display: flex; gap: 8px; align-items: center }
 .pos-search .search { position: relative; flex: 1; max-width: 520px }
 .pos-search .search .ic { position: absolute; left: 12px; top: 12px; color: var(--ink-3) }
@@ -681,3 +681,52 @@ button.trow:hover, .trow.click:hover { background: #faf9fa }
 .bcard.unassigned { border-left-color: var(--red) }
 .bcard.mine { box-shadow: inset 0 0 0 2px var(--leaf-soft) }
 .field-hint.warn { color: var(--amber); font-weight: 600 }
+
+/* v1.11: keranjang samping di Kasir. ≥1024 px = kolom kanan tetap; di bawahnya = laci dari kanan */
+.pos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding-bottom: 0; align-items: start }
+.pos-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding-bottom: 110px }
+.pin-badge { position: absolute; top: 8px; right: 8px; display: inline-flex; align-items: center; gap: 3px; background: var(--plum); color: #fff; font-weight: 800; font-size: 13px; border-radius: 99px; padding: 3px 9px 3px 7px; pointer-events: none; animation: stepIn 220ms var(--ease-out) }
+.cart-side { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); display: flex; flex-direction: column; box-shadow: 0 24px 60px -30px rgba(43, 29, 42, .45) }
+.cs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 8px }
+.cs-head h2 { font-size: 16px; font-weight: 800 }
+.cs-head h2 .muted { font-weight: 600; font-size: 13px; margin-left: 6px }
+.cs-list { flex: 1; overflow: auto; padding: 0 12px }
+.cs-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main del" "qty line"; gap: 6px 10px; align-items: center; padding: 10px 6px; border-bottom: 1px solid var(--line-2); border-radius: 10px }
+.cs-item { position: relative; isolation: isolate }
+.cs-item.flash::before { content: ''; position: absolute; inset: 0; border-radius: 10px; background: var(--leaf-soft); z-index: -1; opacity: 0; animation: csFlash 1.3s var(--ease-out) }
+@keyframes csFlash { 0%, 45% { opacity: 1 } 100% { opacity: 0 } }
+.cs-main { grid-area: main; min-width: 0; cursor: pointer }
+.cs-item .qty { grid-area: qty }
+.cs-item .qty input { width: 52px; height: 32px; text-align: center; padding: 0 4px; font-weight: 700; border-radius: 9px }
+.cs-item .qty button:disabled { opacity: .35; cursor: default }
+.cs-item .cline { grid-area: line; width: auto }
+.cs-del { grid-area: del; width: 30px; height: 30px; color: var(--ink-3) }
+.cs-foot { border-top: 1px solid var(--line); padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px }
+.cs-foot .row.total { display: flex; justify-content: space-between; font-size: 18px }
+.cs-foot .btns { display: flex; justify-content: space-between; gap: 8px }
+.cs-foot .btn.accent.big { width: 100% }
+.cart-scrim { display: none }
+.station-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; border-radius: 99px; padding: 6px 11px; background: var(--leaf-soft); color: var(--leaf); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 380px }
+.station-chip.wait { background: var(--paper); color: var(--ink-2) }
+.station-chip.warn { background: #fdf1dc; color: #a15c07 }
+.origin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13.5px; background: var(--paper); border-radius: 10px; padding: 8px 10px }
+.origin select { width: auto; min-height: 34px; padding: 4px 8px }
+.bc-edited { font-size: 12.5px; color: #a15c07; font-weight: 600 }
+.bc-edit { justify-self: start }
+.station-hero { display: flex; align-items: center; gap: 14px; background: var(--leaf-soft); color: var(--leaf); border-radius: var(--r-lg); padding: 16px 18px }
+.station-hero .muted { color: var(--ink-2) }
+.cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
+.stat b { display: block; font-size: 26px }
+@media (min-width: 1024px) {
+  .pos.has-cart { grid-template-columns: minmax(0, 1fr) 400px }
+  .cart-side { position: sticky; top: 76px; max-height: calc(100vh - 96px); animation: rise .2s var(--ease-out) }
+  .cs-close, .cs-more, .cs-tag { display: none !important }
+}
+@media (max-width: 1023px) {
+  .cart-side { position: fixed; top: 0; right: 0; bottom: 0; width: min(92vw, 420px); border-radius: var(--r-lg) 0 0 var(--r-lg); z-index: 85; transform: translateX(105%); transition: transform 300ms var(--ease-out); padding-bottom: env(safe-area-inset-bottom) }
+  .cart-side.open { transform: none }
+  .cart-scrim { display: block; position: fixed; inset: 0; background: rgba(43, 29, 42, .35); z-index: 84; opacity: 0; pointer-events: none; transition: opacity 300ms var(--ease-out) }
+  .cart-scrim.open { opacity: 1; pointer-events: auto }
+}
+.pos-search { flex-wrap: wrap }
+.pos-search .search { min-width: 220px }

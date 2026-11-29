@@ -3,13 +3,13 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
-import { addPayment, decideCancel, requestCancel, setProductionStatus, voidOrder, withdrawCancel } from '../lib/store';
+import { addPayment, decideCancel, editOrderText, requestCancel, setProductionStatus, voidOrder, withdrawCancel } from '../lib/store';
 import { fmtDateTime, fmtShort, num, rp } from '../lib/format';
 import { printOrder } from '../lib/print';
 import { useSession } from '../lib/session';
 import { storeCfg } from '../lib/settings';
 import { Badge, Field, Modal, MoneyInput, toast } from './ui';
-import { assigneeOf, canSetStatus, matchFlorist, needsFlorist, rolesOf, type Florist } from '../lib/rules';
+import { assigneeOf, canEditText, canSetStatus, matchFlorist, needsFlorist, rolesOf, type Florist } from '../lib/rules';
 import { assignFlorist, useFlorists } from '../lib/staff';
 import type { Order, Payment, ProductionStatus } from '../lib/types';
 
@@ -119,6 +119,7 @@ export function OrderDetail({ order, onClose }: { order: Order; onClose: () => v
   const pending = cr?.status === 'pending';
   const [cancelMode, setCancelMode] = useState<'void' | 'request' | null>(null);
   const [payOpen, setPayOpen] = useState(false);
+  const [textOpen, setTextOpen] = useState(false);
   async function submitCancel(reason: string) {
     if (cancelMode === 'request') { await requestCancel(order, reason); toast('Pengajuan pembatalan dikirim ke owner'); }
     else { await voidOrder(order, reason); toast('Transaksi dibatalkan'); }
@@ -153,6 +154,8 @@ export function OrderDetail({ order, onClose }: { order: Order; onClose: () => v
           {canEdit && order.delivery?.km ? <div className="kv"><span>Jarak antar</span><b>{(Math.ceil(order.delivery.km * 10) / 10).toLocaleString('id-ID')} km · ongkir {rp(order.extra_fee)}</b></div> : null}
           {order.card_message && <div className="kv"><span>Kartu ucapan</span><b>“{order.card_message}”</b></div>}
           {order.notes && <div className="kv"><span>Catatan</span><b>{order.notes}</b></div>}
+          {order.text_edited_at && <div className="muted small" data-testid="detail-diubah">Kartu/catatan diubah {fmtShort(order.text_edited_at)} oleh {order.text_edited_name || '-'}</div>}
+          {canEditText(s.user, order) && <button className="btn small" onClick={() => setTextOpen(true)} data-testid="detail-edit-teks">Edit kartu &amp; catatan</button>}
           <div className="kv"><span>Produksi</span><b>{prodBadge(order.production_status)}</b></div>
           {order.void && <div className="note warn">Dibatalkan: {order.void_reason}</div>}
           <div className="items">
@@ -218,6 +221,44 @@ export function OrderDetail({ order, onClose }: { order: Order; onClose: () => v
       </div>
       {cancelMode && <CancelModal mode={cancelMode} order={order} onClose={() => setCancelMode(null)} onSubmit={submitCancel} />}
       {payOpen && <PelunasanModal order={order} onClose={() => setPayOpen(false)} />}
+      {textOpen && <TextEditModal order={order} onClose={() => setTextOpen(false)} />}
+    </Modal>
+  );
+}
+
+/**
+ * v1.11: edit kartu ucapan & catatan rangkaian dari Produksi (owner, kasir, semua perangkai; dikunci setelah selesai/batal
+ * kecuali owner). Tiket yang sudah tercetak masih berisi teks lama, jadi setelah simpan ditawarkan cetak ulang tiket.
+ */
+export function TextEditModal({ order, onClose }: { order: Order; onClose: () => void }) {
+  const [card, setCard] = useState(order.card_message || '');
+  const [notes, setNotes] = useState(order.notes || '');
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const changed = card.trim() !== (order.card_message || '').trim() || notes.trim() !== (order.notes || '').trim();
+  async function simpan() {
+    setBusy(true);
+    try { await editOrderText(order, card, notes); setSaved(true); toast('Kartu & catatan disimpan'); } finally { setBusy(false); }
+  }
+  async function cetakUlang() {
+    const fresh = (await db.orders.get(order.id)) || order;
+    const r = await printOrder(fresh, ['produksi'], { copyLabel: 'REVISI' });
+    toast(r[0].ok ? (r[0].mode === 'relay' ? 'Tiket revisi dikirim ke stasiun cetak' : 'Tiket revisi dicetak') : `Gagal: ${r[0].error}`, r[0].ok ? 'ok' : 'err');
+    onClose();
+  }
+  return (
+    <Modal title={`Kartu & catatan · ${order.no}`} onClose={onClose}
+      footer={saved
+        ? <><button className="btn" onClick={onClose}>Tutup</button><button className="btn primary grow" onClick={cetakUlang} data-testid="cetak-ulang-tiket">Cetak ulang tiket produksi</button></>
+        : <><button className="btn" onClick={onClose}>Batal</button><button className="btn primary grow" disabled={!changed || busy} onClick={simpan} data-testid="simpan-teks">Simpan</button></>}>
+      <div className="stack" data-testid="edit-teks-modal">
+        {saved
+          ? <p>Tersimpan. Tiket produksi yang sudah tercetak masih berisi teks lama; cetak ulang tiket bertanda <b>REVISI</b> agar perangkai memakai teks terbaru.</p>
+          : <>
+            <Field label="Kartu ucapan" hint={`${card.length}/500`}><textarea rows={4} maxLength={500} value={card} onChange={(e) => setCard(e.target.value)} data-testid="teks-kartu" /></Field>
+            <Field label="Catatan rangkaian" hint={`${notes.length}/500`}><textarea rows={3} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} data-testid="teks-catatan" /></Field>
+          </>}
+      </div>
     </Modal>
   );
 }

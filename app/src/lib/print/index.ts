@@ -12,6 +12,10 @@ export interface ThermalPrinterPlugin {
   listPaired(): Promise<{ devices: { name: string; address: string }[] }>;
   printBluetooth(o: { address: string; data: string }): Promise<void>;
   printTcp(o: { host: string; port: number; data: string; timeout?: number }): Promise<void>;
+  /** v1.11: layar tetap menyala (Mode Stasiun cetak) */
+  keepAwake(o: { on: boolean }): Promise<void>;
+  /** v1.11: bagikan gambar (base64 PNG) lewat lembar bagikan Android */
+  shareImage(o: { data: string; name: string; text?: string }): Promise<void>;
 }
 export const ThermalPrinter = registerPlugin<ThermalPrinterPlugin>('ThermalPrinter');
 
@@ -82,7 +86,10 @@ export async function sendToPrinter(target: string, cfg: PrinterConfig, doc: Lin
 
 export async function docFor(order: Order, kind: 'struk' | 'tiket', copyLabel?: string) {
   const st = await db.settings.get('toko');
-  if (kind === 'tiket') return buildTiket(order, st);
+  if (kind === 'tiket') {
+    const outlet = order.outlet_id ? await db.outlets.get(order.outlet_id) : undefined;
+    return buildTiket(order, st, { copyLabel, outletName: outlet?.name });
+  }
   const pays = await db.payments.where('order_id').equals(order.id).toArray();
   let pointsBalance: number | undefined;
   let memberNo: string | undefined;
@@ -110,7 +117,7 @@ export async function printOrder(order: Order, targets: PrintTarget[] = ['kasir'
     if (pc.mode === 'none') { results.push({ target, ok: true, mode: 'none' }); continue; }
     if (pc.mode === 'relay') {
       if (!opts.skipRelay) {
-        await save<PrintJob>('print_jobs', newId('j'), { target, order_id: order.id, kind, status: 'pending', from_device: getSession().deviceId });
+        await save<PrintJob>('print_jobs', newId('j'), { target, order_id: order.id, kind, status: 'pending', from_device: getSession().deviceId, ...(opts.copyLabel ? { copy_label: opts.copyLabel } : {}) });
       }
       results.push({ target, ok: true, mode: 'relay' });
       continue;
@@ -126,8 +133,19 @@ export async function printOrder(order: Order, targets: PrintTarget[] = ['kasir'
 }
 
 // ---------------- stasiun cetak (mis. HP/tablet di ruang perangkai) ----------------
+// Satu stasiun melayani semua cabang (v1.11). Status "printing" hanya disimpan lokal (tidak dikirim ke server) untuk
+// menghemat kuota tunnel: per tiket cukup satu tulis sinkron (done/error). Gagal cetak dicoba ulang otomatis
+// maks. 3 kali dengan jeda 30 detik (printer mati sebentar, Bluetooth putus).
 let stationSub: Subscription | null = null;
+let retryTimer: ReturnType<typeof setInterval> | null = null;
 const inFlight = new Set<string>();
+const attempts = new Map<string, { n: number; at: number }>();
+export const STATION_RETRY = { max: 3, waitMs: 30000 };
+
+/** Boleh dicoba ulang otomatis? (murni, diuji) */
+export function autoRetryDue(a: { n: number; at: number } | undefined, now: number, max = STATION_RETRY.max, waitMs = STATION_RETRY.waitMs): boolean {
+  return !!a && a.n < max && now - a.at >= waitMs;
+}
 
 export async function startPrintStation() {
   stopPrintStation();
@@ -135,30 +153,51 @@ export async function startPrintStation() {
   const targets = cfg.stationTargets.filter((t) => cfg.printers[t].mode !== 'relay' && cfg.printers[t].mode !== 'none');
   if (!targets.length) return;
   const since = Date.now() - 24 * 3600 * 1000; // job lebih tua dari 24 jam tidak dicetak otomatis
-  stationSub = liveQuery(() => db.print_jobs.where('status').equals('pending').toArray()).subscribe(async (jobs) => {
-    for (const job of jobs) {
-      if (!targets.includes(job.target) || inFlight.has(job.id)) continue;
-      if (new Date(job.created_at || 0).getTime() < since) continue;
-      inFlight.add(job.id);
-      try {
-        const me = getSession().deviceId;
-        await save<PrintJob>('print_jobs', job.id, { status: 'printing', printed_by: me });
-        const order = await db.orders.get(job.order_id);
-        if (!order) throw new Error('Transaksi belum tersinkron');
-        await sendToPrinter(job.target, cfg.printers[job.target], await docFor(order, job.kind));
-        await save<PrintJob>('print_jobs', job.id, { status: 'done', printed_at: new Date().toISOString(), error: '' });
-      } catch (e) {
-        await save<PrintJob>('print_jobs', job.id, { status: 'error', error: (e as Error).message });
-      } finally {
-        inFlight.delete(job.id);
-      }
+  const run = async (job: PrintJob) => {
+    if (!targets.includes(job.target) || inFlight.has(job.id)) return;
+    if (new Date(job.created_at || 0).getTime() < since) return;
+    inFlight.add(job.id);
+    const me = getSession().deviceId;
+    try {
+      await db.print_jobs.update(job.id, { status: 'printing', printed_by: me }); // lokal saja
+      const order = await db.orders.get(job.order_id);
+      if (!order) throw new Error('Transaksi belum tersinkron');
+      await sendToPrinter(job.target, cfg.printers[job.target], await docFor(order, job.kind, job.copy_label));
+      attempts.delete(job.id);
+      await save<PrintJob>('print_jobs', job.id, { status: 'done', printed_by: me, printed_at: new Date().toISOString(), error: '' });
+    } catch (e) {
+      const a = attempts.get(job.id);
+      attempts.set(job.id, { n: (a?.n || 0) + 1, at: Date.now() });
+      await save<PrintJob>('print_jobs', job.id, { status: 'error', printed_by: me, error: (e as Error).message });
+    } finally {
+      inFlight.delete(job.id);
     }
+  };
+  stationSub = liveQuery(() => db.print_jobs.where('status').equals('pending').toArray()).subscribe(async (jobs) => {
+    for (const job of jobs) await run(job);
   });
+  retryTimer = setInterval(async () => {
+    const errs = await db.print_jobs.where('status').equals('error').toArray();
+    for (const j of errs) if (autoRetryDue(attempts.get(j.id), Date.now())) await run(j);
+  }, 10000);
 }
 
 export function stopPrintStation() {
   stationSub?.unsubscribe();
   stationSub = null;
+  if (retryTimer) clearInterval(retryTimer);
+  retryTimer = null;
+}
+
+/** Ringkasan antrean cetak relay milik perangkai lain, untuk indikator stasiun di Kasir (murni, diuji). */
+export function stationHealth(jobs: Pick<PrintJob, 'status' | 'created_at' | 'printed_at' | 'target'>[], now = Date.now(), staleMs = 2 * 60 * 1000) {
+  const prod = jobs.filter((j) => j.target === 'produksi');
+  const waiting = prod.filter((j) => j.status === 'pending' || j.status === 'printing');
+  const stale = waiting.filter((j) => now - new Date(j.created_at || now).getTime() > staleMs);
+  const errors = prod.filter((j) => j.status === 'error');
+  const last = prod.filter((j) => j.status === 'done' && j.printed_at).map((j) => j.printed_at!).sort().pop() || null;
+  const state: 'ok' | 'wait' | 'warn' = stale.length || errors.length ? 'warn' : waiting.length ? 'wait' : 'ok';
+  return { waiting: waiting.length, stale: stale.length, errors: errors.length, lastPrinted: last, state };
 }
 
 export async function retryJob(job: PrintJob) {

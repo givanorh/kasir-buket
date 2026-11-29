@@ -122,12 +122,14 @@ export async function login(username: string, password: string, confirmDiscard?:
 }
 
 /** Owner mengubah peran/nama akun ini (tab Staff): sesi ikut diperbarui saat sinkron, tanpa masuk ulang. */
-export async function applyStaffRecord(rec: { id: string; name?: string; role?: Role; roles?: Role[] } | undefined) {
+export async function applyStaffRecord(rec: { id: string; name?: string; role?: Role; roles?: Role[]; outlet_id?: string | null } | undefined) {
   const u = session.user;
   if (!rec || !u || rec.id !== u.id || !rec.role) return false;
   const roles = rec.roles?.length ? rec.roles : [rec.role];
-  if (rec.role === u.role && (rec.name || u.name) === u.name && roles.join() === (u.roles || [u.role]).join()) return false;
-  await updateSession({ user: { ...u, name: rec.name || u.name, role: rec.role, roles } });
+  // v1.11: cabang akun ikut diperbarui (titik awal ongkir & cabang transaksi kasir) tanpa harus masuk ulang
+  const outlet = rec.outlet_id === undefined ? u.outlet_id : rec.outlet_id || undefined;
+  if (rec.role === u.role && (rec.name || u.name) === u.name && roles.join() === (u.roles || [u.role]).join() && outlet === u.outlet_id) return false;
+  await updateSession({ user: { ...u, name: rec.name || u.name, role: rec.role, roles, outlet_id: outlet } });
   return true;
 }
 

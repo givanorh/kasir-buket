@@ -88,10 +88,16 @@ export function buildStruk(order: Order, payments: Payment[], st: Settings | und
 
 const FULFILL_LABEL = { sekarang: 'READY', ambil: 'DIAMBIL', antar: 'DIANTAR' } as const;
 
-export function buildTiket(order: Order, st: Settings | undefined): Line[] {
+/**
+ * Tiket ruang perangkai (tanpa harga). v1.11: satu stasiun cetak melayani semua cabang, jadi nama cabang dicetak besar;
+ * `copyLabel` (mis. REVISI setelah kartu/catatan diedit) dicetak di bawah judul.
+ */
+export function buildTiket(order: Order, st: Settings | undefined, opts: { copyLabel?: string; outletName?: string } = {}): Line[] {
   const L: Line[] = [];
   const shortNo = order.no.split('-').pop() || order.no;
   L.push({ t: 'text', text: 'TIKET PRODUKSI', align: 'center', bold: true });
+  if (opts.outletName) L.push({ t: 'text', text: opts.outletName.toUpperCase(), align: 'center', bold: true, size: 2 });
+  if (opts.copyLabel) L.push({ t: 'text', text: `*** ${opts.copyLabel} ***`, align: 'center', bold: true });
   if (order.void) L.push({ t: 'text', text: 'BATAL - JANGAN DIBUAT', align: 'center', bold: true, size: 2 });
   L.push({ t: 'text', text: `#${shortNo}`, align: 'center', bold: true, size: 2 });
   L.push({ t: 'text', text: `${order.no} / ${stamp(order.created_at)}`, align: 'center' });

@@ -240,8 +240,9 @@ function PrinterTab() {
                   <label className="check">
                     <input type="checkbox" checked={cfg.stationTargets.includes(t)} data-testid={`station-${t}`}
                       onChange={(e) => setCfg({ ...cfg, stationTargets: e.target.checked ? [...new Set([...cfg.stationTargets, t])] : cfg.stationTargets.filter((x) => x !== t) })} />
-                    Stasiun cetak: cetak otomatis {t === 'kasir' ? 'struk' : 'tiket'} yang dikirim perangkat lain
+                    Stasiun cetak: cetak otomatis {t === 'kasir' ? 'struk' : 'tiket'} yang dikirim perangkat lain (semua cabang)
                   </label>
+                  {cfg.stationTargets.includes(t) && <a className="btn small" href="#/stasiun">Buka Mode Stasiun (layar tetap menyala)</a>}
                   <button className="btn" onClick={async () => { try { await sendToPrinter(t, p, buildTest(t, p.width, settings)); toast('Tes dikirim'); } catch (e) { toast((e as Error).message, 'err'); } }}>Tes cetak</button>
                 </>
               )}
@@ -319,6 +320,10 @@ function OutletRow({ o }: { o: Outlet }) {
   return (
     <div className="box stack">
       <div className="row"><input defaultValue={o.name} onBlur={(e) => e.target.value !== o.name && save<Outlet>('outlets', o.id, { name: e.target.value })} aria-label="Nama cabang" /><Badge>{o.code}</Badge></div>
+      <div className="cols">
+        <Field label="Alamat cabang" hint="Tercetak di gambar rincian & struk"><input defaultValue={o.address || ''} onBlur={(e) => e.target.value !== (o.address || '') && save<Outlet>('outlets', o.id, { address: e.target.value.trim() })} aria-label={`Alamat ${o.name}`} /></Field>
+        <Field label="Nomor WhatsApp cabang" hint="Untuk gambar rincian & halaman pemesanan pelanggan"><input inputMode="tel" defaultValue={o.wa || ''} onBlur={(e) => e.target.value !== (o.wa || '') && save<Outlet>('outlets', o.id, { wa: e.target.value.replace(/[^\d+]/g, '') })} aria-label={`WhatsApp ${o.name}`} data-testid="outlet-wa" /></Field>
+      </div>
       <Field label="Lokasi toko (titik awal hitung ongkir)" hint={o.location ? `Tersimpan: ${o.location.lat.toFixed(5)}, ${o.location.lng.toFixed(5)}` : 'Belum diatur'}>
         <div style={{ display: 'flex', gap: 8 }}>
           <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Link Google Maps toko atau 3.7536, 98.4497" />

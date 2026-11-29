@@ -111,6 +111,7 @@ export async function activeShift(): Promise<Shift | undefined> {
 // ---------------- checkout ----------------
 export interface CheckoutInput {
   items: OrderItem[];
+  outletId?: string; // v1.11: cabang transaksi (bawaan: activeOutletId)
   orderDiscount: number;
   extraFee: number;
   customer: { id?: string | null; name: string; phone: string; registerMember?: boolean };
@@ -136,9 +137,19 @@ export interface CheckoutInput {
   pointsEarned?: number;
 }
 
+/**
+ * v1.11: cabang aktif = cabang akun yang login (kasir/perangkai; mis. Putri → Cabang 1), owner = cabang pilihan
+ * perangkat. Dipakai untuk titik awal ongkir dan `outlet_id` transaksi.
+ */
+export function activeOutletId(cfg: Pick<DeviceConfig, 'outletId'>, user = getSession().user): string {
+  if (user && user.role !== 'owner' && user.outlet_id) return user.outlet_id;
+  return cfg.outletId;
+}
+
 export async function checkout(inp: CheckoutInput): Promise<Order> {
   const s = getSession();
   const cfg = await getDeviceConfig();
+  const outletId = inp.outletId || activeOutletId(cfg);
   const shift = await activeShift();
   const t = cartTotals(inp.items, inp.orderDiscount, inp.extraFee);
   const ts = nowIso();
@@ -165,7 +176,7 @@ export async function checkout(inp: CheckoutInput): Promise<Order> {
   const order: Order = {
     id: orderId,
     no: await nextOrderNo(),
-    outlet_id: cfg.outletId,
+    outlet_id: outletId,
     device_id: s.deviceId,
     cashier_id: s.user?.id,
     cashier_name: s.user?.name,
@@ -205,7 +216,7 @@ export async function checkout(inp: CheckoutInput): Promise<Order> {
 
   if (payAmount > 0) {
     const pay: Omit<Payment, 'id'> = {
-      order_id: orderId, outlet_id: cfg.outletId, method: inp.payMethod, amount: payAmount,
+      order_id: orderId, outlet_id: outletId, method: inp.payMethod, amount: payAmount,
       kind: payAmount >= t.total ? 'lunas' : 'dp', shift_id: shift?.id || null, user_id: s.user?.id, created_at: ts,
     };
     writes.push({ c: 'payments', id: newId('p'), patch: pay as any });
@@ -215,7 +226,7 @@ export async function checkout(inp: CheckoutInput): Promise<Order> {
   const products = await db.products.bulkGet(inp.items.map((i) => i.product_id || ''));
   inp.items.forEach((it, i) => {
     if (products[i]?.track_stock) {
-      const mv: Omit<StockMove, 'id'> = { product_id: it.product_id!, outlet_id: cfg.outletId, qty: -it.qty, reason: 'penjualan', ref_id: orderId, created_at: ts };
+      const mv: Omit<StockMove, 'id'> = { product_id: it.product_id!, outlet_id: outletId, qty: -it.qty, reason: 'penjualan', ref_id: orderId, created_at: ts };
       writes.push({ c: 'stock_moves', id: newId('m'), patch: mv as any });
     }
   });
@@ -253,6 +264,12 @@ export async function setProductionStatus(order: Order, status: ProductionStatus
   if (status === 'siap') patch.ready_at = ts;
   if (status === 'selesai') patch.done_at = ts;
   await save<Order>('orders', order.id, patch);
+}
+
+/** v1.11: ubah kartu ucapan & catatan rangkaian (server mengecap siapa & kapan). */
+export async function editOrderText(order: Order, card: string, notes: string) {
+  const u = getSession().user;
+  await save<Order>('orders', order.id, { card_message: card.trim().slice(0, 500), notes: notes.trim().slice(0, 500), text_edited_at: nowIso(), text_edited_by: u?.id, text_edited_name: u?.name });
 }
 
 export async function voidOrder(order: Order, reason: string, extra: Partial<Order> = {}) {

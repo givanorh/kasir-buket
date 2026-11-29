@@ -168,17 +168,29 @@ try {
   await A.goto(BASE + '/#/kasir');
   const card = (n) => A.getByTestId('product-card').filter({ hasText: n });
   await card('Buket Mawar Merah').click();
+  await A.getByTestId('cart-side').waitFor();
+  assert(await A.getByTestId('cart-side').isVisible() && (await A.getByTestId('cart-open').isVisible()) === false, 'v1.11: keranjang samping langsung tampil setelah produk dipilih (tanpa klik tombol keranjang)');
+  const line = (n) => A.getByTestId('cart-line').filter({ hasText: n });
   await card('Buket Mawar Merah').click();
+  assert(await line('Buket Mawar Merah').getByTestId('line-qty').inputValue() === '1', 'klik ulang thumbnail tidak menambah jumlah (hanya menyorot baris di keranjang)');
+  assert((await A.getByTestId('pstep-plus').count()) === 0 && (await A.getByTestId('pstep-minus').count()) === 0, 'tombol −/+ di thumbnail ditiadakan; tanda ✓ jumlah saja');
+  assert((await card('Buket Mawar Merah').getByTestId('pin-badge').textContent()).includes('1'), 'thumbnail menampilkan tanda jumlah di keranjang');
+  await line('Buket Mawar Merah').getByTestId('line-plus').click();
   await card('Buket Snack Wisuda').click();
-  const snack = card('Buket Snack Wisuda');
-  await snack.getByTestId('pstep-plus').click();
-  assert((await snack.getByTestId('pstep').textContent()).includes('2'), 'tombol + di kartu produk: Snack menjadi 2');
-  await snack.getByTestId('pstep-minus').click();
-  await snack.getByTestId('pstep-minus').click();
-  assert((await snack.getByTestId('pstep').count()) === 0, 'tombol − di kartu: Snack 0 → hilang dari keranjang');
+  const snackLine = line('Buket Snack Wisuda');
+  await snackLine.getByTestId('line-plus').click();
+  assert(await snackLine.getByTestId('line-qty').inputValue() === '2', 'tombol + di panel: Snack menjadi 2');
+  await snackLine.getByTestId('line-minus').click();
+  assert(await snackLine.getByTestId('line-minus').isDisabled(), 'tombol − berhenti di 1 (hapus lewat tombol ×) agar tidak salah klik');
+  await snackLine.getByTestId('line-remove').click();
+  assert((await A.getByTestId('cart-line').filter({ hasText: 'Buket Snack Wisuda' }).count()) === 0, 'tombol × di panel menghapus baris Snack');
   await card('Buket Snack Wisuda').click();
-  assert((await A.getByTestId('cart-tag').textContent()).includes('Rp 420.000'), 'keranjang 2 × 150.000 + 120.000 = Rp 420.000');
-  await A.getByTestId('cart-open').click();
+  assert((await A.getByTestId('cart-total').textContent()).includes('Rp 420.000'), 'keranjang 2 × 150.000 + 120.000 = Rp 420.000');
+  await A.getByTestId('bagikan-keranjang').click();
+  await A.waitForFunction(() => (window.__KB_SHARELOG__ || []).length > 0);
+  const share1 = await A.evaluate(() => window.__KB_SHARELOG__[0]);
+  assert(share1.width === 1080 && share1.height > 500 && share1.texts.some((t) => t.includes('Buket Mawar Merah')) && share1.texts.includes('Rp 420.000') && share1.texts.includes('BELUM DIBAYAR'),
+    `gambar rincian keranjang PNG ${share1.width}×${share1.height} px (${Math.round(share1.bytes / 1024)} KB): item, total Rp 420.000, label BELUM DIBAYAR`);
   await A.screenshot({ path: path.join(SHOTS, '1-kasir-tablet.png') });
   await A.getByTestId('btn-bayar').click();
   await A.getByTestId('cust-name').fill('Rina');
@@ -196,6 +208,18 @@ try {
   assert(/nomor member 081234567890/.test(await A.getByTestId('non-member').textContent()), 'daftar member: nomor member = nomor HP');
   await A.getByRole('radio', { name: 'DP' }).click();
   await A.getByRole('button', { name: 'QRIS' }).click();
+  assert((await A.getByTestId('dp-wajib').count()) === 0, 'buket < Rp 300.000: tidak ada kewajiban DP 50%');
+  await A.getByTestId('bagikan-checkout').click();
+  await A.waitForFunction(() => window.__KB_SHARELOG__.length > 1);
+  const share2 = await A.evaluate(() => window.__KB_SHARELOG__[0]);
+  assert(share2.texts.includes('Rina') || share2.texts.some((t) => t.includes('Rina')), 'gambar rincian dari layar Pembayaran memuat nama pelanggan');
+  assert(share2.texts.includes('DP') && share2.texts.includes('Sisa saat ambil') && share2.texts.some((t) => t.includes('Happy Graduation')), 'gambar rincian memuat DP, sisa, dan kartu ucapan untuk dikonfirmasi pelanggan');
+  await A.evaluate(async () => {
+    // simpan gambar rincian sebagai berkas untuk dokumentasi
+    window.__KB_SHARE_PNG__ = window.__KB_SHARELOG__[0].png;
+  });
+  const png = await A.evaluate(() => window.__KB_SHARE_PNG__);
+  if (png) fs.writeFileSync(path.join(SHOTS, '26-rincian-pesanan.png'), Buffer.from(png, 'base64'));
   await A.screenshot({ path: path.join(SHOTS, '2-pembayaran-dp.png') });
   await A.getByTestId('btn-simpan').click();
   const no1 = await A.getByTestId('order-no').textContent();
@@ -249,6 +273,25 @@ try {
   assert(/PERANGKAI : NAZRA/.test(tiket), 'tiket mencantumkan perangkai yang ditunjuk (Nazra)');
   console.log(tiket);
   await B.screenshot({ path: path.join(SHOTS, '4-produksi-hp.png') });
+  assert(tiket.split('\n')[1].replace(/\s/g, '') === 'BUKETSTABAT', `tiket memuat nama cabang huruf besar ganda di bawah judul (satu stasiun untuk semua cabang): ${tiket.split('\n')[1].trim()}`);
+  // v1.11: perangkai mengedit kartu ucapan dari Produksi, lalu mencetak ulang tiket bertanda REVISI
+  const cardB1 = B.getByTestId('prod-card').first();
+  await cardB1.getByTestId('btn-edit-teks').click();
+  await B.getByTestId('teks-kartu').fill('Happy Graduation, Rina! Bangga sekali sama kamu.');
+  await B.getByTestId('simpan-teks').click();
+  await B.getByTestId('cetak-ulang-tiket').click();
+  await B.waitForFunction(() => window.__KB_PRINTLOG__.some((x) => x.lines.join('\n').includes('REVISI')), null, { timeout: 10000 });
+  const rev = await B.evaluate(() => window.__KB_PRINTLOG__.find((x) => x.lines.join('\n').includes('REVISI')).lines.join('\n'));
+  assert(/Bangga sekali/.test(rev) && /\*\*\* REVISI \*\*\*/.test(rev), 'v1.11: perangkai mengedit kartu ucapan; tiket bertanda REVISI tercetak dengan teks baru');
+  await cardB1.getByTestId('teks-diubah').waitFor();
+  await B.goto(BASE + '/#/stasiun');
+  await B.getByTestId('stasiun').waitFor();
+  assert(/semua cabang/.test(await B.locator('.station-hero').textContent()), 'Mode Stasiun: stasiun tunggal untuk semua cabang, layar dijaga menyala');
+  await B.screenshot({ path: path.join(SHOTS, '27-mode-stasiun.png') });
+  await A.goto(BASE + '/#/produksi');
+  const cardA1 = A.getByTestId('prod-card').filter({ hasText: no1.split('-').pop() });
+  await cardA1.getByTestId('teks-diubah').waitFor({ timeout: 15000 });
+  assert(/Bangga sekali/.test(await cardA1.textContent()) && /oleh Nazra/.test(await cardA1.getByTestId('teks-diubah').textContent()), 'edit kartu dari HP perangkai tersinkron ke kasir dengan tanda "Diubah … oleh Nazra"');
   // akun perangkai: menu hanya Produksi, Riwayat, Pengaturan; Riwayat tanpa nominal uang
   const navB = (await B.locator('nav.side a').allTextContents()).map((t) => t.replace(/\d+$/, '').trim());
   assert(navB.join(',') === 'Produksi,Riwayat,Pengaturan', `menu akun perangkai: ${navB.join(' › ')}`);
@@ -423,6 +466,9 @@ try {
   await A.getByTestId('member').getByText('42 poin').waitFor();
   assert(true, 'member dikenali dari nomor HP: 42 poin dari transaksi pertama (⌊420.000 ÷ 10.000⌋)');
   await A.getByRole('radio', { name: 'Diantar' }).click();
+  assert(/Titik awal ongkir: /.test(await A.getByTestId('ongkir-asal').textContent()), `titik awal ongkir ditampilkan: ${(await A.getByTestId('ongkir-asal').textContent()).trim()}`);
+  const dpW = await A.getByTestId('dp-wajib').textContent();
+  assert(/Rp\s?325\.000/.test(dpW) && /50% × Rp\s?650\.000/.test(dpW), `buket berharga dasar ≥ Rp 300.000 wajib DP 50%: 50% × 650.000 = 325.000 (${dpW.replace(/\s+/g, ' ').trim()})`);
   await A.getByTestId('maps-input').fill('3.80, 98.50');
   await A.getByTestId('btn-ongkir').click();
   await A.getByTestId('ongkir-calc').waitFor({ timeout: 20000 });

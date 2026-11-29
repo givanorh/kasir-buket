@@ -23,7 +23,7 @@ import { createNotifier } from './notify.js';
 import { createEventSync, KINDS as EV_KINDS } from './evsync.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '1.10.1';
+export const VERSION = '1.11.0';
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const ROLES = ['owner', 'kasir', 'perangkai'];
@@ -85,7 +85,8 @@ const RULES = {
   customers: { write: ['owner', 'kasir'] },
   orders: {
     write: ['owner', 'kasir', 'perangkai'],
-    fields: { perangkai: ['production_status', 'production_note', 'assigned_to', 'production_at', 'ready_at', 'done_at'] },
+    // v1.11: perangkai juga boleh mengedit kartu ucapan & catatan rangkaian (dicap server: text_edited_*)
+    fields: { perangkai: ['production_status', 'production_note', 'assigned_to', 'production_at', 'ready_at', 'done_at', 'card_message', 'notes', 'text_edited_at', 'text_edited_by', 'text_edited_name'] },
   },
   payments: { write: ['owner', 'kasir'] },
   stock_moves: { write: ['owner', 'kasir', 'perangkai'] },
@@ -710,6 +711,28 @@ export function createServer(opts = {}) {
     return 'Perangkai belum ditunjuk. Kasir atau owner perlu menunjuk perangkai dulu.';
   }
 
+  /**
+   * v1.11: edit kartu ucapan / catatan pada pesanan yang sudah ada. Selesai, batal, atau void dikunci kecuali owner.
+   * Server mengecap siapa dan kapan mengubah (text_edited_*); klien tidak dipercaya untuk kolom ini.
+   */
+  const TEXT_MAX = 500;
+  function guardText(c, id, patch, user) {
+    if (c !== 'orders') return null;
+    for (const k of ['text_edited_at', 'text_edited_by', 'text_edited_name']) delete patch[k];
+    if (!('card_message' in patch) && !('notes' in patch)) return null;
+    const row = q.getRec.get('orders', id);
+    if (!row) return null; // pesanan baru dari checkout
+    const cur = JSON.parse(row.data);
+    const changed = ['card_message', 'notes'].filter((k) => k in patch && String(patch[k] ?? '') !== String(cur[k] ?? ''));
+    if (!changed.length) return null;
+    if (user.role !== 'owner' && (cur.void || cur.production_status === 'selesai' || cur.production_status === 'batal')) return 'Pesanan sudah selesai atau dibatalkan: kartu ucapan dan catatan hanya bisa diubah owner';
+    for (const k of changed) patch[k] = String(patch[k] ?? '').slice(0, TEXT_MAX);
+    patch.text_edited_at = now();
+    patch.text_edited_by = user.id;
+    patch.text_edited_name = user.name;
+    return null;
+  }
+
   function guardCancel(c, id, patch, user) {
     if (c === 'orders') {
       if ((patch.void === true || patch.production_status === 'batal') && fullyPaid(id)) return 'Pesanan lunas hanya bisa dibatalkan owner. Ajukan pembatalan beserta alasan.';
@@ -770,7 +793,7 @@ export function createServer(opts = {}) {
           if (!q.getRec.get(c, id)) { results.push({ c, id, error: 'Tidak punya izin membuat data ini' }); continue; }
           patch = Object.fromEntries(Object.entries(patch).filter(([k]) => allowed.includes(k)));
         }
-        const rk = guardRangkai(c, id, patch, user);
+        const rk = guardRangkai(c, id, patch, user) || guardText(c, id, patch, user);
         if (rk) { results.push({ c, id, error: rk }); continue; }
         if (user.role !== 'owner') {
           const why = guardCancel(c, id, patch, user);
