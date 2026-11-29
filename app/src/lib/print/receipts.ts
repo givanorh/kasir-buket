@@ -37,6 +37,12 @@ export function buildStruk(order: Order, payments: Payment[], st: Settings | und
   // barang
   for (const it of order.items) {
     L.push({ t: 'item', name: it.name, qty: it.qty, price: num(it.price), total: num(it.qty * it.price) });
+    // v1.12: rincian harga satuan (dasar + add-on/plastik/uang/sewa); plastik gratis (≤ Rp 300.000) tidak ditulis
+    const shown = (it.parts || []).filter((p) => p.show !== false);
+    if (shown.length && it.base_price !== undefined) {
+      L.push({ t: 'lr', left: '  Harga dasar', right: num(it.base_price) });
+      for (const p of shown) L.push({ t: 'lr', left: `  + ${p.label}`, right: p.amount ? num(p.amount) : 'gratis' });
+    }
     if (it.discount) L.push({ t: 'kv', label: 'POTONGAN', value: neg(it.discount) });
     if (it.note) L.push({ t: 'text', text: `  * ${it.note}` });
   }
@@ -112,7 +118,13 @@ export function buildTiket(order: Order, st: Settings | undefined, opts: { copyL
   L.push({ t: 'hr', char: '=' });
   for (const it of order.items) {
     L.push({ t: 'text', text: `${it.qty}x ${it.name}`, bold: true, size: 2 });
+    for (const sp of it.spec || []) L.push({ t: 'text', text: `   ${sp}`, bold: true }); // v1.12: add-on, plastik, uang, sewa (tanpa harga)
     if (it.note) L.push({ t: 'text', text: `   > ${it.note}`, bold: true });
+  }
+  if (order.rental) {
+    L.push({ t: 'hr' });
+    L.push({ t: 'text', text: 'SEWA PAPAN AKRILIK', bold: true });
+    L.push({ t: 'text', text: `Kembali: ${fmtDate(order.rental.due_back)} ${fmtTime(order.rental.due_back)}${order.rental.kampus ? ` (${order.rental.kampus})` : ''}` });
   }
   if (order.notes) {
     L.push({ t: 'hr' });

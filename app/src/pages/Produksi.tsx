@@ -6,7 +6,7 @@ import { getDeviceConfig, setProductionStatus, type DeviceConfig } from '../lib/
 import { retryJob } from '../lib/print';
 import { Badge, Empty, Seg } from '../components/ui';
 import { Icon } from '../components/icons';
-import { AssignFloristModal, OrderDetail, PelunasanModal, TextEditModal } from '../components/Order';
+import { AssignFloristModal, OrderDetail, PelunasanModal, RentalReturnModal, TextEditModal } from '../components/Order';
 import { assigneeOf, canEditText, canSetStatus, needsFlorist, recentlyEdited, rolesOf, type Florist } from '../lib/rules';
 import { useFlorists } from '../lib/staff';
 import type { SessionUser } from '../lib/session';
@@ -41,6 +41,10 @@ export default function Produksi() {
   const [payFor, setPayFor] = useState<string | null>(null);
   const [assignFor, setAssignFor] = useState<string | null>(null);
   const [textFor, setTextFor] = useState<string | null>(null);
+  const [returnFor, setReturnFor] = useState<string | null>(null);
+  // v1.12: sewa papan akrilik yang belum dikembalikan (kasir/owner)
+  const rentals = useLiveQuery(async () => (money ? (await db.orders.filter((o) => !!o.rental && !o.rental.returned_at && !o.void && !o.deleted).toArray()).sort((a, b) => a.rental!.due_back.localeCompare(b.rental!.due_back)) : []), [money]) || [];
+  const returnOrder = useLiveQuery(() => (returnFor ? db.orders.get(returnFor) : undefined), [returnFor]);
   const [flor, setFlor] = useState('');
   const florists = useFlorists();
   const [cfg, setCfg] = useState<DeviceConfig | null>(null);
@@ -116,6 +120,24 @@ export default function Produksi() {
           );
         })}
       </div>
+      {rentals.length > 0 && (
+        <div className="stack" data-testid="sewa-aktif">
+          <h3 className="section-h">Sewa papan akrilik belum kembali</h3>
+          <div className="table" style={{ ['--cols' as string]: '150px minmax(0,1fr) 200px 170px', ['--cols-sm' as string]: 'minmax(0,1fr) auto' }}>
+            {rentals.map((o) => {
+              const late = new Date(o.rental!.due_back).getTime() < Date.now();
+              return (
+                <div key={o.id} className="trow">
+                  <div className="hide-sm"><b>{o.no}</b><div className="muted">{o.rental!.kampus || 'ambil/antar'}</div></div>
+                  <div>{o.customer_name || o.rental!.id_name}<div className="muted">jaminan {o.rental!.id_type} a.n. {o.rental!.id_name}</div></div>
+                  <div className={late ? 'red' : ''}>Kembali {fmtShort(o.rental!.due_back)}{late ? ' · terlambat' : ''}</div>
+                  <button className="btn small" onClick={() => setReturnFor(o.id)} data-testid="btn-kembali">Pengembalian</button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
       {unpaidDone.length > 0 && (
         <div className="stack" data-testid="unpaid-done">
           <h3 className="section-h">Sudah diambil, belum lunas</h3>
@@ -135,6 +157,7 @@ export default function Produksi() {
       {payOrder && <PelunasanModal order={payOrder} onClose={() => setPayFor(null)} />}
       {assignOrder && <AssignFloristModal order={assignOrder} onClose={() => setAssignFor(null)} />}
       {textOrder && <TextEditModal order={textOrder} onClose={() => setTextFor(null)} />}
+      {returnOrder && <RentalReturnModal order={returnOrder} onClose={() => setReturnFor(null)} />}
     </div>
   );
 }

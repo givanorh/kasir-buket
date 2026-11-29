@@ -21,4 +21,7 @@ test('perbarui: hanya berkas sumber baru yang ikut commit otomatis (repositori p
   for (const f of ['kasirpintar-ekspor.json', 'data/kasir.db', 'salinan.db', 'cadangan/kasir.db-wal', 'belanja-november.xlsx', 'pelanggan.csv', 'rahasia.env', 'kunci.pem', 'arsip.zip', 'app/ekspor-pelanggan.json', 'foto.png', 'catatan.txt', 'data/backups/x.js']) assert.equal(safeNewFile(f), false, f);
   assert.equal(safeNewFile('app/src/besar.ts', 3 * 1024 * 1024), false, 'berkas > 2 MB tidak ditambahkan otomatis');
   assert.equal(safeNewFile('deploy\\perbarui.mjs'), true, 'pemisah jalur Windows');
+  assert.equal(safeNewFile('app/test/fixtures/varian-buket.xlsx'), true, 'fixture uji .xlsx di app/test/fixtures ikut commit');
+  assert.equal(safeNewFile('app/test/fixtures/sub/x.xlsx'), false);
+  assert.equal(safeNewFile('app/ekspor/pelanggan.xlsx'), false);
 });

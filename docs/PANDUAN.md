@@ -303,6 +303,20 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 6. **Bagikan rincian**: tombol di panel keranjang dan layar Pembayaran membuat gambar PNG (tabel item, diskon, ongkir, total, DP/sisa, pengambilan, kartu ucapan, label BELUM DIBAYAR). Di APK langsung muncul lembar bagikan (WhatsApp); di PC gambar disalin (tempel Ctrl+V di WhatsApp Web/Desktop) dan diunduh.
 7. **Nomor WhatsApp cabang** di Toko & cabang (bawaan: Toko Utama 0851-8441-6864, Cabang 0851-6137-0160), tampil di kop gambar rincian.
 
+## 8j. Fitur Versi 1.12 (daftar harga varian)
+1. **Impor daftar harga**: Produk › **Impor daftar harga** › pilih file Excel (format sama dengan *Varian_Buket.xlsx*). Pratinjau menampilkan setiap SKU (harga dasar, add-on wajib/opsional, plastik). Pilih **Berlaku mulai**, lalu **Terbitkan**.
+   - Produk lama diarsipkan mulai tanggal itu (filter **Arsip** di halaman Produk); transaksi lama tetap memakai nama & harga saat itu.
+   - Perubahan harga berikutnya: perbarui Excel, impor lagi dengan tanggal berlaku baru. Harga lama tidak ditimpa (versi `pl<TahunBulan>`).
+2. **Kasir**: kartu per grup (mis. *Round Bouquet · Cello*). Klik grup → pilih varian bertingkat di panel kanan (varian › jumlah tangkai/lembar › add-on) → rincian harga → **Tambah**. Bisa juga mengetik di kolom cari, mis. `cello uang 30`.
+3. **Aturan harga**:
+   - Harga = dasar + add-on wajib + add-on opsional yang dipilih + plastik.
+   - Plastik Rp 5.000 hanya ditagih dan ditulis bila harga dasar **> Rp 300.000**; harga dasar ≤ Rp 300.000 plastik gratis dan tidak ditulis di struk. Jilbab: plastik opsional.
+   - Money Flower & buket Uang dihitung per **lembar**. Uang disediakan toko: + (lembar × pecahan) + Rp 15.000 per buket. Contoh Uang 30 lembar pecahan 2.000: 100.000 + bunga 15.000 + 60.000 + 15.000 = Rp 190.000.
+   - Buket berharga dasar ≥ Rp 300.000 wajib DP 50% (bagian 8i).
+4. **Sewa papan akrilik**: harga per 24 jam. Tujuan Almaksum/Akbid/Unipal: + Rp 5.000, gratis antar-jemput. Selain itu ambil sendiri, atau diantar dengan ongkir pulang-pergi (2 × ongkir). Checkout wajib mencatat **jaminan kartu identitas asli** (jenis + atas nama). Pengembalian: Produksi › **Sewa papan akrilik belum kembali** › **Pengembalian**: isi bunga hilang (Rp 10.000/kuntum), tripod hilang (Rp 100.000), papan rusak/hilang beserta bunga (Rp 400.000), keterlambatan dihitung otomatis per 24 jam. Denda dibuat sebagai transaksi tersendiri.
+5. **Halaman pelanggan** `alamat-server/pesan`: pelanggan mengetik buket yang diinginkan (mis. "buket uang 20 lembar", "round 20 tangkai pakai edelweiss tile"), memilih bila ada beberapa kemungkinan, melihat total, lalu menekan **Kirim pesanan via WhatsApp** ke cabang pilihan. Tidak ada data yang disimpan di server.
+   - Selama memakai ngrok gratis, pelanggan akan melihat halaman peringatan ngrok lebih dulu dan setiap kunjungan memakai ± 5 permintaan dari kuota. Bagikan alamat ini ke pelanggan setelah server pindah ke VPS dan memakai domain sendiri (mis. `pesan.zivdec.com`).
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.
@@ -328,6 +342,9 @@ Setiap basis data punya ID unik. Bila perangkat masuk ke server dengan ID berbed
 - **GitHub Release**: halaman unduhan versi aplikasi di repositori (tab Releases), berisi catatan rilis dan berkas (Assets) seperti APK.
 - **Variabel repositori (Actions variable)**: nilai konfigurasi yang dibaca workflow saat build, diatur di Settings tanpa mengubah kode.
 - **SSE (Server-Sent Events)**: satu sambungan HTTP yang dibiarkan terbuka; server mengirim pemberitahuan "ada data baru" lewat sambungan itu.
+- **SKU (Stock Keeping Unit)**: satu baris harga yang bisa dijual, mis. Round Bouquet Cello Bunga 20 tangkai.
+- **Harga dasar**: kolom Harga di Excel, sebelum add-on dan plastik; patokan aturan plastik gratis dan DP 50%.
+- **Arsip produk**: produk yang tidak dijual lagi mulai tanggal tertentu, tetap tercatat untuk histori dan laporan.
 - **Stasiun cetak**: perangkat (HP perangkai) yang otomatis mencetak tiket kiriman kasir dari semua cabang ke printer yang tersambung padanya.
 - **Tiket REVISI**: salinan tiket produksi setelah kartu ucapan/catatan diubah, bertanda `*** REVISI ***`.
 - **DP wajib**: uang muka minimal yang harus dibayar sebelum pesanan disimpan.

@@ -8,18 +8,18 @@ Aplikasi kasir (POS) khusus usaha buket milik Vano (Stabat, Langkat). Satu kode 
 ## Perintah
 ```bash
 # server (tanpa dependensi npm; Node >= 22.13 karena node:sqlite)
-cd server && npm test                      # 44 uji (integrasi, notifikasi/kalender, rute, geo, pembatalan, lihat sandi, kalender owner, CORS ngrok, pengenalan & pengelolaan perangkat, skrip perbarui, reset sandi mandiri, peran ganda & penunjukan perangkai, edit kartu & catatan)
+cd server && npm test                      # 45 uji (integrasi, notifikasi/kalender, rute, geo, pembatalan, lihat sandi, kalender owner, CORS ngrok, pengenalan & pengelolaan perangkat, skrip perbarui, reset sandi mandiri, peran ganda & penunjukan perangkai, edit kartu & catatan, katalog publik)
 node server/src/index.js                   # http://localhost:8080 (env: PORT, HOST, DATA_DIR, STATIC_DIR, TOKEN_DAYS, SECRET, ORS_URL, OSRM_URL, NOTIFY_DELAY_MS, NOTIFY_INTERVAL_MS)
 
 # aplikasi
 cd app && npm ci
-npm test                                   # 52 uji logika (tsx + node:test; fixture test/fixtures/belanja.xlsx)
+npm test                                   # 58 uji logika (tsx + node:test; fixture test/fixtures/belanja.xlsx, varian-buket.xlsx = daftar harga asli toko)
 npm run build                              # tsc --noEmit && vite build -> app/dist
 npm run dev                                # vite, proxy /api ke :8080
 npx cap sync android                       # salin dist ke proyek Android
 
 # end-to-end 2 perangkat (Playwright + Chromium, butuh app/dist; ORS & SMTP tiruan lokal)
-node e2e/e2e.mjs                           # 142 pemeriksaan
+node e2e/e2e.mjs                           # 156 pemeriksaan
 ```
 Selalu jalankan `server: npm test`, `app: npm test && npm run build`, dan `node e2e/e2e.mjs` sebelum menyatakan pekerjaan selesai.
 
@@ -37,6 +37,9 @@ Selalu jalankan `server: npm test`, `app: npm test && npm run build`, dan `node 
 - `.github/workflows/android.yml` — build APK debug (kunci tetap `app/android/app/debug.keystore`), lalu job `release` menerbitkan `kasir-buket-v<versi>.apk` ke GitHub Releases (tag `v<version app/package.json>`; versi sama = APK diganti `--clobber`). Alamat server bawaan APK = `vars.KB_SERVER_URL`, cadangan tunnel ngrok toko, ditanam lewat `VITE_DEFAULT_SERVER`.
 - `app/src/lib/server-url.ts` (`BUILD_SERVER`, `pickServerUrl`) dan `app/src/lib/sse.ts` (`sseParser`, `fetchEvents`: SSE lewat fetch dengan header).
 - `app/src/lib/share.ts` (v1.11) — gambar rincian pesanan PNG 1080 px: `layoutShare` (tata letak murni, diuji), `renderPng` (canvas), `shareBlob` (APK: `ThermalPrinter.shareImage`; web: Web Share → clipboard + unduh), mode uji `window.__KB_SHARELOG__`.
+- `app/src/lib/catalog.ts` (v1.12, murni) — katalog varian: `parsePriceList` (Excel 2 tabel, fill-down, sub-judul "Jumlah Lembar Uang"), `productsFromRows` (ID `pl<YYMM>-<fnv>`), `priceItem` (aturan harga), `catalogItem`, `cascade`/`levelsOf` (pemilih bertingkat), `isSellable` (masa berlaku), sewa (`rentalDueBack`, `rentalFee`, `rentalFines`). `sheet.ts` `parseXlsxGrid` (kisi bernomor + sel gabungan).
+- `app/src/components/Configurator.tsx` (v1.12) — pemilih varian di panel keranjang Kasir. `Produk.tsx` › `PriceListImport` (impor & terbitkan daftar harga). `Order.tsx` › `RentalReturnModal` (pengembalian sewa + denda).
+- `app/src/lib/parse-order.ts` + `app/src/public/pesan.ts`/`pesan.css` + `app/pesan.html` (v1.12) — halaman pelanggan `/pesan` (entri Vite kedua, tanpa React/Dexie): parser pesan berbasis aturan (sinonim, jumlah, add-on, pertanyaan pembeda), tautan wa.me ke WA cabang. Server: `GET /api/public/catalog` (tanpa login, `publicCatalog`).
 - `app/src/pages/Stasiun.tsx` (v1.11) — Mode Stasiun cetak `#/stasiun` (tidak tampil di menu): layar tetap menyala (`ThermalPrinter.keepAwake` / Wake Lock), antrean, gagal, tes cetak.
 
 ## Invarian yang tidak boleh rusak
@@ -90,6 +93,12 @@ Selalu jalankan `server: npm test`, `app: npm test && npm run build`, dan `node 
 48. **DP wajib** (v1.11): `minDownPayment` = ⌈50% × Σ nilai baris berharga dasar (`base_price ?? price`) ≥ Rp 300.000⌉ (`settings.dp_threshold`, `dp_min_percent`). Kasir: "Bayar nanti" disembunyikan dan simpan diblok bila bayar < minimal; owner hanya diberi peringatan.
 49. **WA cabang** (v1.11): `outlets.wa`; isian bawaan sekali oleh perangkat owner (`waSeeds`, meta `wa_seeded`): outlet-utama 085184416864, satu cabang lain 085161370160.
 
+50. **Katalog varian** (v1.12): `product.catalog` (jenis, bahan, varian, jumlah+satuan, wajib[], opsional[], plastik, plastik_opsional, uang, sewa). Baris keranjang: `price` = harga satuan final, `base_price` = harga dasar, `parts[]` rincian (struk/gambar), `spec[]` tanpa harga (tiket), `choice` (ubah ulang). Rumus total (invarian 5) tetap.
+51. **Aturan harga** (`priceItem`): plastik ditagih & ditulis hanya bila harga dasar > Rp 300.000 (≤ 300.000 gratis, `show: false`); Jilbab = plastik opsional (plastik kosong di Excel + varian jilbab). Uang dari toko = + lembar × pecahan (masuk HPP) + Rp 15.000; uang dari pelanggan dicatat di `spec`. Money Flower & Uang dihitung per lembar.
+52. **Daftar harga berversi**: impor Excel membuat produk baru `pl<YYMM>-…` (`valid_from` = tanggal berlaku bila di masa depan) dan mengarsipkan produk lama (`valid_until`), tidak pernah menimpa harga lama; transaksi lama menyimpan salinan nama/harga. Kasir & katalog publik hanya produk `isSellable`.
+53. **Sewa akrilik**: harga per 24 jam × hari; kampus (Almaksum, Akbid, Unipal) + Rp 5.000 sekali, ongkir 0; selain kampus antar = 2 × ongkir (pulang-pergi). Checkout wajib jaminan identitas (jenis + atas nama, tanpa nomor). `order.rental` (start, due_back, kampus, id_type, id_name, returned_at). Pengembalian: denda bunga Rp 10.000/kuntum, tripod Rp 100.000, papan rusak/hilang beserta bunga Rp 400.000 (menggantikan denda bunga), terlambat ⌈jam/24⌉ × tarif → transaksi denda tersendiri (`ref_order_id`).
+54. **Halaman pelanggan** `/pesan`: hanya baca (`/api/public/catalog`: produk katalog publik tanpa HPP/stok, cabang + WA, nama toko; Cache-Control 60 dtk); tidak ada endpoint tulis publik; pesanan dikirim pelanggan lewat WhatsApp cabang. `/pesan/` dialihkan ke `/pesan` (aset relatif).
+
 ## Batasan lingkungan
 - Android SDK/Gradle tidak tersedia di container (dl.google.com, maven.google.com diblokir). APK dibangun oleh GitHub Actions atau Android Studio di PC pengguna. Perubahan Java cukup dicek dengan `javac` terhadap stub API.
 - Printer fisik tidak bisa diuji di container; uji isi cetakan lewat `previewText()`/`layout()` dan `window.__KB_PRINTLOG__` (mode uji `window.__KB_TEST__ = true` melewati dialog cetak).
@@ -102,7 +111,7 @@ Selalu jalankan `server: npm test`, `app: npm test && npm run build`, dan `node 
 - Gaya komunikasi dengan Vano: lugas, teknis/matematis, singkatan diberi kepanjangan di awal, istilah dijelaskan di akhir, tampilkan langkah hitung dan rekonsiliasi, hindari penghubung " —".
 
 ## Status & backlog
-Versi 1.11 selesai dan seluruh uji lulus (v1.11: edit kartu & catatan dari Produksi + tiket REVISI, stasiun cetak tunggal semua cabang + Mode Stasiun, keranjang samping, ongkir dari cabang akun, DP wajib 50% untuk buket ≥ Rp 300.000, gambar rincian PNG; v1.10.1: APK terbit di GitHub Releases, alamat server bawaan APK = tunnel ngrok, SSE lewat fetch untuk ngrok; v1.10: Ready tanpa perangkai/tiket, tab Staff + peran ganda + akun dari daftar gaji, hanya perangkai yang ditunjuk mengonfirmasi rangkai, peringatan & tombol Tunjuk perangkai; v1.9: konfirmasi tutup shift, pengingat shift saat keluar, reset sandi mandiri kasir/perangkai, menu perangkai + Riwayat tanpa nominal, arah urut kalender, dua laci kas; v1.8: label Ready/Deadline, login tanpa pilihan perangkat + daftar perangkat & riwayat login untuk owner, penolakan server ditangani otomatis + ID impor cadangan, polling adaptif; v1.7: menu Riwayat hanya catatan di bawah Produksi, tombol Bayar pelunasan + struk pelunasan, wewenang tombol status per peran, pesan galat ngrok; v1.6: Perhitungan HPP + gaji & biaya, kalender kategori & urut omzet, sinkron Google Calendar owner, lihat sandi, tab Reset Password; v1.5: checkout nomor HP dulu, gerbang shift, event rutin, diskon ulasan dengan budget & kolom, animasi & pola; v1.3: notifikasi & kalender perangkai, ORS, bank survei, kode perangkat, tata letak; v1.4: tombol −/+ di kartu, member, persetujuan pembatalan, peringatan H-1, kalender event & analisis omzet, belanja bahan + unggah CSV/Excel, dasar HPP). Belum teruji dengan layanan sungguhan dari container: Gmail/Google Calendar, OpenRouteService, link pendek Google Maps. Kandidat berikutnya (belum dikerjakan):
+Versi 1.12 selesai dan seluruh uji lulus (v1.12: daftar harga varian dari Excel + arsip produk lama, pemilih varian di Kasir, plastik gratis ≤ Rp 300.000, uang dari toko, sewa akrilik + pengembalian & denda, halaman pelanggan /pesan + WA cabang; v1.11: edit kartu & catatan dari Produksi + tiket REVISI, stasiun cetak tunggal semua cabang + Mode Stasiun, keranjang samping, ongkir dari cabang akun, DP wajib 50% untuk buket ≥ Rp 300.000, gambar rincian PNG; v1.10.1: APK terbit di GitHub Releases, alamat server bawaan APK = tunnel ngrok, SSE lewat fetch untuk ngrok; v1.10: Ready tanpa perangkai/tiket, tab Staff + peran ganda + akun dari daftar gaji, hanya perangkai yang ditunjuk mengonfirmasi rangkai, peringatan & tombol Tunjuk perangkai; v1.9: konfirmasi tutup shift, pengingat shift saat keluar, reset sandi mandiri kasir/perangkai, menu perangkai + Riwayat tanpa nominal, arah urut kalender, dua laci kas; v1.8: label Ready/Deadline, login tanpa pilihan perangkat + daftar perangkat & riwayat login untuk owner, penolakan server ditangani otomatis + ID impor cadangan, polling adaptif; v1.7: menu Riwayat hanya catatan di bawah Produksi, tombol Bayar pelunasan + struk pelunasan, wewenang tombol status per peran, pesan galat ngrok; v1.6: Perhitungan HPP + gaji & biaya, kalender kategori & urut omzet, sinkron Google Calendar owner, lihat sandi, tab Reset Password; v1.5: checkout nomor HP dulu, gerbang shift, event rutin, diskon ulasan dengan budget & kolom, animasi & pola; v1.3: notifikasi & kalender perangkai, ORS, bank survei, kode perangkat, tata letak; v1.4: tombol −/+ di kartu, member, persetujuan pembatalan, peringatan H-1, kalender event & analisis omzet, belanja bahan + unggah CSV/Excel, dasar HPP). Belum teruji dengan layanan sungguhan dari container: Gmail/Google Calendar, OpenRouteService, link pendek Google Maps. Kandidat berikutnya (belum dikerjakan):
 1. Resep bahan baku (BOM) per buket untuk memotong stok bahan otomatis.
 2. Struk digital via WhatsApp.
 3. QRIS dinamis via payment gateway.

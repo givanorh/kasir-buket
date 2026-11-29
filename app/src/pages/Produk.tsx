@@ -4,6 +4,10 @@ import { db } from '../lib/db';
 import { num, rp } from '../lib/format';
 import { getDeviceConfig, newId, save, saveMany, stockLevels } from '../lib/store';
 import { Empty, Field, Modal, MoneyInput, Seg, toast } from '../components/ui';
+import { Icon } from '../components/icons';
+import { fmtDate } from '../lib/format';
+import { isSellable, parsePriceList, PLASTIK_FREE_MAX, priceItem, productsFromRows, type PriceRow } from '../lib/catalog';
+import { parseXlsxGrid, parseCsv } from '../lib/sheet';
 import type { Category, Product, ProductType, StockMove } from '../lib/types';
 
 const TYPE_LABEL: Record<ProductType, string> = { buket: 'Buket', addon: 'Add-on', jasa: 'Jasa', bahan: 'Bahan baku' };
@@ -16,11 +20,25 @@ export default function Produk() {
   const [edit, setEdit] = useState<Product | null>(null);
   const [adj, setAdj] = useState<Product | null>(null);
   const [cats, setCats] = useState(false);
+  const [imp, setImp] = useState(false);
+  const [view, setView] = useState<'aktif' | 'arsip' | 'semua'>('aktif');
   const catName = (id?: string) => categories.find((c) => c.id === id)?.name || '-';
   const list = useMemo(() => {
     const s = q.toLowerCase();
-    return products.filter((p) => !p.deleted && (!s || p.name.toLowerCase().includes(s) || (p.sku || '').toLowerCase().includes(s))).sort((a, b) => a.name.localeCompare(b.name));
-  }, [products, q]);
+    const now = new Date().toISOString();
+    const words = s.split(/\s+/).filter(Boolean);
+    return products
+      .filter((p) => !p.deleted && words.every((w) => p.name.toLowerCase().includes(w) || (p.sku || '').toLowerCase().includes(w)))
+      .filter((p) => view === 'semua' || (view === 'aktif') === (isSellable(p, now) || (!!p.valid_from && p.valid_from > now)))
+      .sort((a, b) => (a.catalog?.row ?? 1e6) - (b.catalog?.row ?? 1e6) || a.name.localeCompare(b.name));
+  }, [products, q, view]);
+  const statusOf = (p: Product) => {
+    const now = new Date().toISOString();
+    if (p.valid_from && p.valid_from > now) return `mulai ${fmtDate(p.valid_from)}`;
+    if (p.valid_until && p.valid_until <= now) return 'arsip';
+    if (p.valid_until) return `arsip mulai ${fmtDate(p.valid_until)}`;
+    return p.active === false ? 'nonaktif' : '';
+  };
   // Impor v1.0–1.2 membaca "harga_modal" Kasir Pintar yang ternyata = HPP satuan × stok. HPP asli = nilai itu ÷ stok awal impor.
   const importMoves = useLiveQuery(() => db.stock_moves.filter((m) => m.reason === 'impor').toArray(), []) || [];
   const fixes = useMemo(() => products.flatMap((p) => {
@@ -39,7 +57,9 @@ export default function Produk() {
     <div className="page">
       <div className="toolbar">
         <input className="grow" placeholder="Cari produk" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Seg value={view} onChange={setView} options={[{ value: 'aktif', label: 'Aktif' }, { value: 'arsip', label: 'Arsip' }, { value: 'semua', label: 'Semua' }]} />
         <button className="btn" onClick={() => setCats(true)}>Kategori</button>
+        <button className="btn" onClick={() => setImp(true)} data-testid="btn-impor-harga"><Icon name="upload" size={18} />Impor daftar harga</button>
         <button className="btn primary" onClick={() => setEdit({ id: '', name: '', type: 'buket', price: 0, cost: 0, active: true, category_id: categories[0]?.id })} data-testid="btn-produk-baru">＋ Produk</button>
       </div>
       {fixes.length > 0 && (
@@ -56,7 +76,9 @@ export default function Produk() {
           const st = stock.get(p.id) || 0;
           return (
             <div key={p.id} className={`trow ${p.active === false ? 'void' : ''}`}>
-              <button className="linkish" onClick={() => setEdit(p)}><b>{p.name}</b><div className="muted">{TYPE_LABEL[p.type]}{p.sku ? ` · ${p.sku}` : ''}</div></button>
+              <button className="linkish" onClick={() => setEdit(p)}><b>{p.name}</b><div className="muted">{TYPE_LABEL[p.type]}{p.sku ? ` · ${p.sku}` : ''}{p.catalog ? ` · daftar harga ${p.catalog.list}` : ''}{statusOf(p) ? ` · ${statusOf(p)}` : ''}</div>
+                {p.catalog && (p.catalog.wajib.length > 0 || p.catalog.opsional.length > 0 || p.catalog.plastik > 0) && <div className="muted small">{[...p.catalog.wajib.map((a) => `wajib ${a.name} ${a.price ? num(a.price) : 'gratis'}`), ...p.catalog.opsional.map((a) => `opsional ${a.name} ${num(a.price)}`), p.catalog.plastik ? `plastik ${num(p.catalog.plastik)}${p.price <= PLASTIK_FREE_MAX ? ' (gratis)' : ''}${p.catalog.plastik_opsional ? ' opsional' : ''}` : ''].filter(Boolean).join(' · ')}</div>}
+              </button>
               <div className="hide-sm muted">{catName(p.category_id)}</div>
               <div className="right">{rp(p.price)}</div>
               <div className={`right hide-sm ${bad ? 'red' : p.cost ? '' : 'muted'}`}>{p.cost ? rp(p.cost) : 'belum diisi'}</div>
@@ -71,6 +93,7 @@ export default function Produk() {
       {edit && <ProductForm p={edit} categories={categories} onClose={() => setEdit(null)} />}
       {adj && <StockAdjust p={adj} current={stock.get(adj.id) || 0} onClose={() => setAdj(null)} />}
       {cats && <CategoryManager categories={categories} onClose={() => setCats(false)} />}
+      {imp && <PriceListImport products={products} onClose={() => setImp(false)} />}
     </div>
   );
 }
@@ -171,6 +194,78 @@ function CategoryManager({ categories, onClose }: { categories: Category[]; onCl
           <input placeholder="Kategori baru" value={name} onChange={(e) => setName(e.target.value)} />
           <button className="btn primary" disabled={!name} onClick={async () => { await save<Category>('categories', newId('cat'), { name, sort: list.length + 1 }); setName(''); }}>Tambah</button>
         </div>
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * v1.12: impor daftar harga varian dari Excel. Produk baru diberi ID deterministik per versi daftar harga; produk lama
+ * diarsipkan (valid_until = tanggal berlaku), sehingga histori transaksi tidak berubah dan harga lama tidak tertimpa.
+ */
+function PriceListImport({ products, onClose }: { products: Product[]; onClose: () => void }) {
+  const [rows, setRows] = useState<PriceRow[] | null>(null);
+  const [warn, setWarn] = useState<string[]>([]);
+  const [fileName, setFileName] = useState('');
+  const today = new Date();
+  const [from, setFrom] = useState(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`);
+  const [archive, setArchive] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const list = from.slice(2, 4) + from.slice(5, 7); // versi = YYMM tanggal berlaku, mis. 2612
+  const plan = rows ? productsFromRows(rows, list) : null;
+  const newIds = new Set(plan?.products.map((p) => p.id) || []);
+  const fromIso = new Date(`${from}T00:00:00`).toISOString();
+  const toArchive = products.filter((p) => !p.deleted && p.type !== 'bahan' && !newIds.has(p.id) && p.active !== false && !(p.valid_until && p.valid_until <= fromIso));
+  async function read(file: File) {
+    try {
+      setFileName(file.name);
+      const grid = file.name.toLowerCase().endsWith('.xlsx') ? await parseXlsxGrid(await file.arrayBuffer()) : parseCsv(await file.text());
+      const r = parsePriceList(grid);
+      setRows(r.rows);
+      setWarn(r.warnings);
+    } catch (e) { toast((e as Error).message, 'err'); }
+  }
+  async function publish() {
+    if (!plan) return;
+    setBusy(true);
+    try {
+      const now = new Date().toISOString();
+      const writes = [
+        ...plan.categories.map((c) => ({ c: 'categories' as const, id: c.id, patch: { name: c.name, sort: c.sort } })),
+        ...plan.products.map(({ id, ...p }) => ({ c: 'products' as const, id, patch: { ...p, valid_from: fromIso > now ? fromIso : null, valid_until: null } })),
+        ...(archive ? toArchive.map((p) => ({ c: 'products' as const, id: p.id, patch: { valid_until: fromIso } })) : []),
+      ];
+      await saveMany(writes);
+      toast(`${plan.products.length} produk daftar harga ${list} diterbitkan${archive ? `; ${toArchive.length} produk lama diarsipkan mulai ${fmtDate(fromIso)}` : ''}`);
+      onClose();
+    } finally { setBusy(false); }
+  }
+  return (
+    <Modal title="Impor daftar harga varian" onClose={onClose} wide
+      footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn primary grow" disabled={!plan?.products.length || busy} onClick={publish} data-testid="terbitkan-harga">Terbitkan {plan?.products.length || 0} produk</button></>}>
+      <div className="stack" data-testid="impor-harga">
+        <p className="muted small">Format: kolom Jenis, Bahan, Varian, Tangkai, Harga, Add-On Wajib, Harga, Add-On Opsional, Harga, Plastik (tabel papan: Nama Produk, Ukuran, Jenis Sticker, Varian, Tangkai Bunga, Harga, Deskripsi). Sel kosong mengikuti baris di atasnya. Plastik gratis untuk harga dasar ≤ {num(PLASTIK_FREE_MAX)}.</p>
+        <input type="file" accept=".xlsx,.csv" onChange={(e) => e.target.files?.[0] && read(e.target.files[0])} data-testid="file-harga" aria-label="Berkas daftar harga" />
+        {warn.map((w, i) => <div key={i} className="note warn small">{w}</div>)}
+        {plan && (
+          <>
+            <div className="cols">
+              <Field label="Berlaku mulai" hint={`Versi daftar harga ${list}`}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+              <label className="check"><input type="checkbox" checked={archive} onChange={(e) => setArchive(e.target.checked)} /> Arsipkan {toArchive.length} produk lama mulai tanggal itu (histori transaksi tetap)</label>
+            </div>
+            <div className="note small" data-testid="ringkasan-impor">{fileName}: {plan.products.length} SKU dalam {new Set(plan.products.map((p) => p.catalog.group)).size} grup, {plan.categories.length} kategori.</div>
+            <div className="table" style={{ ['--cols' as string]: 'minmax(0,1fr) 110px 110px', ['--cols-sm' as string]: 'minmax(0,1fr) auto' }}>
+              <div className="thead"><div>Produk</div><div className="right">Dasar</div><div className="right hide-sm">Harga min.</div></div>
+              {plan.products.map((p) => (
+                <div key={p.id} className="trow" data-testid="impor-baris">
+                  <div><b>{p.name}</b><div className="muted small">baris {p.catalog.row}{p.catalog.wajib.map((a) => ` · wajib ${a.name} ${a.price ? num(a.price) : 'gratis'}`).join('')}{p.catalog.opsional.map((a) => ` · opsional ${a.name} ${num(a.price)}`).join('')}{p.catalog.plastik ? ` · plastik ${p.price <= PLASTIK_FREE_MAX ? 'gratis' : num(p.catalog.plastik)}${p.catalog.plastik_opsional ? ' (opsional)' : ''}` : ''}{p.catalog.uang ? ' · uang pelanggan/toko' : ''}{p.catalog.sewa ? ' · sewa per 24 jam' : ''}</div></div>
+                  <div className="right">{num(p.price)}</div>
+                  <div className="right hide-sm">{num(priceItem(p.catalog, p.price).unit)}</div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </div>
     </Modal>
   );

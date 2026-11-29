@@ -86,6 +86,10 @@ export interface Product extends Base {
   photo?: string; // data URL JPEG kecil
   description?: string;
   active?: boolean;
+  catalog?: import('./catalog').CatalogInfo; // v1.12: produk dari daftar harga varian
+  public?: boolean; // v1.12: tampil di halaman pemesanan pelanggan
+  valid_from?: string | null; // v1.12: daftar harga berlaku mulai (ISO)
+  valid_until?: string | null; // v1.12: diarsipkan mulai (ISO); histori transaksi tetap
 }
 
 /** Member = pelanggan terdaftar; nomor member = nomor HP ternormalisasi (08…). Hanya member yang mendapat & menukar poin. */
@@ -103,6 +107,8 @@ export interface OrderItem {
   type?: ProductType;
   base_price?: number; // v1.12: harga dasar varian (tanpa add-on/plastik); dipakai aturan DP & plastik
   parts?: ItemPart[]; // v1.12: rincian add-on/plastik/uang/sewa yang sudah termasuk di `price`
+  spec?: string[]; // v1.12: spesifikasi untuk tiket produksi (tanpa harga), mis. "+ Edelweiss + Tile"
+  choice?: import('./catalog').Choice; // v1.12: pilihan varian (untuk mengubah baris di keranjang)
 }
 
 /** Rincian harga satu baris: `price` = harga dasar + Σ amount (per unit). `show: false` = tidak dicetak terpisah. */
@@ -161,6 +167,23 @@ export interface Order extends Base {
   text_edited_at?: string; // v1.11: kartu ucapan/catatan terakhir diubah (dicap server)
   text_edited_by?: string;
   text_edited_name?: string;
+  rental?: Rental | null; // v1.12: sewa papan akrilik
+  ref_order_id?: string; // v1.12: tagihan denda sewa merujuk pesanan sewa asal
+}
+
+/** v1.12: sewa papan akrilik per 24 jam dengan jaminan kartu identitas asli. */
+export interface Rental {
+  start: string; // mulai sewa (ISO)
+  due_back: string; // batas kembali (ISO)
+  days: number;
+  kampus?: string | null; // Almaksum / Akbid / Unipal: gratis antar-jemput
+  id_type: string; // jenis identitas yang ditinggal (KTP/SIM/KTM/Kartu pelajar)
+  id_name: string; // atas nama
+  returned_at?: string | null;
+  id_returned?: boolean;
+  fine_total?: number;
+  fine_order_id?: string | null;
+  fine_note?: string;
 }
 
 export interface CancelRequest {

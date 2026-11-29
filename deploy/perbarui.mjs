@@ -36,6 +36,8 @@ export function safeNewFile(rel, size = 0) {
   if (/\.(ts|tsx|js|mjs|cjs|css|md|html|bat|sh|yml|yaml|svg|java|gradle|xml|webmanifest|service|conf)$/i.test(f)) return true;
   if (/\.json$/i.test(f)) return /^(app|server|\.github|\.claude)\//.test(f) && !/ekspor|export|backup/i.test(f);
   if (/\.png$/i.test(f)) return /^(app|docs)\//.test(f);
+  // v1.12: fixture uji (mis. daftar harga Excel untuk uji impor) hanya dari folder app/test/fixtures
+  if (/\.(xlsx|csv)$/i.test(f)) return /^app\/test\/fixtures\/[^/]+$/.test(f);
   return false;
 }
 

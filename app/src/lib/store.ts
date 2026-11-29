@@ -135,6 +135,8 @@ export interface CheckoutInput {
   reviewTier?: string;
   survey?: Record<string, string>;
   pointsEarned?: number;
+  rental?: Order['rental']; // v1.12: sewa papan akrilik
+  refOrderId?: string; // v1.12: tagihan denda sewa
 }
 
 /**
@@ -210,6 +212,8 @@ export async function checkout(inp: CheckoutInput): Promise<Order> {
     review_tier: inp.reviewDiscount ? inp.reviewTier || undefined : undefined,
     survey: inp.survey && Object.keys(inp.survey).length ? inp.survey : undefined,
     points_earned: isMember ? inp.pointsEarned || 0 : 0,
+    ...(inp.rental ? { rental: inp.rental } : {}),
+    ...(inp.refOrderId ? { ref_order_id: inp.refOrderId } : {}),
   };
   delete (order as any).qty;
   writes.push({ c: 'orders', id: orderId, patch: order as any });
@@ -270,6 +274,12 @@ export async function setProductionStatus(order: Order, status: ProductionStatus
 export async function editOrderText(order: Order, card: string, notes: string) {
   const u = getSession().user;
   await save<Order>('orders', order.id, { card_message: card.trim().slice(0, 500), notes: notes.trim().slice(0, 500), text_edited_at: nowIso(), text_edited_by: u?.id, text_edited_name: u?.name });
+}
+
+/** v1.12: catat pengembalian sewa akrilik (denda, bila ada, dibuat sebagai transaksi tersendiri oleh pemanggil). */
+export async function markRentalReturned(order: Order, r: { idReturned: boolean; fineTotal: number; fineOrderId?: string | null; note?: string }) {
+  if (!order.rental) return;
+  await save<Order>('orders', order.id, { rental: { ...order.rental, returned_at: nowIso(), id_returned: r.idReturned, fine_total: r.fineTotal, fine_order_id: r.fineOrderId || null, fine_note: r.note || '' } });
 }
 
 export async function voidOrder(order: Order, reason: string, extra: Partial<Order> = {}) {

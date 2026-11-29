@@ -23,7 +23,7 @@ import { createNotifier } from './notify.js';
 import { createEventSync, KINDS as EV_KINDS } from './evsync.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '1.11.0';
+export const VERSION = '1.12.0';
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const ROLES = ['owner', 'kasir', 'perangkai'];
@@ -116,6 +116,7 @@ export function createServer(opts = {}) {
 
   const q = {
     getRec: db.prepare('SELECT data, del FROM records WHERE c = ? AND id = ?'),
+    listRec: db.prepare('SELECT id, data FROM records WHERE c = ? AND del = 0'),
     upsert: db.prepare(`INSERT INTO records (c, id, data, seq, del, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(c, id) DO UPDATE SET data = excluded.data, seq = excluded.seq, del = excluded.del,
       updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
@@ -225,9 +226,9 @@ export function createServer(opts = {}) {
   }
 
   // ---------- util HTTP ----------
-  function send(res, status, body) {
+  function send(res, status, body, headers = {}) {
     const json = JSON.stringify(body);
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
     res.end(json);
   }
   class HttpError extends Error {
@@ -898,9 +899,28 @@ export function createServer(opts = {}) {
     '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml',
     '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
   };
+  /**
+   * v1.12: katalog publik untuk halaman pemesanan pelanggan (/pesan). Tanpa login, hanya baca: produk daftar harga yang
+   * aktif & bertanda publik (tanpa HPP/stok), cabang aktif (nama, alamat, WA), nama toko. Ditembolok 60 detik.
+   */
+  function publicCatalog() {
+    const nowIso = now();
+    const products = q.listRec.all('products').map((r) => ({ id: r.id, ...JSON.parse(r.data) }))
+      .filter((p) => p.catalog && p.public !== false && p.active !== false && !p.deleted && (!p.valid_from || nowIso >= p.valid_from) && (!p.valid_until || nowIso < p.valid_until))
+      .map((p) => ({ id: p.id, name: p.name, price: p.price, catalog: p.catalog }));
+    const outlets = q.listRec.all('outlets').map((r) => ({ id: r.id, ...JSON.parse(r.data) }))
+      .filter((o) => o.active !== false && !o.deleted)
+      .map((o) => ({ id: o.id, name: o.name, address: o.address || '', wa: o.wa || o.phone || '' }));
+    const st = q.getRec.get('settings', 'toko');
+    const store = st ? JSON.parse(st.data).store_name || '' : '';
+    return { store, outlets, products, at: nowIso };
+  }
+
   function serveStatic(req, res, url) {
     const root = path.resolve(staticDir);
     let rel = decodeURIComponent(url.pathname);
+    if (rel === '/pesan/') { res.writeHead(301, { Location: '/pesan' }); return res.end(); } // aset relatif butuh /pesan tanpa garis miring
+    if (rel === '/pesan') rel = '/pesan.html'; // v1.12: halaman pemesanan pelanggan
     let file = path.resolve(root, '.' + rel);
     if (!file.startsWith(root)) { res.writeHead(403); return res.end(); }
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
@@ -932,6 +952,7 @@ export function createServer(opts = {}) {
       if (route === 'POST /api/auth/login') return send(res, 200, handleLogin(await readJson(req), req));
       if (route === 'POST /api/auth/forgot') return send(res, 200, await handleForgot(await readJson(req), req));
       if (route === 'POST /api/auth/reset') return send(res, 200, handleReset(await readJson(req)));
+      if (route === 'GET /api/public/catalog') return send(res, 200, publicCatalog(), { 'Cache-Control': 'public, max-age=60' });
       const user = authUser(req, url);
       if (route === 'GET /api/auth/me') return send(res, 200, { user: { id: user.id, name: user.name, username: user.username, role: user.role, roles: rolesOf(user), outlet_id: user.outlet_id }, device: q.deviceById.get(user.deviceId) || null });
       if (route === 'POST /api/auth/self-reset') return send(res, 200, await handleSelfReset(user, await readJson(req)));

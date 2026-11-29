@@ -460,3 +460,22 @@ test('v1.11 kartu ucapan & catatan: perangkai mana pun boleh mengedit, server me
   assert.ok((await push(owner, 'o-teks', { card_message: 'Koreksi owner' })).seq);
   assert.equal((await pull()).card_message, 'Koreksi owner');
 });
+
+test('v1.12 katalog publik /api/public/catalog: tanpa login, hanya produk daftar harga aktif & publik, tanpa HPP', async () => {
+  const push = (c, id, patch) => json('POST', '/api/sync/push', { changes: [{ c, id, patch }] }, owner).then((r) => r.body.results[0]);
+  const cat = { list: '2612', group: 'Round Bouquet · Cello', jenis: 'Round Bouquet', bahan: 'Cello', varian: 'Bunga', jumlah: 20, satuan: 'tangkai', wajib: [], opsional: [{ name: 'Edelweiss + Tile', price: 50000 }], plastik: 5000, row: 5 };
+  assert.ok((await push('products', 'pl2612-uji1', { name: 'Round Bouquet Cello Bunga 20 tangkai', price: 250000, cost: 120000, type: 'buket', active: true, public: true, catalog: cat })).seq);
+  assert.ok((await push('products', 'pl2612-uji2', { name: 'Arsip', price: 1, cost: 1, type: 'buket', catalog: cat, valid_until: '2020-01-01T00:00:00.000Z' })).seq);
+  assert.ok((await push('products', 'pl2612-uji3', { name: 'Belum berlaku', price: 1, cost: 1, type: 'buket', catalog: cat, valid_from: '2999-01-01T00:00:00.000Z' })).seq);
+  assert.ok((await push('products', 'pl2612-uji4', { name: 'Tidak publik', price: 1, cost: 1, type: 'buket', catalog: cat, public: false })).seq);
+  const r = await json('GET', '/api/public/catalog');
+  assert.equal(r.status, 200);
+  const ids = r.body.products.map((p) => p.id);
+  assert.ok(ids.includes('pl2612-uji1'));
+  assert.ok(!ids.includes('pl2612-uji2') && !ids.includes('pl2612-uji3') && !ids.includes('pl2612-uji4'), 'arsip, belum berlaku, dan non-publik tidak tampil');
+  assert.ok(!JSON.stringify(r.body).includes('120000') && !JSON.stringify(r.body).includes('"cost"'), 'HPP tidak pernah dikirim');
+  assert.ok(Array.isArray(r.body.outlets) && r.body.outlets.every((o) => 'wa' in o && !('location' in o)));
+  // tidak ada endpoint tulis publik
+  assert.equal((await json('POST', '/api/public/catalog', {})).status, 401);
+  assert.ok((await json('GET', '/api/public/catalog')).status === 200);
+});

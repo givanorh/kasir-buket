@@ -846,6 +846,94 @@ try {
   assert(evMails.some((m) => /RRULE:FREQ=YEARLY/.test(icsOf(m)) && /National Girlfriend Day/.test(icsOf(m))), 'event rutin (National Girlfriend Day) memakai RRULE tahunan');
   await A.getByTestId('gcal-buka').filter({ hasText: 'aktif' }).waitFor();
   assert(true, 'tombol Google Calendar menampilkan status aktif');
+
+  // ---------- v1.12: daftar harga varian dari Excel, pemilih varian, uang dari toko, sewa akrilik, halaman pelanggan ----------
+  await A.goto(BASE + '/#/produk');
+  await A.getByTestId('btn-impor-harga').click();
+  await A.getByTestId('file-harga').setInputFiles(path.join(ROOT, 'app/test/fixtures/varian-buket.xlsx'));
+  await A.getByTestId('ringkasan-impor').filter({ hasText: '69 SKU' }).waitFor();
+  assert((await A.getByTestId('impor-baris').count()) === 69, 'impor Excel daftar harga: 69 SKU dalam 12 grup, pratinjau per baris');
+  await A.getByTestId('impor-harga').screenshot({ path: path.join(SHOTS, '28-impor-daftar-harga.png') });
+  await A.getByTestId('terbitkan-harga').click();
+  await A.goto(BASE + '/#/kasir');
+  await A.getByTestId('group-card').first().waitFor();
+  assert((await A.getByTestId('group-card').count()) === 12 && (await A.getByTestId('product-card').filter({ hasText: 'Buket Mawar Merah' }).count()) === 0, 'Kasir: 12 kartu grup varian; produk lama diarsipkan (histori tetap)');
+  // Round Bouquet Bunga 20 tangkai + Edelweiss + Tile = 250.000 + 50.000 (plastik gratis karena harga dasar ≤ 300.000)
+  await A.getByTestId('group-card').filter({ hasText: 'Round Bouquet · Cello' }).click();
+  const cfg = A.getByTestId('configurator');
+  await cfg.getByTestId('cfg-level-0').getByRole('button', { name: /^Bunga/ }).click();
+  await cfg.getByTestId('cfg-level-1').getByRole('button', { name: /^20 tangkai/ }).click();
+  await cfg.getByTestId('cfg-opsional').getByRole('button', { name: /Edelweiss \+ Tile/ }).click();
+  assert((await cfg.getByTestId('cfg-harga').textContent()).includes('300.000') && /gratis/.test(await cfg.getByTestId('cfg-rincian').textContent()), 'pemilih varian: 250.000 + Edelweiss & Tile 50.000 = Rp 300.000, plastik gratis');
+  await A.screenshot({ path: path.join(SHOTS, '29-pemilih-varian.png') });
+  await cfg.getByTestId('cfg-tambah').click();
+  // cari langsung: "uang 30" → Hand Bouquet Uang 30 lembar, uang dari toko pecahan 2.000
+  await A.getByPlaceholder('Cari buket atau kode').fill('cello uang 30');
+  await A.getByTestId('product-card').filter({ hasText: 'Hand Bouquet Cello Uang 30 lembar' }).click();
+  await cfg.getByTestId('cfg-uang-toko').click();
+  await cfg.getByTestId('cfg-pecahan').getByRole('button', { name: '2.000', exact: true }).click();
+  assert((await cfg.getByTestId('cfg-harga').textContent()).includes('190.000'), 'uang dari toko: 100.000 + bunga 15.000 + 30 × 2.000 + 15.000 = Rp 190.000');
+  await cfg.getByTestId('cfg-tambah').click();
+  await A.getByPlaceholder('Cari buket atau kode').fill('');
+  // sewa papan akrilik Biasa ke Almaksum: 55.000 + 5.000 tarif kampus (gratis antar-jemput)
+  await A.getByTestId('group-card').filter({ hasText: '(Sewa) Acrylic' }).click();
+  await cfg.getByTestId('cfg-level-1').getByRole('button', { name: /^Biasa/ }).click();
+  await cfg.getByTestId('cfg-kampus').selectOption('Almaksum');
+  assert((await cfg.getByTestId('cfg-harga').textContent()).includes('60.000'), 'sewa akrilik Biasa ke kampus Almaksum: Rp 60.000');
+  await cfg.getByTestId('cfg-tambah').click();
+  assert((await A.getByTestId('cart-total').textContent()).includes('550.000'), 'keranjang 300.000 + 190.000 + 60.000 = Rp 550.000');
+  await A.getByTestId('btn-bayar').click();
+  await A.waitForTimeout(400);
+  if (await A.getByTestId('engage').isVisible().catch(() => false)) await A.getByRole('button', { name: 'Lewati' }).click();
+  await A.getByTestId('cust-name').fill('Sinta');
+  await A.getByRole('radio', { name: 'Ambil nanti' }).click();
+  await A.getByTestId('due').fill(dueStr);
+  await A.getByTestId('florists').getByRole('button', { name: 'Nazra' }).click();
+  assert(await A.getByTestId('btn-simpan').isDisabled(), 'sewa akrilik: belum memilih jaminan identitas → simpan nonaktif');
+  await A.getByTestId('sewa-identitas').getByRole('button', { name: 'KTP' }).click();
+  assert(/Batas kembali/.test(await A.getByTestId('sewa-kembali').textContent()), 'batas kembali sewa = jadwal + 1 × 24 jam');
+  await A.getByRole('button', { name: 'Uang pas' }).click();
+  await A.getByTestId('btn-simpan').click();
+  const prevV = await A.getByTestId('preview').textContent();
+  assert(/\+ Edelweiss \+ Tile/.test(prevV) && /Penyediaan pecahan uang/.test(prevV) && !/Plastik/i.test(prevV), 'struk merinci add-on & penyediaan pecahan; plastik gratis tidak ditulis');
+  const noV = await A.getByTestId('order-no').textContent();
+  await A.getByTestId('btn-baru').click();
+  // pengembalian sewa: 2 kuntum bunga hilang + tripod hilang = 20.000 + 100.000
+  await A.goto(BASE + '/#/produksi');
+  await A.getByTestId('sewa-aktif').getByTestId('btn-kembali').click();
+  await A.getByTestId('bunga-hilang').fill('2');
+  await A.getByTestId('tripod-hilang').check();
+  assert((await A.getByTestId('total-denda').textContent()).includes('120.000'), 'denda sewa: 2 × 10.000 + tripod 100.000 = Rp 120.000');
+  await A.getByTestId('simpan-kembali').click();
+  await A.getByTestId('sewa-aktif').waitFor({ state: 'detached' });
+  const rent = await A.evaluate(async (no) => {
+    const req = indexedDB.open('kasir-buket');
+    const dbx = await new Promise((r) => { req.onsuccess = () => r(req.result); });
+    const all = await new Promise((r) => { const q = dbx.transaction('orders').objectStore('orders').getAll(); q.onsuccess = () => r(q.result); });
+    const o = all.find((x) => x.no === no);
+    const fine = all.find((x) => x.ref_order_id === o.id);
+    return { rental: o.rental, fine: fine && { total: fine.total, items: fine.items.map((i) => i.name) } };
+  }, noV);
+  assert(rent.rental.id_type === 'KTP' && rent.rental.kampus === 'Almaksum' && rent.rental.returned_at && rent.fine?.total === 120000, `sewa ${noV}: jaminan KTP, kampus Almaksum, dikembalikan; denda Rp 120.000 jadi transaksi tersendiri (${rent.fine?.items.join('; ')})`);
+  // halaman pelanggan /pesan
+  const pub = await (await fetch(BASE + '/api/public/catalog')).json();
+  assert(pub.products.length === 69 && !JSON.stringify(pub).includes('"cost"') && pub.outlets[0].wa === '085184416864', 'katalog publik: 69 produk tanpa HPP; WA Toko Utama 0851-8441-6864');
+  const ctxP = await browser.newContext({ ...devices['Pixel 7'] });
+  const Pg = await ctxP.newPage();
+  Pg.on('pageerror', (e) => console.error('pageerror P', e));
+  await Pg.goto(BASE + '/pesan');
+  await Pg.getByTestId('pesan-input').fill('buket uang 20 lembar');
+  await Pg.getByTestId('pesan-input').press('Enter');
+  await Pg.getByRole('button', { name: 'Hand Bouquet · Cello', exact: true }).click();
+  await Pg.getByTestId('pesan-cfg').waitFor();
+  assert((await Pg.getByTestId('pesan-harga').textContent()).includes('90.000'), 'halaman pelanggan: "buket uang 20 lembar" → pilih Hand Bouquet → Rp 90.000 (75.000 + bunga 15.000)');
+  await Pg.getByRole('button', { name: 'Tambah ke pesanan' }).click();
+  await Pg.locator('[data-name]').fill('Rina');
+  await Pg.locator('[data-name]').press('Tab');
+  const wa = await Pg.getByTestId('pesan-wa').getAttribute('href');
+  assert(wa.startsWith('https://wa.me/6285184416864?text=') && decodeURIComponent(wa).includes('Uang 20 lembar') && decodeURIComponent(wa).includes('Nama: Rina'), 'tombol WhatsApp ke nomor cabang dengan ringkasan pesanan');
+  await Pg.screenshot({ path: path.join(SHOTS, '30-halaman-pelanggan.png'), fullPage: true });
+  await ctxP.close();
   smtp.close();
   console.log('\nSEMUA UJI E2E LULUS');
 } catch (e) {

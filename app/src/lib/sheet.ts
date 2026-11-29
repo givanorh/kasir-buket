@@ -97,6 +97,46 @@ export async function parseXlsx(buf: ArrayBuffer): Promise<string[][]> {
   return rows;
 }
 
+/**
+ * v1.12: lembar pertama .xlsx sebagai kisi bernomor (baris & kolom mulai 0, baris kosong dipertahankan) dengan
+ * sel gabungan (merge) diisi nilai sel kiri-atasnya. Dipakai pembaca daftar harga varian.
+ */
+export async function parseXlsxGrid(buf: ArrayBuffer): Promise<string[][]> {
+  const files = await unzip(buf, (n) => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/.test(n));
+  const wb = files.get('xl/workbook.xml') || '';
+  const rid = wb.match(/<sheet\b[^>]*\br:id="([^"]+)"/)?.[1];
+  const rels = files.get('xl/_rels/workbook.xml.rels') || '';
+  const target = rid ? new RegExp(`<Relationship\\b[^>]*Id="${rid}"[^>]*Target="([^"]+)"`).exec(rels)?.[1] || new RegExp(`<Relationship\\b[^>]*Target="([^"]+)"[^>]*Id="${rid}"`).exec(rels)?.[1] : undefined;
+  const sheetPath = target ? 'xl/' + target.replace(/^\/?xl\//, '').replace(/^\//, '') : [...files.keys()].filter((k) => k.startsWith('xl/worksheets/')).sort()[0];
+  const sheet = files.get(sheetPath || '');
+  if (!sheet) throw new Error('Lembar kerja tidak ditemukan di berkas Excel');
+  const shared = [...(files.get('xl/sharedStrings.xml') || '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => texts(m[1]));
+  const grid: string[][] = [];
+  for (const rm of sheet.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
+    const rnum = Number(rm[1].match(/\br="(\d+)"/)?.[1] || grid.length + 1) - 1;
+    const row: string[] = [];
+    for (const cm of rm[2].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      const attrs = cm[1], body = cm[2] || '';
+      const ref = attrs.match(/\br="([A-Z]+)\d+"/)?.[1];
+      const type = attrs.match(/\bt="([^"]+)"/)?.[1];
+      const v = body.match(/<v>([\s\S]*?)<\/v>/)?.[1];
+      const val = type === 's' ? shared[Number(v)] ?? '' : type === 'inlineStr' ? texts(body) : v !== undefined ? ent(v) : '';
+      row[ref ? colIndex(ref) : row.length] = val;
+    }
+    grid[rnum] = Array.from(row, (x) => x ?? '');
+  }
+  for (let i = 0; i < grid.length; i++) grid[i] ||= [];
+  for (const m of sheet.matchAll(/<mergeCell\b[^>]*\bref="([A-Z]+)(\d+):([A-Z]+)(\d+)"/g)) {
+    const c1 = colIndex(m[1]), r1 = Number(m[2]) - 1, c2 = colIndex(m[3]), r2 = Number(m[4]) - 1;
+    const top = grid[r1]?.[c1] ?? '';
+    for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) {
+      grid[r] ||= [];
+      if (!grid[r][c]) grid[r][c] = top;
+    }
+  }
+  return grid.map((r) => Array.from(r, (x) => x ?? ''));
+}
+
 /** Baca berkas unggahan (.csv/.txt/.xlsx) menjadi baris. */
 export async function readSheetFile(file: File): Promise<string[][]> {
   const name = file.name.toLowerCase();

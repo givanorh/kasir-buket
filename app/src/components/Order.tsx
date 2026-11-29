@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
-import { addPayment, decideCancel, editOrderText, requestCancel, setProductionStatus, voidOrder, withdrawCancel } from '../lib/store';
+import { addPayment, checkout, decideCancel, editOrderText, markRentalReturned, requestCancel, setProductionStatus, voidOrder, withdrawCancel } from '../lib/store';
+import { RENTAL, rentalFines } from '../lib/catalog';
 import { fmtDateTime, fmtShort, num, rp } from '../lib/format';
 import { printOrder } from '../lib/print';
 import { useSession } from '../lib/session';
@@ -280,6 +281,70 @@ export function AssignFloristModal({ order, onClose }: { order: Order; onClose: 
           {florists.map((f) => <button key={f.id || f.name} className={cur && f.id === cur ? 'on' : ''} onClick={() => pick(f)}>{f.name}</button>)}
         </div>
         {!florists.some((f) => f.id) && <p className="muted small">Belum ada akun berperan Perangkai. Buat di Pengaturan › Staff agar penunjukan terkunci ke akun perangkai.</p>}
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * v1.12: pengembalian sewa papan akrilik. Denda (bunga hilang, tripod, papan rusak/hilang, terlambat per 24 jam)
+ * dibuat sebagai transaksi tersendiri yang merujuk pesanan sewa, sehingga total pesanan asal tidak berubah.
+ */
+export function RentalReturnModal({ order, onClose }: { order: Order; onClose: () => void }) {
+  const r = order.rental!;
+  const settings = useLiveQuery(() => db.settings.get('toko'));
+  const methods = storeCfg(settings).methods;
+  const [flowers, setFlowers] = useState(0);
+  const [tripod, setTripod] = useState(false);
+  const [board, setBoard] = useState(false);
+  const [idBack, setIdBack] = useState(true);
+  const [method, setMethod] = useState('Tunai');
+  const [payNow, setPayNow] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const now = Date.now();
+  const lateMs = Math.max(0, now - new Date(r.due_back).getTime());
+  const perDay = order.items.filter((i) => i.choice?.sewa).reduce((s, i) => s + (i.base_price ?? i.price) * i.qty, 0);
+  const fines = rentalFines({ flowersLost: flowers, tripodLost: tripod, boardLost: board, lateMs, perDay });
+  async function submit() {
+    setBusy(true);
+    try {
+      let fineId: string | null = null;
+      if (fines.total > 0) {
+        const fine = await checkout({
+          items: fines.lines.map((l) => ({ name: `Denda sewa: ${l.label}`, qty: 1, price: l.amount, cost: 0, discount: 0, type: 'jasa' })),
+          outletId: order.outlet_id, orderDiscount: 0, extraFee: 0,
+          customer: { id: order.customer_id || null, name: order.customer_name || r.id_name, phone: order.customer_phone || '' },
+          fulfillment: 'sekarang', dueAt: null, recipientName: '', recipientPhone: '', deliveryAddress: '', cardMessage: '', notes: `Denda sewa ${order.no}`,
+          payMethod: method, payAmount: payNow ? fines.total : 0, cashReceived: payNow ? fines.total : 0, refOrderId: order.id,
+        });
+        fineId = fine.id;
+        await printOrder(fine, ['kasir']);
+      }
+      await markRentalReturned(order, { idReturned: idBack, fineTotal: fines.total, fineOrderId: fineId, note: fines.lines.map((l) => l.label).join('; ') });
+      toast(fines.total ? `Pengembalian dicatat; denda ${rp(fines.total)}` : 'Pengembalian dicatat tanpa denda');
+      onClose();
+    } catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); }
+  }
+  return (
+    <Modal title={`Pengembalian sewa · ${order.no}`} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn primary grow" disabled={busy} onClick={submit} data-testid="simpan-kembali">{fines.total ? `Catat & tagih denda ${rp(fines.total)}` : 'Catat pengembalian'}</button></>}>
+      <div className="stack" data-testid="kembali-modal">
+        <div className="kv"><span>Penyewa</span><b>{order.customer_name || r.id_name} · jaminan {r.id_type} a.n. {r.id_name}</b></div>
+        <div className="kv"><span>Batas kembali</span><b className={lateMs ? 'red' : ''}>{fmtDateTime(r.due_back)}{lateMs ? ` (terlambat ${fines.periods} × 24 jam)` : ''}</b></div>
+        <Field label="Bunga hilang (kuntum)" hint={`${num(RENTAL.flowerFine)} per kuntum`}><input type="number" min={0} value={flowers} disabled={board} onChange={(e) => setFlowers(Math.max(0, Number(e.target.value) || 0))} data-testid="bunga-hilang" /></Field>
+        <label className="check"><input type="checkbox" checked={tripod} onChange={(e) => setTripod(e.target.checked)} data-testid="tripod-hilang" /> Tripod hilang ({num(RENTAL.tripodFine)})</label>
+        <label className="check"><input type="checkbox" checked={board} onChange={(e) => setBoard(e.target.checked)} data-testid="papan-hilang" /> Papan akrilik rusak/hilang beserta bunga ({num(RENTAL.boardFine)})</label>
+        <label className="check"><input type="checkbox" checked={idBack} onChange={(e) => setIdBack(e.target.checked)} data-testid="ktp-kembali" /> Kartu identitas ({r.id_type}) dikembalikan ke penyewa</label>
+        <div className="sum">
+          {fines.lines.map((l, i) => <div key={i} className="row"><span>{l.label}</span><span>{num(l.amount)}</span></div>)}
+          <div className="row total"><span>Total denda</span><b data-testid="total-denda">{rp(fines.total)}</b></div>
+        </div>
+        {fines.total > 0 && (
+          <>
+            <label className="check"><input type="checkbox" checked={payNow} onChange={(e) => setPayNow(e.target.checked)} /> Denda dibayar sekarang</label>
+            {payNow && <div className="chips">{methods.map((m) => <button key={m} className={method === m ? 'on' : ''} onClick={() => setMethod(m)}>{m}</button>)}</div>}
+          </>
+        )}
       </div>
     </Modal>
   );

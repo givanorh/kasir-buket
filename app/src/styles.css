@@ -730,3 +730,13 @@ button.trow:hover, .trow.click:hover { background: #faf9fa }
 }
 .pos-search { flex-wrap: wrap }
 .pos-search .search { min-width: 220px }
+/* v1.12: pemilih varian di panel keranjang */
+.cs-cfg { padding: 0 16px 12px; border-bottom: 1px solid var(--line) }
+.cfg { display: flex; flex-direction: column; gap: 10px }
+.cfg-head { display: flex; flex-direction: column; gap: 2px }
+.cfg .chips button i { font-style: normal; font-weight: 500; opacity: .65; margin-left: 6px; font-size: .92em }
+.cfg-name { font-weight: 700 }
+.cfg-sum { margin: 0 }
+.cfg .btns { display: flex; gap: 8px }
+.pwrap.cfg-on .pcard { outline: 2px dashed var(--plum) }
+.rental-box { background: var(--paper); border-radius: 12px; padding: 10px 12px }
