@@ -182,6 +182,7 @@ a { color: var(--plum) }
 .empty { color: var(--ink-2); text-align: center; padding: 32px 12px; font-size: 14px }
 .note { padding: 10px 14px; border-radius: var(--r-sm); font-size: 13.5px }
 .note.warn { background: var(--amber-soft); color: #6c4a0f }
+.note.ok { background: var(--leaf-soft); color: var(--leaf) }
 .note.small { font-size: 12.5px; line-height: 1.45 }
 .chips { display: flex; gap: 6px; flex-wrap: wrap }
 .chips button { border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 7px 14px; cursor: pointer; font-weight: 600; font-size: 14px; min-height: 38px; color: var(--ink-2) }

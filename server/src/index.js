@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { openDb, backup } from './db.js';
+import { openDb, backup, snapshot } from './db.js';
 import { hashPassword, verifyPassword, signToken, verifyToken, createLimiter, sealPassword, openPassword } from './auth.js';
 import { sendMail } from './smtp.js';
 import { expandMapsUrl, roadDistanceKm, orsDistanceKm } from './geo.js';
@@ -24,7 +24,7 @@ import { createEventSync, KINDS as EV_KINDS } from './evsync.js';
 import { createLogger } from './log.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '1.14.0';
+export const VERSION = '1.15.0';
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const ROLES = ['owner', 'kasir', 'perangkai'];
@@ -845,6 +845,72 @@ export function createServer(opts = {}) {
     return { results, head: store.state.seq };
   }
 
+  // ---------- v1.15: hapus transaksi massal (owner + sandi) ----------
+  const purgeLimiter = createLimiter(5, 15 * 60 * 1000); // per akun: 5 sandi salah → kunci 15 menit
+  const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const wibStart = (day) => new Date(`${day}T00:00:00+07:00`);
+  /**
+   * Pesanan yang dibuat pada rentang tanggal WIB (inklusif) ditandai hapus (tombstone) sehingga semua perangkat
+   * membuang salinannya saat sinkron. Ikut terhapus: pembayaran pesanan itu, mutasi stok (ref_id) dan tugas cetak.
+   * Pilihan: shift (opened_at) dan kas masuk/keluar (created_at) pada rentang yang sama.
+   * dryRun = pratinjau (tanpa sandi, tidak mengubah apa pun). Eksekusi wajib sandi owner dan membuat cadangan
+   * `backups/sebelum-hapus-<waktu>.db` lebih dulu.
+   */
+  function handlePurge(user, body, req) {
+    if (user.role !== 'owner') throw new HttpError(403, 'Khusus owner');
+    const from = String(body.from || ''), to = String(body.to || '');
+    if (!DAY_RE.test(from) || !DAY_RE.test(to) || isNaN(wibStart(from)) || isNaN(wibStart(to))) throw new HttpError(400, 'Isi tanggal mulai dan tanggal akhir.');
+    if (from > to) throw new HttpError(400, 'Tanggal mulai tidak boleh setelah tanggal akhir.');
+    const lo = wibStart(from).toISOString();
+    const hi = new Date(wibStart(to).getTime() + 86400e3).toISOString(); // eksklusif: awal hari berikutnya
+    const inRange = (iso) => typeof iso === 'string' && iso >= lo && iso < hi;
+    const withShifts = !!body.shifts, withCash = !!body.cash_moves;
+
+    const rows = (c) => q.listRec.all(c).map((r) => ({ id: r.id, d: JSON.parse(r.data) }));
+    const orders = rows('orders').filter((r) => inRange(r.d.created_at));
+    const ids = new Set(orders.map((r) => r.id));
+    const payments = rows('payments').filter((r) => ids.has(r.d.order_id));
+    const stock = rows('stock_moves').filter((r) => ids.has(r.d.ref_id));
+    const jobs = rows('print_jobs').filter((r) => ids.has(r.d.order_id));
+    const shifts = withShifts ? rows('shifts').filter((r) => inRange(r.d.opened_at)) : [];
+    const cash = withCash ? rows('cash_moves').filter((r) => inRange(r.d.created_at)) : [];
+    const live = orders.filter((r) => !r.d.void);
+    const preview = {
+      from, to,
+      orders: orders.length, orders_void: orders.length - live.length,
+      sales_total: live.reduce((s, r) => s + (Number(r.d.total) || 0), 0),
+      payments: payments.length, payments_total: payments.filter((r) => !r.d.void).reduce((s, r) => s + (Number(r.d.amount) || 0), 0),
+      stock_moves: stock.length, print_jobs: jobs.length, shifts: shifts.length, cash_moves: cash.length,
+      first: orders.length ? orders.map((r) => r.d.created_at).sort()[0] : null,
+      last: orders.length ? orders.map((r) => r.d.created_at).sort().pop() : null,
+    };
+    if (body.dryRun) return { dryRun: true, ...preview };
+
+    const key = `purge|${user.id}`;
+    if (purgeLimiter.blocked(key)) throw new HttpError(429, 'Terlalu banyak sandi salah. Coba lagi 15 menit lagi.');
+    const me = q.userById.get(user.id);
+    if (!me || !verifyPassword(String(body.password || ''), me.pass)) {
+      purgeLimiter.fail(key);
+      log.warn('hapus', 'Hapus transaksi massal ditolak: sandi salah', `${user.username} ip=${req.socket.remoteAddress}`);
+      throw new HttpError(403, 'Sandi owner salah');
+    }
+    purgeLimiter.reset(key);
+    if (!preview.orders && !preview.shifts && !preview.cash_moves) throw new HttpError(400, 'Tidak ada data pada rentang itu.');
+
+    const file = snapshot(store, dataDir, 'hapus');
+    store.tx(() => {
+      for (const [c, list] of [['orders', orders], ['payments', payments], ['stock_moves', stock], ['print_jobs', jobs], ['shifts', shifts], ['cash_moves', cash]]) {
+        for (const r of list) writeRecord(c, r.id, {}, user.id, true);
+      }
+    });
+    broadcast();
+    for (const r of orders) {
+      try { notifier.reconcileById(r.id); } catch (e) { log.error('notifikasi', 'Notifikasi perangkai gagal', `${r.id}: ${e.stack || e.message}`); }
+    }
+    log.warn('hapus', 'Hapus transaksi massal dijalankan', `${user.username} rentang ${from}..${to}: ${preview.orders} pesanan, ${preview.payments} pembayaran, ${preview.stock_moves} mutasi stok, ${preview.print_jobs} tugas cetak, ${preview.shifts} shift, ${preview.cash_moves} kas; cadangan ${path.basename(file)}`);
+    return { ok: true, ...preview, backup: path.basename(file), head: store.state.seq };
+  }
+
   function handleUsers(user, method, parts, body) {
     if (user.role !== 'owner') throw new HttpError(403, 'Khusus owner');
     if (method === 'GET' && parts[2] && parts[3] === 'password') {
@@ -1021,6 +1087,7 @@ export function createServer(opts = {}) {
       if (parts[1] === 'calsync') return send(res, 200, handleCalsync(user, req.method, parts, req.method === 'GET' ? {} : await readJson(req)));
       if (parts[1] === 'devices') return send(res, 200, handleDevices(user, req.method, parts, req.method === 'GET' ? { limit: url.searchParams.get('limit') } : await readJson(req)));
       if (parts[1] === 'email-config') return send(res, 200, await handleEmailConfig(user, req.method, parts, req.method === 'GET' ? {} : await readJson(req)));
+      if (parts[1] === 'purge' && req.method === 'POST') return send(res, 200, handlePurge(user, await readJson(req), req));
       if (parts[1] === 'users') return send(res, 200, handleUsers(user, req.method, parts, req.method === 'GET' ? {} : await readJson(req)));
       throw new HttpError(404, 'Endpoint tidak ditemukan');
     } catch (e) {

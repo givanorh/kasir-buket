@@ -164,3 +164,17 @@ export function backup(store, dataDir, keep = 14) {
   for (const f of files.slice(0, Math.max(0, files.length - keep))) fs.unlinkSync(path.join(dir, f));
   return file;
 }
+
+/**
+ * Cadangan khusus sebelum tindakan merusak (mis. hapus transaksi massal). Nama berbeda dari cadangan harian
+ * (`sebelum-<label>-<waktu>.db`), jadi tidak ikut dipangkas oleh rotasi 14 berkas.
+ */
+export function snapshot(store, dataDir, label = 'aksi') {
+  const dir = path.join(dataDir, 'backups');
+  fs.mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15); // YYYYMMDDTHHmmss
+  let file = path.join(dir, `sebelum-${label}-${stamp}.db`);
+  for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, `sebelum-${label}-${stamp}-${i}.db`);
+  store.db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+  return file;
+}

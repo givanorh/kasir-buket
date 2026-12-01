@@ -348,6 +348,16 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
    - Klik produk daftar harga yang ada untuk mengubah harga, add-on, atau tingkat variannya.
 3. **Foto di panel Kasir/pembayaran**: rasio potret Instagram 4:5, tinggi hingga 56% layar; klik foto untuk layar penuh. Baris keranjang memuat foto kecil. Foto yang diunggah dipotong tengah ke 4:5 (800 × 1000 px, ± 70–130 KB per foto).
 
+## 8m. Fitur Versi 1.15 (hapus transaksi massal)
+1. **Hapus transaksi massal** (owner): Pengaturan › **Hapus transaksi**. Untuk membuang data uji atau data salah pada satu rentang tanggal.
+   - Isi **Dari tanggal** dan **Sampai tanggal** (jam WIB, kedua tanggal ikut), lalu **Pratinjau**. Pratinjau tidak mengubah apa pun dan menampilkan jumlah pesanan (termasuk yang batal), jumlah penjualan tidak batal, pembayaran, mutasi stok penjualan, tugas cetak, serta pesanan tertua dan terbaru dalam rentang itu.
+   - Yang ikut terhapus: pesanan yang **dibuat** pada rentang itu beserta semua pembayarannya (termasuk pelunasan yang dibayar setelah rentang), mutasi stok penjualan (`ref_id` = pesanan itu) dan tugas cetaknya. Opsional: shift yang dibuka dan kas masuk/keluar pada rentang yang sama. Pelanggan, produk, stok awal, dan poin tidak disentuh (saldo poin dihitung dari pesanan, jadi poin pesanan yang dihapus ikut hilang).
+   - **Hapus … data** meminta sandi owner. Sandi salah ditolak; 5 kali salah mengunci 15 menit. Sebelum menghapus, server membuat cadangan `data\backups\sebelum-hapus-<YYYYMMDD>T<HHmmss>.db` (waktu UTC, tidak ikut rotasi 14 berkas). Kejadian tercatat di Log server (WARN, bagian `hapus`).
+   - Perangkat lain membuang salinannya saat sinkron berikutnya. Undangan kalender perangkai untuk pesanan itu dibatalkan otomatis bila masih aktif.
+   - Memulihkan: hentikan layanan, salin cadangan itu menjadi `data\kasir.db`, hapus `kasir.db-wal` dan `kasir.db-shm`, jalankan lagi (sama seperti pemulihan di bagian 3.5).
+2. **Urutan membuang data uji lalu memuat ulang dari Kasir Pintar**: (1) Hapus transaksi pada rentang yang salah; (2) ekspor ulang dari Kasir Pintar (bagian 6); (3) Pengaturan › Impor Kasir Pintar. Impor memakai ID dari nomor struk, jadi transaksi yang sama menghidupkan kembali baris yang sudah dihapus dan tidak digandakan. Impor sendiri tidak pernah menghapus.
+3. **Catatan**: pembatalan (void) dari Produksi tetap ada untuk koreksi satu pesanan dan meninggalkan jejak berlabel Batal di Riwayat. Hapus massal tidak meninggalkan jejak selain cadangan dan log.
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.

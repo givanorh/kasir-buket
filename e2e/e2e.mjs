@@ -1002,10 +1002,10 @@ try {
   await A.getByRole('radio', { name: 'Log server' }).click();
   await A.getByTestId('log-baris').waitFor();
   const errLines = await A.getByTestId('log-baris').textContent();
-  assert(/ERROR \[aplikasi\] .*uji galat e2e/.test(errLines) && /vano v1\.1[34]\.0/.test(errLines), 'galat JavaScript di perangkat kasir tercatat di log server (ERROR [aplikasi], akun & versi aplikasi)');
+  assert(/ERROR \[aplikasi\] .*uji galat e2e/.test(errLines) && /vano v1\.1[345]\.0/.test(errLines), 'galat JavaScript di perangkat kasir tercatat di log server (ERROR [aplikasi], akun & versi aplikasi)');
   await A.getByRole('radio', { name: 'Semua' }).click();
   await A.getByTestId('log-baris').getByText(/\[sync\] Push vano/).first().waitFor();
-  assert(/INFO  \[proses\] Kasir Buket server v1\.1[34]\.0 berjalan/.test(await A.getByTestId('log-baris').textContent()), 'log harian memuat start server, kiriman data, dan galat');
+  assert(/INFO  \[proses\] Kasir Buket server v1\.1[345]\.0 berjalan/.test(await A.getByTestId('log-baris').textContent()), 'log harian memuat start server, kiriman data, dan galat');
   await A.screenshot({ path: path.join(SHOTS, '33-log-server.png') });
   const logFile = fs.readdirSync(path.join(dataDir, 'logs'));
   assert(logFile.length === 1 && /^server-\d{4}-\d{2}-\d{2}\.log$/.test(logFile[0]), `berkas log harian di DATA_DIR/logs: ${logFile[0]}`);
@@ -1098,6 +1098,41 @@ try {
   assert(card2.template === 't3' && card2.width === 1075 && card2.height === 650 && card2.mm.w === 91, `template owner (mendatar): kartu ${card2.mm.w} × ${card2.mm.h} mm = ${card2.width} × ${card2.height} px`);
   fs.writeFileSync(path.join(SHOTS, '39-kartu-template-owner.png'), Buffer.from(card2.png, 'base64'));
   await A.keyboard.press('Escape');
+  // ---------- v1.15: hapus transaksi massal (owner + sandi), perangkat lain ikut membuang ----------
+  const countLocal = (P, st) => P.evaluate(async (name) => {
+    const req = indexedDB.open('kasir-buket');
+    const dbx = await new Promise((r) => { req.onsuccess = () => r(req.result); });
+    return await new Promise((r) => { const q = dbx.transaction(name).objectStore(name).count(); q.onsuccess = () => r(q.result); });
+  }, st);
+  const waitCount = async (P, st, n) => { for (let i = 0; i < 60; i++) { if ((await countLocal(P, st)) === n) return true; await P.waitForTimeout(500); } return false; };
+  await A.goto(BASE + '/#/pengaturan');
+  await A.getByRole('radio', { name: 'Hapus transaksi' }).click();
+  const ordA = await countLocal(A, 'orders'), payA = await countLocal(A, 'payments');
+  assert(ordA > 0 && (await countLocal(B, 'orders')) > 0, `sebelum hapus: owner ${ordA} pesanan, perangkat perangkai ${await countLocal(B, 'orders')} pesanan`);
+  const tomorrow = new Date(Date.now() + 86400e3), pad2 = (n) => String(n).padStart(2, '0');
+  await A.getByTestId('hapus-dari').fill('2020-01-01');
+  await A.getByTestId('hapus-sampai').fill(`${tomorrow.getFullYear()}-${pad2(tomorrow.getMonth() + 1)}-${pad2(tomorrow.getDate())}`);
+  await A.getByTestId('hapus-pratinjau').click();
+  await A.getByTestId('hapus-hasil').waitFor();
+  const pvText = await A.getByTestId('hapus-hasil').textContent();
+  assert(pvText.includes('Rentang mencakup hari ini') && pvText.includes('Pesanan') && pvText.includes('Pembayaran'), 'pratinjau tampil beserta peringatan rentang mencakup hari ini');
+  assert((await countLocal(A, 'orders')) === ordA, 'pratinjau tidak menghapus apa pun');
+  await A.screenshot({ path: path.join(SHOTS, '40-hapus-pratinjau.png') });
+  await A.getByTestId('hapus-lanjut').click();
+  await A.getByTestId('hapus-sandi').fill('salah');
+  await A.getByTestId('hapus-eksekusi').click();
+  await A.getByTestId('hapus-err').waitFor();
+  assert(/Sandi owner salah/.test(await A.getByTestId('hapus-err').textContent()) && (await countLocal(A, 'orders')) === ordA, 'sandi salah ditolak dan tidak ada data yang terhapus');
+  await A.getByTestId('hapus-sandi').fill('sandiBaru9'); // sandi owner sudah diganti di tes lupa kata sandi
+  await A.getByTestId('hapus-eksekusi').click();
+  await A.getByTestId('hapus-selesai').waitFor();
+  const doneText = await A.getByTestId('hapus-selesai').textContent();
+  assert(/sebelum-hapus-\d{8}T\d{6}\.db/.test(doneText), 'hasil menyebut berkas cadangan sebelum-hapus-<waktu>.db');
+  assert(await waitCount(A, 'orders', 0) && await waitCount(A, 'payments', 0), `perangkat owner: pesanan ${ordA} → 0 dan pembayaran ${payA} → 0 setelah sinkron`);
+  assert(await waitCount(B, 'orders', 0), 'perangkat perangkai (akun lain) ikut membuang semua pesanan saat sinkron');
+  const backups = fs.readdirSync(path.join(dataDir, 'backups')).filter((f) => /^sebelum-hapus-/.test(f));
+  assert(backups.length === 1 && fs.statSync(path.join(dataDir, 'backups', backups[0])).size > 0, `cadangan sebelum hapus ada di DATA_DIR/backups: ${backups[0]}`);
+  await A.screenshot({ path: path.join(SHOTS, '41-hapus-selesai.png') });
   smtp.close();
   console.log('\nSEMUA UJI E2E LULUS');
 } catch (e) {

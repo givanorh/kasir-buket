@@ -19,14 +19,15 @@ import { num, rp } from '../lib/format';
 import { FN_OPTIONS, KIND_OPTIONS, codeMeaning, sampleNo, splitCode, type DeviceFn, type DeviceKind } from '../lib/device';
 import { ROLE_LABEL } from '../lib/labels';
 import type { EngageCfg, Outlet, PrintTarget, ReviewTier, Role, Settings, SurveyQuestion } from '../lib/types';
-import { fmtShort } from '../lib/format';
+import { fmtShort, fmtDateTime } from '../lib/format';
+import { localDay } from '../lib/events';
 import { saveFile } from '../lib/share';
 import { CardTemplatesTab } from '../components/CardPrint';
 
 export default function Pengaturan() {
   const s = useSession();
   const owner = s.user?.role === 'owner';
-  type Tab = 'perangkat' | 'printer' | 'reset' | 'toko' | 'promo' | 'perangkai' | 'survei' | 'pengguna' | 'email' | 'impor' | 'kartu' | 'log';
+  type Tab = 'perangkat' | 'printer' | 'reset' | 'toko' | 'promo' | 'perangkai' | 'survei' | 'pengguna' | 'email' | 'impor' | 'hapus' | 'kartu' | 'log';
   const [tab, setTab] = useState<Tab>('perangkat');
   const tabs: { value: Tab; label: string }[] = [
     { value: 'perangkat', label: 'Perangkat' },
@@ -34,7 +35,7 @@ export default function Pengaturan() {
     ...(!owner ? [{ value: 'reset', label: 'Reset Password' }] as { value: Tab; label: string }[] : []),
     ...(owner ? [
       { value: 'toko', label: 'Toko & cabang' }, { value: 'promo', label: 'Promo, poin & ongkir' }, { value: 'perangkai', label: 'Perangkai' },
-      { value: 'survei', label: 'Survei' }, { value: 'pengguna', label: 'Staff' }, { value: 'email', label: 'Reset Password' }, { value: 'impor', label: 'Impor Kasir Pintar' }, { value: 'kartu', label: 'Kartu ucapan' }, { value: 'log', label: 'Log server' },
+      { value: 'survei', label: 'Survei' }, { value: 'pengguna', label: 'Staff' }, { value: 'email', label: 'Reset Password' }, { value: 'impor', label: 'Impor Kasir Pintar' }, { value: 'hapus', label: 'Hapus transaksi' }, { value: 'kartu', label: 'Kartu ucapan' }, { value: 'log', label: 'Log server' },
     ] as { value: Tab; label: string }[] : []),
   ];
   return (
@@ -51,6 +52,7 @@ export default function Pengaturan() {
       {tab === 'survei' && owner && <SurveyTab />}
       {tab === 'email' && owner && <EmailTab />}
       {tab === 'impor' && owner && <ImportTab />}
+      {tab === 'hapus' && owner && <PurgeTab />}
       {tab === 'kartu' && owner && <CardTemplatesTab />}
       {tab === 'log' && owner && <LogTab />}
       </TabPanel>
@@ -698,13 +700,96 @@ function ImportTab() {
           {plan.skipped > 0 && <div className="row"><span>Baris kosong dilewati (tanpa ID, kode, dan nama)</span><b>{plan.skipped}</b></div>}
           <button className="btn primary" disabled={!!prog && prog[0] < prog[1]} onClick={async () => { await runImport(plan, (a, b) => setProg([a, b])); toast('Impor selesai, sedang dikirim ke server'); }}>Impor sekarang</button>
           {prog && <div className="progress"><i style={{ width: `${(prog[0] / prog[1]) * 100}%` }} /><span>{prog[0]} / {prog[1]}</span></div>}
-          <p className="muted small">Impor ulang aman: data dengan ID yang sama akan diperbarui, bukan digandakan.</p>
+          <p className="muted small">Impor ulang aman: data dengan ID yang sama akan diperbarui, bukan digandakan. Impor tidak pernah menghapus. Untuk membuang data uji pada rentang tanggal, pakai tab <b>Hapus transaksi</b>, lalu impor ulang.</p>
         </div>
       )}
     </section>
   );
 }
 
+
+interface PurgePreview {
+  from: string; to: string; orders: number; orders_void: number; sales_total: number; payments: number; payments_total: number;
+  stock_moves: number; print_jobs: number; shifts: number; cash_moves: number; first: string | null; last: string | null;
+}
+/** v1.15: hapus transaksi massal per rentang tanggal (owner, wajib sandi, cadangan otomatis). */
+function PurgeTab() {
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [shifts, setShifts] = useState(false);
+  const [cash, setCash] = useState(false);
+  const [pv, setPv] = useState<PurgePreview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState(false);
+  const [pw, setPw] = useState('');
+  const [err, setErr] = useState('');
+  const [done, setDone] = useState<(PurgePreview & { backup: string }) | null>(null);
+  const today = localDay(new Date());
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to) && from <= to;
+  const reset = () => { setPv(null); setDone(null); setErr(''); };
+  async function preview() {
+    setBusy(true); setErr(''); setDone(null);
+    try { setPv(await api<PurgePreview>('/api/purge', { body: { from, to, shifts, cash_moves: cash, dryRun: true } })); }
+    catch (e) { setPv(null); setErr((e as Error).message); }
+    finally { setBusy(false); }
+  }
+  async function run() {
+    setBusy(true); setErr('');
+    try {
+      const r = await api<PurgePreview & { backup: string }>('/api/purge', { body: { from, to, shifts, cash_moves: cash, password: pw } });
+      setDone(r); setPv(null); setAsk(false); setPw('');
+      toast(`${r.orders} pesanan dihapus. Perangkat lain ikut membuangnya saat sinkron.`);
+    } catch (e) { setErr((e as Error).message); setPw(''); }
+    finally { setBusy(false); }
+  }
+  const total = pv ? pv.orders + pv.payments + pv.stock_moves + pv.print_jobs + pv.shifts + pv.cash_moves : 0;
+  return (
+    <section className="card narrow" data-testid="hapus-transaksi">
+      <h3>Hapus transaksi massal</h3>
+      <p className="muted small">Membuang pesanan yang dibuat pada rentang tanggal (jam WIB, tanggal awal dan akhir ikut). Pembayaran, mutasi stok, dan tugas cetak milik pesanan itu ikut terhapus di semua perangkat. Pesanan batal juga dihapus. Sebelum menghapus, server membuat cadangan basis data otomatis. Untuk memuat ulang penjualan dari Kasir Pintar, hapus dulu lalu pakai tab <b>Impor Kasir Pintar</b>.</p>
+      <div className="cols">
+        <Field label="Dari tanggal"><input type="date" value={from} max={today} onChange={(e) => { setFrom(e.target.value); reset(); }} data-testid="hapus-dari" /></Field>
+        <Field label="Sampai tanggal (ikut dihapus)"><input type="date" value={to} max={today} onChange={(e) => { setTo(e.target.value); reset(); }} data-testid="hapus-sampai" /></Field>
+      </div>
+      <label className="check"><input type="checkbox" checked={shifts} onChange={(e) => { setShifts(e.target.checked); reset(); }} /> Ikut hapus shift yang dibuka pada rentang ini</label>
+      <label className="check"><input type="checkbox" checked={cash} onChange={(e) => { setCash(e.target.checked); reset(); }} /> Ikut hapus kas masuk/keluar pada rentang ini</label>
+      <button className="btn" style={{ alignSelf: 'flex-start' }} disabled={!valid || busy} onClick={preview} data-testid="hapus-pratinjau">Pratinjau</button>
+      {err && !ask && <div className="note warn" data-testid="hapus-err">{err}</div>}
+      {pv && (
+        <div className="stack" data-testid="hapus-hasil">
+          <div className="row"><span>Pesanan</span><b>{num(pv.orders)}{pv.orders_void ? ` (${num(pv.orders_void)} batal)` : ''}</b></div>
+          <div className="row"><span>Penjualan tidak batal</span><b>{rp(pv.sales_total)}</b></div>
+          <div className="row"><span>Pembayaran</span><b>{num(pv.payments)} · {rp(pv.payments_total)}</b></div>
+          <div className="row"><span>Mutasi stok penjualan</span><b>{num(pv.stock_moves)}</b></div>
+          <div className="row"><span>Tugas cetak</span><b>{num(pv.print_jobs)}</b></div>
+          {shifts && <div className="row"><span>Shift</span><b>{num(pv.shifts)}</b></div>}
+          {cash && <div className="row"><span>Kas masuk/keluar</span><b>{num(pv.cash_moves)}</b></div>}
+          {pv.first && <div className="row"><span>Pesanan tertua dan terbaru</span><b>{fmtDateTime(pv.first)} s.d. {fmtDateTime(pv.last)}</b></div>}
+          {to >= today && <div className="note warn">Rentang mencakup hari ini. Pastikan tidak ada transaksi sungguhan di dalamnya.</div>}
+          <button className="btn danger" disabled={!total || busy} onClick={() => { setAsk(true); setErr(''); setPw(''); }} data-testid="hapus-lanjut">Hapus {num(total)} data…</button>
+          {!total && <p className="muted small">Tidak ada data pada rentang itu.</p>}
+        </div>
+      )}
+      {done && (
+        <div className="note ok" data-testid="hapus-selesai">
+          Selesai: {num(done.orders)} pesanan, {num(done.payments)} pembayaran, {num(done.stock_moves)} mutasi stok, {num(done.print_jobs)} tugas cetak{done.shifts ? `, ${num(done.shifts)} shift` : ''}{done.cash_moves ? `, ${num(done.cash_moves)} kas` : ''} dihapus. Cadangan sebelum hapus: <code>{done.backup}</code> di folder <code>data\backups</code> server. Pemulihan dari cadangan dijelaskan di PANDUAN.
+        </div>
+      )}
+      {ask && pv && (
+        <Modal title="Konfirmasi hapus permanen" onClose={() => !busy && setAsk(false)}
+          footer={<><button className="btn" disabled={busy} onClick={() => setAsk(false)}>Batal</button><button className="btn danger" disabled={busy || !pw} onClick={run} data-testid="hapus-eksekusi">Hapus permanen</button></>}>
+          <div className="stack">
+            <p>Akan menghapus <b>{num(pv.orders)} pesanan</b> ({from} s.d. {to}) beserta {num(pv.payments)} pembayaran. Tindakan ini tidak bisa dibatalkan dari aplikasi; hanya bisa dipulihkan dari cadangan server.</p>
+            <Field label="Ketik sandi owner untuk melanjutkan">
+              <input type="password" value={pw} autoComplete="off" onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && pw && !busy && run()} autoFocus data-testid="hapus-sandi" />
+            </Field>
+            {err && <div className="note warn" data-testid="hapus-err">{err}</div>}
+          </div>
+        </Modal>
+      )}
+    </section>
+  );
+}
 
 interface EmailCfg { host?: string; port?: number; user?: string; from?: string; fromName?: string; hasPassword?: boolean; configured: boolean; passLen?: number }
 /** v1.13: log server harian (galat server, galat aplikasi dari semua perangkat, login gagal, perubahan ditolak). */
