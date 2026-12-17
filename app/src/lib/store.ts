@@ -1,4 +1,5 @@
 // Operasi data tingkat-domain. Semua tulis lewat save() → tabel lokal + outbox → sinkron otomatis.
+import { cashIssue } from './tender';
 import { db, getMeta, setMeta } from './db';
 import { getSession } from './session';
 import { sync } from './sync';
@@ -174,6 +175,8 @@ export async function checkout(inp: CheckoutInput): Promise<Order> {
   const isMember = !!(existing?.member || registering);
 
   const payAmount = Math.max(0, Math.min(inp.payAmount, t.total));
+  const issue = cashIssue(inp.payMethod, payAmount, inp.cashReceived);
+  if (issue) throw new Error(issue);
   const orderId = newId('o');
   const order: Order = {
     id: orderId,

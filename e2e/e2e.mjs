@@ -1,14 +1,29 @@
 // Uji end-to-end: 2 perangkat (tablet kasir + HP ruang perangkai) terhadap server sungguhan.
 // Jalankan: node e2e/e2e.mjs   (butuh Playwright + Chromium; app/dist sudah dibangun)
+import { randomBytes, randomInt } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+// Nilai sekali pakai untuk server lokal, SMTP tiruan, dan simulasi rute.
+const temporary = () => randomBytes(12).toString('hex');
+const secret = {
+  owner: temporary(), florist: temporary(), admin: temporary(), afterReset: temporary(),
+  smtp: Array.from({ length: 16 }, () => String.fromCharCode(97 + randomInt(26))).join(''),
+  route: randomBytes(36).toString('base64url'),
+};
+const examplePhone = () => '0800' + String(randomInt(10000000, 99999999));
+const phone = { shop: examplePhone(), member: examplePhone(), customer: examplePhone(), staff: examplePhone() };
+const spaced = number => number.match(/.{1,4}/g).join(' ');
+const birthday = `2000-01-${randomInt(10, 20)}`;
+const wrongBirthday = '2000-02-01';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = process.env.SHOTS || path.join(ROOT, 'e2e', 'shots');
 fs.mkdirSync(SHOTS, { recursive: true });
 const PORT = 8787;
@@ -50,11 +65,11 @@ try {
   A.on('pageerror', (e) => console.error('pageerror A', e));
   await A.goto(BASE);
   await A.getByLabel('Nama toko').fill('Buket Stabat');
-  await A.getByLabel('Alamat toko').fill('Jl. Proklamasi No. 1, Stabat, Langkat');
-  await A.getByLabel('No. telepon/WA toko').fill('0812-0000-1111');
+  await A.getByLabel('Alamat toko').fill('Jalan Simulasi');
+  await A.getByLabel('No. telepon/WA toko').fill(phone.shop);
   await A.getByLabel('Nama pemilik').fill('Vano');
   await A.getByLabel('Username').fill('vano');
-  await A.getByLabel('Kata sandi (min. 6)').fill('rahasia1');
+  await A.getByLabel('Kata sandi (min. 6)').fill(secret.owner);
   assert((await A.getByText('Jenis perangkat ini').count()) === 0 && (await A.getByText('Dipakai untuk').count()) === 0, 'layar penyiapan tanpa pilihan jenis & fungsi perangkat');
   await A.getByRole('button', { name: 'Siapkan toko' }).click();
   await A.getByTestId('sync-badge').waitFor();
@@ -108,20 +123,20 @@ try {
   await A.getByRole('radio', { name: 'Staff' }).click();
   await A.getByLabel('Nama', { exact: true }).fill('Nazra');
   await A.getByLabel('Username').fill('rangkai1');
-  await A.getByLabel('Kata sandi (min. 6)').fill('rangkai1');
+  await A.getByLabel('Kata sandi (min. 6)').fill(secret.florist);
   await A.getByRole('group', { name: 'Peran', exact: true }).getByRole('button', { name: 'Admin' }).click();
   await A.getByRole('group', { name: 'Peran', exact: true }).getByRole('button', { name: 'Perangkai' }).click();
   await A.getByRole('button', { name: 'Tambah staff', exact: true }).click();
   await A.getByText('@rangkai1').waitFor();
   await A.getByLabel('Nama', { exact: true }).fill('Tiara');
   await A.getByLabel('Username').fill('tiara');
-  await A.getByLabel('Kata sandi (min. 6)').fill('tiara123');
+  await A.getByLabel('Kata sandi (min. 6)').fill(secret.admin);
   await A.getByRole('button', { name: 'Tambah staff', exact: true }).click();
   await A.getByText('@tiara').waitFor();
   assert(true, 'akun perangkai & Admin dibuat');
   await A.getByRole('button', { name: 'Lihat sandi Tiara' }).click();
-  await A.getByTestId('sandi-terlihat').filter({ hasText: 'tiara123' }).waitFor();
-  assert(true, 'owner melihat sandi Tiara (tiara123) lewat tombol Lihat');
+  await A.getByTestId('sandi-terlihat').filter({ hasText: secret.admin }).waitFor();
+  assert(true, 'owner melihat sandi Tiara lewat tombol Lihat');
   await A.screenshot({ path: path.join(SHOTS, '21-lihat-sandi.png') });
   await A.getByRole('button', { name: 'Sembunyikan sandi Tiara' }).click();
   // tab Staff: pegawai di daftar gaji yang belum punya akun dibuatkan akun (1 pegawai = 1 akun, sandi acak dari server)
@@ -194,18 +209,40 @@ try {
   await A.screenshot({ path: path.join(SHOTS, '1-kasir-tablet.png') });
   await A.getByTestId('btn-bayar').click();
   await A.getByTestId('cust-name').fill('Rina');
-  await A.getByLabel('Nomor HP', { exact: true }).fill('081234567890');
+  await A.setViewportSize({width:1100,height:622});
+  const columns = await A.locator('.pos .grid').evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length);
+  assert(columns >= 3 && !(await A.locator('nav.side').isVisible()), 'Tablet 1100 × 622 menampilkan setidaknya tiga kolom dan menu tertutup');
+  await A.getByRole('button', { name: 'Buka menu' }).click();
+  await A.locator('nav.side a[href="#/riwayat"]').click();
+  await A.getByRole('heading', { name: 'Riwayat', exact: true }).waitFor();
+  assert(!(await A.getByTestId('cart-side').isVisible()), 'Keranjang tidak menutupi halaman lain');
+  await A.getByRole('button', { name: 'Buka menu' }).click();
+  await A.locator('nav.side a[href="#/kasir"]').click();
+  await A.getByTestId('cust-name').waitFor();
+  assert(await A.getByTestId('cust-name').inputValue() === 'Rina', 'Draf checkout terjaga saat membuka Riwayat');
+  await A.setViewportSize({width:1100,height:382});
+  await A.getByTestId('cust-phone').focus();
+  await A.waitForFunction(() => {
+    const r = sel => document.querySelector(sel).getBoundingClientRect();
+    const input = r('[data-testid=cust-phone]'), area = r('.cs-body');
+    return input.top >= area.top - 1 && input.bottom <= area.bottom + 1 && r('[data-testid=btn-simpan]').bottom <= innerHeight;
+  });
+  assert(true, 'Kolom aktif dan Simpan tetap terlihat saat tinggi layar berkurang');
+  await A.setViewportSize({width:1280,height:800});
+  await A.getByLabel('Nomor HP', { exact: true }).fill(phone.member);
   assert((await A.getByTestId('florists').count()) === 0 && (await A.getByTestId('notes').count()) === 0 && await A.getByTestId('ready-info').isVisible(), 'pengambilan Ready: tanpa pilihan perangkai dan catatan perangkai');
   await A.getByRole('radio', { name: 'Ambil nanti' }).click();
+  await A.getByTestId('florists').locator('summary').click();
   const flBtns = (await A.getByTestId('florists').getByRole('button').allTextContents()).map((t) => t.trim());
   assert(flBtns.join(',') === 'Belum ditunjuk,Fira,Iin,Mirna,Nazra', `pilihan perangkai = akun berperan Perangkai: ${flBtns.slice(1).join(', ')}`);
   await A.getByTestId('due').fill(dueStr);
+  await A.getByTestId('greeting').locator('summary').click();
   await A.getByTestId('card').fill('Happy Graduation, Rina! Bangga sama kamu.');
   await A.getByTestId('notes').fill('Wrapping pink pastel, pita satin putih');
   await A.getByTestId('florists').getByRole('button', { name: 'Nazra' }).click();
   assert(/tidak mendapat poin/.test(await A.getByTestId('non-member').textContent()), 'pelanggan baru bukan member: tidak dapat poin');
   await A.getByTestId('daftar-member').check();
-  assert(/nomor member 081234567890/.test(await A.getByTestId('non-member').textContent()), 'daftar member: nomor member = nomor HP');
+  assert((await A.getByTestId('non-member').textContent()).includes('nomor member ' + phone.member), 'daftar member: nomor member = nomor HP');
   await A.getByRole('radio', { name: 'DP' }).click();
   await A.getByRole('button', { name: 'QRIS' }).click();
   assert((await A.getByTestId('dp-wajib').count()) === 0, 'buket < Rp 300.000: tidak ada kewajiban DP 50%');
@@ -241,7 +278,7 @@ try {
   B.on('pageerror', (e) => console.error('pageerror B', e));
   await B.goto(BASE);
   await B.getByLabel('Username').fill('rangkai1');
-  await B.getByLabel('Kata sandi').fill('rangkai1');
+  await B.getByLabel('Kata sandi').fill(secret.florist);
   assert((await B.getByText('Jenis perangkat ini').count()) === 0 && (await B.getByRole('radio').count()) === 0, 'layar masuk hanya username dan kata sandi');
   await B.screenshot({ path: path.join(SHOTS, '24-masuk-tanpa-pilihan.png') });
   await B.getByRole('button', { name: 'Masuk' }).click();
@@ -314,7 +351,12 @@ try {
   await A.locator('.trow', { hasText: no1 }).getByText('Dirangkai').waitFor({ timeout: 15000 });
   assert(true, 'status "Dirangkai" dari HP perangkai tampil di tablet kasir (realtime)');
   const dueTxt = await A.getByTestId('due-alert').textContent();
-  assert(/H-1: \d+ pesanan untuk besok/.test(dueTxt) && dueTxt.includes(no1.split('-').pop()), `peringatan H-1: pesanan besok belum selesai dirangkai (${no1})`);
+  assert(dueTxt.includes('besok') && !dueTxt.includes(no1.split('-').pop()), 'Peringatan satu baris tanpa kode');
+  await A.locator('.due-open').click();
+  assert((await A.getByTestId('due-besok').textContent()).includes(no1.split('-').pop()), 'Rincian pesanan besok cocok');
+  await A.getByTestId('due-besok').getByRole('link').click();
+  await A.getByRole('radio', { name: 'Besok', checked: true }).waitFor();
+  assert(true, 'Peringatan besok membuka Produksi dengan filter Besok');
   const jobStatus = await A.evaluate(async () => {
     const req = indexedDB.open('kasir-buket');
     const db = await new Promise((r) => { req.onsuccess = () => r(req.result); });
@@ -333,6 +375,8 @@ try {
   await A.getByRole('radio', { name: 'Ambil nanti' }).click();
   await A.getByTestId('due').fill(dueStr);
   assert(await A.getByTestId('florist-warn').isVisible(), 'checkout tanpa perangkai: peringatan "Perangkai belum ditunjuk"');
+  assert(await A.getByTestId('btn-simpan').isDisabled(), 'Uang tunai kosong tidak dianggap uang pas');
+  await A.getByRole('button', { name: 'Uang pas' }).click();
   await A.getByTestId('btn-simpan').click();
   const no2 = await A.getByTestId('order-no').textContent();
   await A.getByTestId('btn-baru').click();
@@ -423,9 +467,9 @@ try {
   await A.getByLabel('Budget diskon ulasan per bulan').fill('20000');
   assert((await A.getByTestId('tier-row').count()) === 4, 'kolom diskon ke-4 ditambahkan: 15% maks Rp 25.000');
   await A.getByTestId('simpan-promo').click();
-  await A.getByTestId('ors-key').fill('eyJvcmciOiJ1amkta3VuY2ktb3JzLTEyMzQ1Njc4OTAifQ==');
+  await A.getByTestId('ors-key').fill(secret.route);
   await A.getByRole('button', { name: 'Simpan kunci' }).click();
-  await A.getByText('kunci …fQ==').waitFor();
+  await A.getByText('kunci …' + secret.route.slice(-4)).waitFor();
   assert(true, 'kunci OpenRouteService tersimpan di server (hanya 4 karakter terakhir ditampilkan)');
   await A.screenshot({ path: path.join(SHOTS, '7-pengaturan-promo.png'), fullPage: true });
   // bank survei: ≥ 15 pertanyaan bawaan, bisa ditambah
@@ -461,13 +505,15 @@ try {
   await A.screenshot({ path: path.join(SHOTS, '8-popup-ulasan-survei.png') });
   await A.getByTestId('engage-next').click();
   assert(true, 'pop-up ulasan Google Maps (QR) & survei muncul sesuai frekuensi');
-  await A.getByLabel('Nomor HP', { exact: true }).fill('0812 3456 7890');
+  await A.getByLabel('Nomor HP', { exact: true }).fill(spaced(phone.member));
   await A.getByTestId('cust-found').getByText('Rina').waitFor();
   assert(await A.getByTestId('cust-name').inputValue() === 'Rina', 'nomor HP member diisi → nama terisi otomatis dari data member');
   await A.getByTestId('member').getByText('42 poin').waitFor();
   assert(true, 'member dikenali dari nomor HP: 42 poin dari transaksi pertama (⌊420.000 ÷ 10.000⌋)');
   await A.getByRole('radio', { name: 'Diantar' }).click();
   assert(/Titik awal ongkir: /.test(await A.getByTestId('ongkir-asal').textContent()), `titik awal ongkir ditampilkan: ${(await A.getByTestId('ongkir-asal').textContent()).trim()}`);
+  assert((await A.getByTestId('dp-wajib').count()) === 0, 'Lunas tidak menampilkan peringatan DP');
+  await A.getByRole('radio', { name: 'DP' }).click();
   const dpW = await A.getByTestId('dp-wajib').textContent();
   assert(/Rp\s?325\.000/.test(dpW) && /50% × Rp\s?650\.000/.test(dpW), `buket berharga dasar ≥ Rp 300.000 wajib DP 50%: 50% × 650.000 = 325.000 (${dpW.replace(/\s+/g, ' ').trim()})`);
   // v1.17: titik ribuan km (kasus 17 Des 2026: rute 1.912,3 km → ongkir Rp 5.737.000) ditolak sebelum rute dihitung
@@ -477,6 +523,7 @@ try {
   const farWarn = await A.getByTestId('ongkir-warn').textContent();
   assert(/di luar radius layanan 60 km/.test(farWarn) && Number((await A.getByLabel('Ongkir').inputValue()).replace(/\D/g, '') || 0) === 0 && (await A.getByTestId('ongkir-pakai').count()) === 0,
     `v1.17: titik di luar radius ditolak, ongkir tetap 0 (${farWarn.replace(/\s+/g, ' ').trim().slice(0, 90)}…)`);
+  await A.getByRole('radio', { name: 'Lunas' }).click();
   await A.getByTestId('maps-input').fill('3.80, 98.50');
   await A.getByTestId('btn-ongkir').click();
   await A.getByTestId('ongkir-calc').waitFor({ timeout: 20000 });
@@ -487,9 +534,9 @@ try {
   assert((await A.getByTestId('ongkir-warn').count()) === 0 && /pin dari link/.test(await A.getByTestId('ongkir-titik').textContent()) && /maps\?q=3\.800000,98\.500000/.test(await A.getByTestId('ongkir-peta').getAttribute('href')),
     'v1.17: hasil ongkir menampilkan asal titik (pin) dan tautan "Lihat di peta"');
   const orsCall = routeCalls.find((c) => c.url === '/v2/directions/driving-car');
-  assert(orsCall && orsCall.auth === 'eyJvcmciOiJ1amkta3VuY2ktb3JzLTEyMzQ1Njc4OTAifQ==' && JSON.parse(orsCall.body).coordinates[1][0] === 98.5, 'server memanggil OpenRouteService dengan kunci & koordinat [lng, lat]');
+  assert(orsCall && orsCall.auth === secret.route && JSON.parse(orsCall.body).coordinates[1][0] === 98.5, 'server memanggil OpenRouteService dengan kunci & koordinat [lng, lat]');
   await A.getByLabel('Nama penerima').fill('Dewi');
-  await A.getByLabel('Alamat lengkap').fill('Jl. Sudirman 5, Stabat');
+  await A.getByLabel('Alamat lengkap').fill('Alamat simulasi');
   await A.getByRole('button', { name: 'QRIS' }).click();
   const tot = Number((await A.getByTestId('total').textContent()).replace(/\D/g, ''));
   assert(tot === 650000 - 10000 + fee, `total = 650.000 − diskon ulasan 10.000 + ongkir ${fee.toLocaleString('id-ID')} = ${tot.toLocaleString('id-ID')}`);
@@ -669,9 +716,9 @@ try {
     return await new Promise((r) => { const q = db.transaction('meta').objectStore('meta').get('token'); q.onsuccess = () => r(q.result.v); });
   });
   const call = (m, p, body) => fetch(BASE + p, { method: m, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ownerToken}` }, body: body && JSON.stringify(body) }).then((r) => r.json());
-  await call('POST', '/api/email-config', { host: '127.0.0.1', port: smtp.address().port, user: 'tokobuket@gmail.com', pass: 'abcd efgh ijkl mnop', fromName: 'Buket Stabat', from: 'tokobuket@gmail.com' });
+  await call('POST', '/api/email-config', { host: '127.0.0.1', port: smtp.address().port, user: 'shop@example.invalid', pass: secret.smtp, fromName: 'Toko Uji', from: 'shop@example.invalid' });
   const me = (await call('GET', '/api/users')).users.find((u) => u.username === 'vano');
-  await call('PATCH', `/api/users/${me.id}`, { email: 'vano@example.com' });
+  await call('PATCH', `/api/users/${me.id}`, { email: 'owner@example.invalid' });
   const ctxC = await browser.newContext({ ...devices['Pixel 7'] });
   const C = await ctxC.newPage();
   await C.goto(BASE);
@@ -682,10 +729,10 @@ try {
   const body = Buffer.from(mails.at(-1).split('\n\n').slice(1).join('').replace(/\s/g, ''), 'base64').toString();
   const code = body.match(/\b(\d{6})\b/)[1];
   await C.getByLabel('Kode 6 digit').fill(code);
-  await C.getByLabel('Kata sandi baru (min. 6)').fill('sandiBaru9');
-  await C.getByLabel('Ulangi kata sandi baru').fill('sandiBaru9');
+  await C.getByLabel('Kata sandi baru (min. 6)').fill(secret.afterReset);
+  await C.getByLabel('Ulangi kata sandi baru').fill(secret.afterReset);
   await C.getByRole('button', { name: 'Ganti kata sandi' }).click();
-  await C.getByLabel('Kata sandi', { exact: true }).fill('sandiBaru9');
+  await C.getByLabel('Kata sandi', { exact: true }).fill(secret.afterReset);
   await C.getByRole('button', { name: 'Masuk' }).click();
   await C.getByTestId('sync-badge').waitFor({ timeout: 10000 });
   await C.screenshot({ path: path.join(SHOTS, '6-login-setelah-reset.png') });
@@ -693,14 +740,14 @@ try {
   await C.getByRole('menuitem', { name: 'Keluar' }).click();
   await C.getByRole('button', { name: 'Masuk' }).waitFor();
   assert(true, 'keluar akun lewat menu nama di kanan atas');
-  assert(true, `lupa kata sandi: kode ${code} dikirim via email, sandi diganti, login dengan sandi baru berhasil`);
+  assert(true, `lupa kata sandi: kode uji dikirim via email, sandi diganti, login dengan sandi baru berhasil`);
 
   // ---------- pembatalan pesanan lunas lewat persetujuan owner ----------
   const ctxD = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const D = await ctxD.newPage();
   await D.goto(BASE);
   await D.getByLabel('Username').fill('tiara');
-  await D.getByLabel('Kata sandi').fill('tiara123');
+  await D.getByLabel('Kata sandi').fill(secret.admin);
   await D.getByRole('button', { name: 'Masuk' }).click();
   await D.getByTestId('sync-badge').filter({ hasText: 'Tersinkron' }).waitFor({ timeout: 15000 });
   await D.getByTestId('shift-gate').waitFor();
@@ -716,7 +763,7 @@ try {
   const rbD = await D.getByTestId('review-budget').textContent();
   assert(/Rp\s?10\.000/.test(rbD) && /1 transaksi/.test(rbD), `budget tersinkron antarperangkat: perangkat Admin melihat sisa Rp 10.000 (${rbD.replace(/\s+/g, ' ').trim()})`);
   await D.getByRole('button', { name: 'Lewati' }).click();
-  await D.getByLabel('Nomor HP', { exact: true }).fill('0813 9999 0000');
+  await D.getByLabel('Nomor HP', { exact: true }).fill(spaced(phone.customer));
   assert(await D.getByTestId('cust-found').count() === 0 && /tetap bisa dilanjutkan/.test(await D.locator('.field', { has: D.getByLabel('Nomor HP', { exact: true }) }).textContent()), 'nomor HP belum tersimpan: transaksi tetap bisa dilanjutkan');
   assert(/tidak mendapat poin/.test(await D.getByTestId('non-member').textContent()), 'bukan member: tidak dapat poin');
   await D.getByRole('button', { name: 'Uang pas' }).click();
@@ -731,7 +778,7 @@ try {
     const o = all.find((x) => x.no === no);
     return { earned: o.points_earned, phone: o.customer_phone, st: o.production_status, florist: o.florist };
   }, noNm);
-  assert(nm.earned === 0 && nm.phone === '081399990000', `pelanggan bukan member bertransaksi (${noNm}): poin 0, HP 081399990000 tercatat`);
+  assert(nm.earned === 0 && nm.phone === phone.customer, `pelanggan bukan member bertransaksi (${noNm}): poin 0, HP pelanggan uji tercatat`);
   assert(nm.st === 'selesai' && !nm.florist, `transaksi Ready lunas (${noNm}): langsung Selesai, tanpa perangkai, tidak masuk antrean produksi`);
   await D.goto(BASE + '/#/produksi');
   const cardD = D.locator('[data-testid=prod-card]', { hasText: no2.split('-').pop() });
@@ -760,29 +807,29 @@ try {
   await A.getByRole('radio', { name: 'Staff' }).click();
   await A.getByRole('button', { name: 'Data pribadi Tiara' }).click();
   const dlg = A.getByRole('dialog', { name: 'Data pribadi Tiara' });
-  await dlg.getByLabel('Email pribadi').fill('tiara@example.com');
-  await dlg.getByLabel('No HP').fill('0812 7777 8888');
-  await dlg.getByLabel('Tanggal lahir').fill('2002-05-14');
+  await dlg.getByLabel('Email pribadi').fill('staff@example.invalid');
+  await dlg.getByLabel('No HP').fill(spaced(phone.staff));
+  await dlg.getByLabel('Tanggal lahir').fill(birthday);
   await dlg.getByTestId('simpan-data-pribadi').click();
-  await A.getByTestId('user-row').filter({ hasText: '@tiara' }).filter({ hasText: 'HP 081277778888' }).waitFor();
-  assert(true, 'owner mencatat email pribadi, No HP (dinormalkan 081277778888), dan tanggal lahir Tiara');
+  await A.getByTestId('user-row').filter({ hasText: '@tiara' }).filter({ hasText: 'HP ' + phone.staff }).waitFor();
+  assert(true, 'owner mencatat email pribadi, No HP (dinormalkan), dan tanggal lahir Tiara');
   await A.goto(BASE + '/#/produksi');
   await D.goto(BASE + '/#/pengaturan');
   await D.getByRole('radio', { name: 'Reset Password' }).click();
   const rs = D.getByTestId('reset-mandiri');
-  await rs.getByLabel('Email pribadi').fill('tiara@example.com');
-  await rs.getByLabel('No HP').fill('+62 812-7777-8888');
-  await rs.getByLabel('Tanggal lahir').fill('2002-05-15');
+  await rs.getByLabel('Email pribadi').fill('staff@example.invalid');
+  await rs.getByLabel('No HP').fill('+62 ' + phone.staff.slice(1));
+  await rs.getByLabel('Tanggal lahir').fill(wrongBirthday);
   const nMail = mails.length;
   await rs.getByTestId('kirim-reset-mandiri').click();
   await D.getByText(/Data tidak cocok/).waitFor();
   assert(mails.length === nMail, 'tanggal lahir salah: ditolak, tidak ada email terkirim');
-  await rs.getByLabel('Tanggal lahir').fill('2002-05-14');
+  await rs.getByLabel('Tanggal lahir').fill(birthday);
   await rs.getByTestId('kirim-reset-mandiri').click();
   await D.getByTestId('reset-terkirim').waitFor();
   const mailT = mails.at(-1);
   const pwT = Buffer.from(mailT.split('\n\n').slice(1).join('').replace(/\s/g, ''), 'base64').toString().match(/\n {4}([A-Za-z0-9]{10})\n/)[1];
-  assert(mails.length === nMail + 1 && mailT.includes('To: <tiara@example.com>'), `data cocok: sandi baru 10 karakter dikirim ke email pribadi Tiara (${(await D.getByTestId('reset-terkirim').textContent()).trim()})`);
+  assert(mails.length === nMail + 1 && mailT.includes('To: <staff@example.invalid>'), `data cocok: sandi baru 10 karakter dikirim ke email pribadi Tiara (${(await D.getByTestId('reset-terkirim').textContent()).trim()})`);
   await D.getByTestId('reset-mandiri').screenshot({ path: path.join(SHOTS, '26-reset-mandiri.png') });
 
   // ---------- keluar saat shift terbuka: pengingat, lalu tutup shift dengan konfirmasi ----------
@@ -818,12 +865,12 @@ try {
   // ---------- notifikasi perangkai + undangan Google Calendar ----------
   await A.goto(BASE + '/#/pengaturan');
   await A.getByRole('radio', { name: 'Perangkai', exact: true }).click();
-  await A.getByLabel('Email Nazra').fill('nazra@example.com');
+  await A.getByLabel('Email Nazra').fill('florist@example.invalid');
   await A.getByTestId('simpan-perangkai').click();
   const mailTo = (to, method) => mails.some((m) => m.includes(`To: <${to}>`) && m.includes(`method=${method}`));
-  for (let i = 0; i < 40 && !mailTo('nazra@example.com', 'REQUEST'); i++) await A.waitForTimeout(250);
-  assert(mailTo('nazra@example.com', 'REQUEST'), `email Nazra disimpan → undangan kalender pesanan ${no1} terkirim otomatis`);
-  const inv = mails.find((m) => m.includes('To: <nazra@example.com>') && m.includes('method=REQUEST'));
+  for (let i = 0; i < 40 && !mailTo('florist@example.invalid', 'REQUEST'); i++) await A.waitForTimeout(250);
+  assert(mailTo('florist@example.invalid', 'REQUEST'), `email Nazra disimpan → undangan kalender pesanan ${no1} terkirim otomatis`);
+  const inv = mails.find((m) => m.includes('To: <florist@example.invalid>') && m.includes('method=REQUEST'));
   const icsB64 = inv.split('method=REQUEST')[1].split('\n\n')[1].split('--')[0].replace(/\s/g, '');
   const icsTxt = Buffer.from(icsB64, 'base64').toString();
   assert(/BEGIN:VEVENT/.test(icsTxt) && /SUMMARY:Rangkai #KK001/.test(icsTxt) && !/Rp/.test(icsTxt), 'isi undangan: VEVENT "Rangkai #KK001", tanpa harga');
@@ -834,8 +881,8 @@ try {
   await A.getByTestId('btn-batal').click();
   await A.getByRole('button', { name: 'Pelanggan membatalkan' }).click();
   await A.getByTestId('kirim-batal').click();
-  for (let i = 0; i < 40 && !mailTo('nazra@example.com', 'CANCEL'); i++) await A.waitForTimeout(250);
-  assert(mailTo('nazra@example.com', 'CANCEL'), 'pesanan dibatalkan → undangan dibatalkan (METHOD:CANCEL), acara hilang dari kalender perangkai');
+  for (let i = 0; i < 40 && !mailTo('florist@example.invalid', 'CANCEL'); i++) await A.waitForTimeout(250);
+  assert(mailTo('florist@example.invalid', 'CANCEL'), 'pesanan dibatalkan → undangan dibatalkan (METHOD:CANCEL), acara hilang dari kalender perangkai');
   await A.keyboard.press('Escape');
 
   // ---------- kalender event toko → Google Calendar owner + email tambahan ----------
@@ -843,14 +890,14 @@ try {
   await A.getByTestId('gcal-buka').click();
   await A.getByTestId('gcal').waitFor();
   await A.getByTestId('gcal-aktif').check();
-  await A.getByTestId('gcal-email').first().fill('istri.owner@example.com');
+  await A.getByTestId('gcal-email').first().fill('calendar@example.invalid');
   await A.screenshot({ path: path.join(SHOTS, '23-google-calendar.png') });
   await A.getByTestId('gcal-simpan').click();
-  for (let i = 0; i < 80 && !mailTo('istri.owner@example.com', 'REQUEST'); i++) await A.waitForTimeout(250);
-  const evMails = mails.filter((m) => m.includes('To: <istri.owner@example.com>') && m.includes('method=REQUEST'));
+  for (let i = 0; i < 80 && !mailTo('calendar@example.invalid', 'REQUEST'); i++) await A.waitForTimeout(250);
+  const evMails = mails.filter((m) => m.includes('To: <calendar@example.invalid>') && m.includes('method=REQUEST'));
   assert(evMails.length > 0 && evMails.every((m) => m.includes('filename="kalender-toko.ics"')), `kalender event dikirim ke email tambahan sebagai acara Google Calendar (${evMails.length} event)`);
   const icsOf = (m) => Buffer.from(m.split('method=REQUEST')[1].split('\n\n')[1].split('--')[0].replace(/\s/g, ''), 'base64').toString();
-  for (let i = 0; i < 40 && !evMails.some((m) => /RRULE:FREQ=YEARLY/.test(icsOf(m))); i++) { await A.waitForTimeout(250); evMails.splice(0, evMails.length, ...mails.filter((m) => m.includes('To: <istri.owner@example.com>') && m.includes('method=REQUEST'))); }
+  for (let i = 0; i < 40 && !evMails.some((m) => /RRULE:FREQ=YEARLY/.test(icsOf(m))); i++) { await A.waitForTimeout(250); evMails.splice(0, evMails.length, ...mails.filter((m) => m.includes('To: <calendar@example.invalid>') && m.includes('method=REQUEST'))); }
   const evIcs = icsOf(evMails[0]);
   assert(/DTSTART;VALUE=DATE:\d{8}/.test(evIcs) && /TRIGGER:-P6DT16H/.test(evIcs) && /TRIGGER:-P2DT16H/.test(evIcs), 'acara sepanjang hari dengan alarm H-7 dan H-3 pukul 08.00');
   assert(evMails.some((m) => /RRULE:FREQ=YEARLY/.test(icsOf(m)) && /National Girlfriend Day/.test(icsOf(m))), 'event rutin (National Girlfriend Day) memakai RRULE tahunan');
@@ -898,6 +945,7 @@ try {
   await A.getByTestId('cust-name').fill('Sinta');
   await A.getByRole('radio', { name: 'Ambil nanti' }).click();
   await A.getByTestId('due').fill(dueStr);
+  await A.getByTestId('florists').locator('summary').click();
   await A.getByTestId('florists').getByRole('button', { name: 'Nazra' }).click();
   assert(await A.getByTestId('btn-simpan').isDisabled(), 'sewa akrilik: belum memilih jaminan identitas → simpan nonaktif');
   await A.getByTestId('sewa-identitas').getByRole('button', { name: 'KTP' }).click();
@@ -927,7 +975,7 @@ try {
   assert(rent.rental.id_type === 'KTP' && rent.rental.kampus === 'Almaksum' && rent.rental.returned_at && rent.fine?.total === 120000, `sewa ${noV}: jaminan KTP, kampus Almaksum, dikembalikan; denda Rp 120.000 jadi transaksi tersendiri (${rent.fine?.items.join('; ')})`);
   // halaman pelanggan /pesan
   const pub = await (await fetch(BASE + '/api/public/catalog')).json();
-  assert(pub.products.length === 69 && !JSON.stringify(pub).includes('"cost"') && pub.outlets[0].wa === '085184416864', 'katalog publik: 69 produk tanpa HPP; WA Toko Utama 0851-8441-6864');
+  assert(pub.products.length === 69 && !JSON.stringify(pub).includes('"cost"') && /^08\d{8,13}$/.test(pub.outlets[0].wa), 'katalog publik berisi produk tanpa HPP dan nomor cabang yang valid');
   const ctxP = await browser.newContext({ ...devices['Pixel 7'] });
   const Pg = await ctxP.newPage();
   Pg.on('pageerror', (e) => console.error('pageerror P', e));
@@ -941,7 +989,7 @@ try {
   await Pg.locator('[data-name]').fill('Rina');
   await Pg.locator('[data-name]').press('Tab');
   const wa = await Pg.getByTestId('pesan-wa').getAttribute('href');
-  assert(wa.startsWith('https://wa.me/6285184416864?text=') && decodeURIComponent(wa).includes('Uang 20 lembar') && decodeURIComponent(wa).includes('Nama: Rina'), 'tombol WhatsApp ke nomor cabang dengan ringkasan pesanan');
+  assert(wa.startsWith('https://wa.me/62' + pub.outlets[0].wa.slice(1) + '?text=') && decodeURIComponent(wa).includes('Uang 20 lembar') && decodeURIComponent(wa).includes('Nama: Rina'), 'tombol WhatsApp ke nomor cabang dengan ringkasan pesanan');
   await Pg.screenshot({ path: path.join(SHOTS, '30-halaman-pelanggan.png'), fullPage: true });
   await ctxP.close();
 
@@ -974,6 +1022,7 @@ try {
   await icm.getByRole('button', { name: 'Simpan' }).click();
   await A.getByTestId('cart-line').filter({ hasText: 'Buket kustom uji' }).waitFor();
   assert((await A.getByTestId('cart-total').textContent()).includes('45.000'), 'v1.16: Item custom dari panel Keranjang masuk sebagai baris keranjang (Rp 45.000)');
+  A.once('dialog', dialog => dialog.accept());
   await A.getByRole('button', { name: 'Kosongkan' }).click();
   await A.getByTestId('cart-empty').waitFor();
   await A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).click();
@@ -1095,6 +1144,7 @@ try {
   await A.waitForTimeout(400);
   if (await A.getByTestId('engage').isVisible().catch(() => false)) await A.getByRole('button', { name: 'Lewati' }).click();
   await A.getByTestId('cust-name').fill('Dewi');
+  await A.getByTestId('greeting').locator('summary').click();
   await A.getByTestId('card').fill('Selamat ulang tahun, Dewi!\nSemoga panjang umur, sehat, dan bahagia selalu.\n\nDari: Mas Raka');
   await A.getByRole('radio', { name: 'Bayar nanti' }).click();
   await A.getByTestId('btn-simpan').click();
@@ -1157,7 +1207,7 @@ try {
   await A.getByTestId('hapus-eksekusi').click();
   await A.getByTestId('hapus-err').waitFor();
   assert(/Sandi owner salah/.test(await A.getByTestId('hapus-err').textContent()) && (await countLocal(A, 'orders')) === ordA, 'sandi salah ditolak dan tidak ada data yang terhapus');
-  await A.getByTestId('hapus-sandi').fill('sandiBaru9'); // sandi owner sudah diganti di tes lupa kata sandi
+  await A.getByTestId('hapus-sandi').fill(secret.afterReset); // sandi owner sudah diganti di tes lupa kata sandi
   await A.getByTestId('hapus-eksekusi').click();
   await A.getByTestId('hapus-selesai').waitFor();
   const doneText = await A.getByTestId('hapus-selesai').textContent();

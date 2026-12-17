@@ -2,6 +2,12 @@
 import type { ReactElement } from 'react';
 
 const P: Record<string, ReactElement> = {
+  menu: <path d="M3 6h18M3 12h18M3 18h18" />,
+  warning: <><path d="M10.3 4a2 2 0 0 1 3.4 0l8.1 14a2 2 0 0 1-1.7 3H3.9a2 2 0 0 1-1.7-3Z"/><path d="M12 9v4m0 4h.01"/></>,
+  right: <path d="m9 5 7 7-7 7"/>,
+  arrow: <path d="M20 12H4m7-7-7 7 7 7"/>,
+  filter: <path d="M3 5h18l-7 8v5l-4 2v-7Z"/>,
+  more: <g fill="currentColor"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></g>,
   kasir: <><path d="M5 8h14l-1.2 11.1a2 2 0 0 1-2 1.9H8.2a2 2 0 0 1-2-1.9L5 8Z" /><path d="M9 8V6.5a3 3 0 0 1 6 0V8" /></>,
   pesanan: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 8h6M9 12h6M9 16h3" /></>,
   riwayat: <><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5" /><path d="M3.5 3.5v5h5" /><path d="M12 7.5V12l3 2" /></>,
