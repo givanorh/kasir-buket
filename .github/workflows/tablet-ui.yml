@@ -1,0 +1,26 @@
+name: Kasir tablet
+on:
+  push:
+    branches: ['ui/tablet-118']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TZ: Asia/Jakarta
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci && npm test && npm run build
+        working-directory: app
+      - run: npm test
+        working-directory: server
+      - run: npm install --no-save --no-package-lock playwright@1.56.1 && npx playwright install chromium
+        working-directory: e2e
+      - run: node e2e/e2e.mjs
