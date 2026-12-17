@@ -1,0 +1,159 @@
+/* Navigasi, tablet dan ruang kasir. Komponen mengikuti lebar panel masing-masing. */
+:root { --visible-h: 100dvh; --visible-y: 0px; --cs-w: clamp(374px, 36vw, 464px) }
+body { background-image: none; background-color: #f7f6f7 }
+.title-row, .nav-tools { display: flex; align-items: center; gap: 8px; min-width: 0 }
+.nav-trigger, .nav-tools, .nav-shade { display: none }
+.shell .top { padding-block: 8px; background: #f7f6f7; border-bottom: 1px solid var(--hairline) }
+.top h1 { font-size: clamp(19px, 2vw, 24px) }
+.top .sync { min-width: 48px; min-height: 48px; justify-content: center }
+.top .sync.ok i { width: 10px; height: 10px }
+.top .user-btn { min-height: 48px }
+.who-text { min-width: 0; max-width: 190px }
+.who-text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.menu { max-height: calc(var(--visible-h) - 76px); overflow: auto }
+.shell .icon-btn, .cart-side .icon-btn, .modal-head .icon-btn { width: 48px; height: 48px; flex: none }
+@media (min-width: 761px) {
+  .main { --gut: max(18px, calc((100% - var(--maxw)) / 2)) }
+  .content { padding-top: 14px; min-width: 0 }
+  .nav-tools { display: flex; justify-content: space-between }
+  .nav-tools button, .side a { min-height: 48px }
+  .side { width: 216px; flex: none; overflow-y: auto; padding: 8px 12px; height: var(--visible-h); background: #fff }
+  .side .brand { padding-block: 10px 16px; overflow-wrap: anywhere }
+  .shell:not(.nav-pinned) .side { display: none }
+  .shell:not(.nav-pinned) .nav-trigger { display: inline-grid }
+  .shell.nav-open .side { display: flex; position: fixed; top: var(--visible-y); left: 0; z-index: 91; border-radius: 0 20px 20px 0; width: 260px }
+  .nav-open .nav-shade { display: block; position: fixed; inset: 0; z-index: 90; background: #25122350 }
+  .shell.nav-open .main { pointer-events: none }
+}
+@media (max-width: 1230px) {
+  .top .sync.ok span { display: none }
+  .nav-pinned .top .who-text { display: none }
+  .top-r { gap: 4px }
+}
+@media (max-width: 760px) {
+  .top .sync { padding-inline: 5px; font-size: 12px }
+  .top .sync span { max-width: 32vw; line-height: 1.2 }
+  .side a { min-height: 52px }
+  .shell .top { padding-block: 4px }
+  .top { gap: 4px }
+  .title-row h1 { font-size: 18px }
+  .user-btn .avatar { width: 36px; height: 36px }
+}
+.due-strip { display: flex; align-items: center; background: #fff2d9; border-radius: 13px; color: #77410c; margin-bottom: 12px }
+.due-open { display: flex; align-items: center; justify-content: flex-start; flex: 1; min-width: 0; gap: 10px; border: none; min-height: 48px; padding: 0 0 0 14px; text-align: left; background: transparent; cursor: pointer; font-size: 14px; font-weight: 700 }
+.due-open span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap }
+.due-open .ic:last-child { margin-left: auto }
+.due-list + .due-list { margin-top: 16px }
+.due-list .btn { min-height: 48px }
+.due-order { display: grid; gap: 12px; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere }
+@media (max-width: 480px) {
+  .due-open { font-size: 12.5px; gap: 6px; padding-left: 9px }
+  .due-prefix { display: none }
+}
+.update-banner { padding: 6px 12px; font-size: 13px }
+.update-banner .row-btns button { min-height: 44px }
+.pos-main { gap: 12px; container-type: inline-size }
+.pos-search .search { min-width: min(180px, 100%); max-width: none }
+.pos-search .search input, .filter-toggle, .catalog-filters button { min-height: 48px }
+.pos-search .search .ic { top: 14px }
+.pos-search .station-chip { max-width: 100%; min-height: 48px; min-width: 48px; padding: 0 12px; overflow: hidden; justify-content: center; border: 0; cursor: pointer; border-radius: 12px }
+@container (max-width: 355px) { .pos-search .search { min-width: 120px } }
+.catalog-filters.scroll { mask-image: linear-gradient(to left, transparent, black 18px) }
+.catalog-filters { max-width: 100%; padding-right: 4px }
+.pos .grid { gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 173px), 1fr)) }
+@container (max-width: 535px) {
+  .pos .grid { gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .filter-toggle { font-size: 0; gap: 0; padding: 0; width: 48px }
+}
+.pos .pwrap { min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 235px; padding: 2px }
+.pos .pcard { height: 100%; border-radius: 15px; box-shadow: 0 2px 6px #32203208 }
+.pos .pwrap.in .pcard { outline: 2px solid var(--plum); outline-offset: -1px }
+.pos .pimg { aspect-ratio: 4 / 3; width: 100%; flex: none }
+.pos .pimg.ph { background-image: none; font-size: 32px; color: #44213b66 }
+.pos .pinfo { padding: 10px 11px 12px; gap: 4px; align-items: flex-start }
+.pos .pname { overflow-wrap: anywhere; font-weight: 650 }
+.pos .pprice { font-size: 15px; overflow-wrap: anywhere }
+.pos .pstock { font-size: 12px }
+.cart-side, .modal-bg { top: var(--visible-y); height: var(--visible-h); bottom: auto }
+@media (max-width: 1023px) {
+  .cart-side:not(.open) { visibility: hidden; transition: transform 300ms var(--ease-out), visibility 0s linear 300ms }
+}
+.modal { max-height: calc(var(--visible-h) - 24px); max-width: 100%; min-width: 0 }
+.modal-body, .modal-head, .modal-foot { min-width: 0; overflow-wrap: anywhere }
+.modal-head h2 { min-width: 0 }
+.modal-foot { flex-wrap: wrap }
+.cs-head { min-height: 62px; padding: 6px 12px 6px 16px; gap: 5px; flex-wrap: wrap }
+.cs-head h2 { white-space: nowrap }
+.cs-head .btn.small { padding-inline: 7px; min-height: 48px }
+.cs-empty { gap: 8px; margin-top: 12%; color: var(--ink-2) }
+.cs-empty .ic { width: 40px; height: 40px; padding: 8px; border-radius: 14px; background: var(--leaf-soft); color: var(--leaf) }
+.cs-list .cs-item { gap: 2px 8px; align-items: center; padding-block: 8px }
+.cs-main { padding: 0; background: none; border: 0; min-height: 48px; overflow-wrap: anywhere; text-align: left }
+.cs-item .qty button { width: 48px; height: 48px }
+.cs-item .qty input { height: 48px; width: 44px }
+.cs-item.has-thumb .qty { grid-column: 1 / 3 }
+.cs-body { scroll-padding-block: 12px }
+.cs-pay { padding-block: 12px 20px; gap: 12px; border-top: 1px solid var(--line) }
+.cs-pay > .stack { gap: 12px; min-width: 0 }
+.cs-pay .section-title { margin: 4px 0 0; font-size: 15px; color: var(--plum) }
+.cs-pay .seg { width: 100%; align-self: stretch }
+.cs-pay .seg button { flex: 1 0 auto; padding-inline: 7px }
+.cs-pay input:not([type=checkbox]), .cart-side .seg button, .cart-side .chips button, .cart-side .btn { min-height: 48px }
+.cart-side .chips button { padding-inline: 10px; font-size: 13px; max-width: 100%; overflow-wrap: anywhere }
+.cs-pay .methods { display: flex; gap: 6px }
+.cs-pay .methods button { flex: 1 0 auto; padding: 6px 10px; border-radius: 12px; min-width: 48px }
+.cs-pay .methods button[aria-expanded] { display: grid; place-items: center; flex: 0 0 48px }
+.cs-pay .change { font-size: 18px }
+.cash-choice { background: #f8f7f8; border: 1px solid var(--line); border-radius: 12px; padding: 0 12px }
+.cash-choice summary { display: flex; cursor: pointer; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; min-height: 48px }
+.cash-choice summary::-webkit-details-marker { display: none }
+.cash-choice summary::after { content: ''; margin: 0 4px 3px auto; width: 7px; height: 7px; flex: none; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg) }
+.cash-choice[open] summary::after { transform: rotate(225deg); margin-bottom: -3px }
+.cash-choice summary b { color: var(--plum); overflow-wrap: anywhere }
+.cash-choice .field, .cash-choice .choice-list { margin-bottom: 12px }
+.cash-choice .sum { background: transparent; padding: 0 0 8px }
+.choice-list { display: grid; gap: 4px; min-width: 0 }
+.choice-list button { border: 0; background: white; padding: 8px 12px; min-height: 48px; text-align: left; border-radius: 9px; cursor: pointer; overflow-wrap: anywhere }
+.choice-list button[aria-pressed=true] { color: white; background: var(--plum) }
+.pick-hint { display: flex; gap: 6px; align-items: center; margin: -5px 0 0 }
+.dp-info summary { cursor: pointer; padding: 7px 0 }
+.cs-foot { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; padding: 8px 16px max(12px, env(safe-area-inset-bottom)); gap: 6px; box-shadow: 0 -5px 20px #34212d08 }
+.cs-foot .row.total { grid-column: 1; grid-row: 1; flex-direction: column; align-items: flex-start; gap: 1px; padding: 0; min-width: 0; overflow-wrap: anywhere }
+.cs-foot .row.total span { color: var(--ink-2); font-size: 12px; font-weight: 600 }
+.cs-foot .btns { grid-column: 2; grid-row: 1; align-items: center; gap: 4px }
+.cs-foot .big, .pay-issue { grid-column: 1 / -1 }
+.cs-foot .big { font-size: 15px; border-radius: 13px; min-height: 50px }
+.pay-issue { font-size: 13px; color: #854411; font-weight: 600 }
+.cart-side .cs-foot .cs-more { padding-inline: 8px; font-size: 13px }
+@media (max-width: 460px) {
+  .cs-head .muted { display: none }
+  .cs-head { padding-inline: 10px }
+  .cs-head h2 { font-size: 15px }
+  .cs-head .btn.small { font-size: 12px; padding-inline: 4px }
+  .cart-side .cs-foot .cs-more { display: none }
+  .modal { max-height: var(--visible-h) }
+}
+.low-screen .cs-head { min-height: 48px; padding-block: 0 }
+.low-screen .cs-foot { padding-block: 4px; gap: 4px }
+.low-screen .cart-side.paying .cs-foot { grid-template-columns: auto minmax(0,1fr); padding-inline: 12px }
+.low-screen .pay-actions .btns { grid-column: 1; grid-row: 2 }
+.low-screen .pay-actions .row.total { grid-column: 1 / -1; flex-direction: row; font-size: 16px; gap: 6px; align-items: center; justify-content: flex-start }
+.low-screen .pay-actions .big { grid-column: 2; grid-row: 2; min-height: 48px; padding-inline: 6px; font-size: 14px }
+.low-screen .pay-issue { grid-row: 3; font-size: 12px }
+.low-screen .cs-pay { padding-block: 8px }
+.low-screen .modal-head, .low-screen .modal-foot { padding-block: 4px }
+.low-screen .modal { max-height: calc(var(--visible-h) - 10px) }
+.low-screen .modal-bg { padding-block: 5px }
+@media (max-height: 300px) { .cart-side.paying { overflow-y: auto } .cart-side.paying .cs-body { flex: none; overflow: visible } }
+@media (pointer: coarse) {
+  .toolbar .btn, .modal .btn, .page .btn, .page .seg button, .page .chips button, .menu button, .update-banner .btn { min-height: 48px }
+  .toolbar select, .field input:not([type=checkbox]), .field select { min-height: 48px }
+  .toolbar .btn, .modal .btn { white-space: normal }
+}
+.board > *, .bcard, .bcard > *, .two > *, .crm > *, .split > *, .trow > *, .thead > * { min-width: 0; overflow-wrap: anywhere }
+.table { overflow-x: auto }
+.toolbar > *, .modal input, .field select { max-width: 100% }
+@media (min-width: 761px) and (max-width: 1160px) {
+  .nav-pinned .board, .nav-pinned .crm, .nav-pinned .two { grid-template-columns: minmax(0,1fr) }
+  .nav-pinned .kpis { grid-template-columns: 1fr 1fr }
+}

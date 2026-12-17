@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { Activity, useEffect, useRef, useState, type ReactElement } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getMeta, setMeta } from './lib/db';
-import { saveMany } from './lib/store';
+import { activeShift, saveMany } from './lib/store';
 import { waSeeds } from './lib/settings';
 import { loadSession, useSession } from './lib/session';
 import { sync, useSyncStatus } from './lib/sync';
 import { startPrintStation, stopPrintStation } from './lib/print';
 import { Toasts, useThumb } from './components/ui';
 import { Icon } from './components/icons';
-import { DueAlert, usePendingCancels } from './components/Alerts';
+import { useTabletLayout } from './components/useTabletLayout';
 import { UpdateBanner } from './components/UpdateBanner';
+import { DueAlert, usePendingCancels } from './components/Alerts';
 import { useLogout } from './components/Logout';
 import Kalender from './pages/Kalender';
 import Setup from './pages/Setup';
@@ -68,7 +69,7 @@ export default function App() {
   if (!ready) return <div className="splash">Memuat…</div>;
   return (
     <>
-      {s.token && s.user ? <Shell /> : <Setup />}
+      {s.token && s.user ? <Shell key={[s.user.id, s.user.role, s.user.outlet_id, s.deviceId].join('/')} /> : <Setup />}
       <Toasts />
     </>
   );
@@ -83,8 +84,8 @@ function SyncBadge() {
   else if (st.syncing || st.pending) { cls = 'busy'; text = st.pending ? `Menyinkron · ${st.pending}` : 'Menyinkron…'; }
   const ago = st.lastSync ? Math.round((Date.now() - st.lastSync) / 1000) : null;
   return (
-    <button className={`sync ${cls}`} title={st.error && cls !== 'ok' ? st.error : ago !== null ? `Sinkron terakhir ${ago} detik lalu` : 'Belum sinkron'} onClick={() => sync.run()} data-testid="sync-badge">
-      <i /><span className="hide-sm">{text}</span>
+    <button className={`sync ${cls}`} aria-label={text} title={st.error && cls !== 'ok' ? st.error : ago !== null ? `Sinkron terakhir ${ago} detik lalu` : 'Belum sinkron'} onClick={() => sync.run()} data-testid="sync-badge">
+      <i /><span>{text}</span>
     </button>
   );
 }
@@ -108,7 +109,7 @@ function UserMenu() {
   if (!u) return null; // sesaat setelah keluar, sebelum halaman masuk tampil
   return (
     <div style={{ position: 'relative' }} ref={ref}>
-      <button className="user-btn" onClick={() => setOpen(!open)} aria-expanded={open} data-testid="user-menu">
+      <button aria-label={u.name} className="user-btn" onClick={() => setOpen(!open)} aria-expanded={open} data-testid="user-menu">
         <span className="avatar">{initials(u.name)}</span>
         <span className="who-text"><span className="who-name">{u.name}</span><span className="who-sub">{rolesLabel(u)} · {outlet?.name || 'Toko'}</span></span>
       </button>
@@ -132,8 +133,33 @@ function Shell() {
   const allowed = PAGES.filter((p) => p.roles.includes(role));
   const page = allowed.find((p) => p.key === hash.split('?')[0]) || allowed[0];
   const pendingCancels = usePendingCancels().length;
+  const [open, setOpen] = useState(false);
+  const [pin, setPin] = useState(() => {
+    try { return localStorage.getItem('kb-nav') === 'pinned'; } catch { return false; }
+  });
+  const togglePin = () => {
+    try { localStorage.setItem('kb-nav', pin ? 'closed' : 'pinned'); } catch { /* penyimpanan perangkat dinonaktifkan */ }
+    setPin(!pin);
+    setOpen(false);
+  };
+  const trigger = useRef<HTMLButtonElement>(null);
+  useTabletLayout();
+  useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [page.key]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const el = trigger.current;
+    navRef.current?.querySelector<HTMLElement>('a.on')?.focus();
+    window.addEventListener('keydown', close);
+    return () => { window.removeEventListener('keydown', close); el?.focus({ preventScroll: true }); };
+  }, [open]);
+  // Simpan draf hanya selama akun dan shift yang sama. Activity juga menyembunyikan portal keranjang.
+  const shiftId = useLiveQuery(async () => (await activeShift())?.id ?? 'none', []);
+  const [visited, setVisited] = useState(false);
+  const cashier = page.key === 'kasir';
+  useEffect(() => { if (cashier) setVisited(true); }, [cashier]);
   const navRef = useRef<HTMLElement>(null);
-  const pill = useThumb(navRef, 'a.on', [page.key, allowed.length]);
+  const pill = useThumb(navRef, 'a.on', [page.key, allowed.length, open, pin]);
   const store = useLiveQuery(() => db.settings.get('toko'));
 
   // v1.11: owner mengisi nomor WA bawaan cabang sekali setelah sinkron (tidak menimpa isian yang sudah ada)
@@ -158,24 +184,41 @@ function Shell() {
   }, []);
 
   return (
-    <div className="shell">
-      <nav className={`side ${pill ? 'has-pill' : ''}`} ref={navRef}>
+    <div className={`shell${open ? ' nav-open' : ''}${pin ? ' nav-pinned' : ''}`}>
+      {open && <div className="nav-shade" aria-hidden="true" onClick={() => setOpen(false)} />}
+      <nav id="app-nav" aria-label="Menu utama" className={`side ${pill ? 'has-pill' : ''}`} ref={navRef}>
+        <div className="nav-tools">
+          <button className="btn ghost" onClick={togglePin} aria-pressed={pin}><Icon name="pin" />{pin ? 'Lepas sematan' : 'Sematkan'}</button>
+          <button aria-label="Tutup menu" className="icon-btn" onClick={pin ? togglePin : () => setOpen(false)}><Icon name="close" /></button>
+        </div>
         {pill && <span className="nav-pill" style={pill} aria-hidden="true" />}
         <div className="brand"><span className="brand-mark"><Icon name="flower" /></span><span>{store?.store_name || 'Kasir Buket'}</span></div>
         {allowed.filter((p) => !p.hidden).map((p) => (
-          <a key={p.key} href={`#/${p.key}`} className={p === page ? 'on' : ''}><Icon name={p.key} /><span>{p.label}</span>
+          <a key={p.key} onClick={() => setOpen(false)} aria-current={p === page ? 'page' : undefined} href={`#/${p.key}`} className={p === page ? 'on' : ''}><Icon name={p.key} /><span>{p.label}</span>
             {p.key === 'produksi' && role === 'owner' && pendingCancels > 0 && <em className="navbadge" title="Pengajuan pembatalan menunggu persetujuan">{pendingCancels}</em>}</a>
         ))}
       </nav>
       <div className={`main ${page.key === 'kasir' || page.key === 'produksi' ? 'wide' : ''}`}>
         <header className="top">
-          <h1>{page.label}</h1>
+          <div className="title-row">
+            <button ref={trigger} className="icon-btn nav-trigger" aria-label="Buka menu" aria-controls="app-nav" aria-expanded={open} onClick={() => setOpen(true)}><Icon name="menu" /></button>
+            <h1>{page.label}</h1>
+          </div>
           <div className="top-r">
             <SyncBadge />
             <UserMenu />
           </div>
         </header>
-        <div className="content"><UpdateBanner />{page.key !== 'pengaturan' && <DueAlert />}<div key={page.key} className="view-enter">{page.el()}</div></div>
+        <div className="content">
+          <UpdateBanner />
+          {page.key !== 'pengaturan' && <DueAlert />}
+          {(cashier || visited) && shiftId !== undefined && (
+            <Activity mode={cashier ? 'visible' : 'hidden'} key={shiftId}>
+              <div className="view-enter"><Kasir /></div>
+            </Activity>
+          )}
+          {!cashier && <div key={page.key} className="view-enter">{page.el()}</div>}
+        </div>
       </div>
     </div>
   );

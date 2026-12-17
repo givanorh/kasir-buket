@@ -19,6 +19,8 @@ import { ReceiptPreview } from '../components/ReceiptPreview';
 import { useFlorists } from '../lib/staff';
 import type { Fulfillment, Order, OrderItem, PointSource, Product, Settings } from '../lib/types';
 import { bestSellers, DEFAULT_FILTERS, filterHit, groupThumb, groupsOf, isSellable, photoOf, rentalDueBack, rentalFee, rentalKampus, type CatalogProduct, type KasirFilter } from '../lib/catalog';
+import { cashIssue, cashOptions } from '../lib/tender';
+import { FloristPicker, PaymentMethods } from '../components/CashierChoices';
 import { Configurator } from '../components/Configurator';
 
 // v1.17: asal titik antar (pin tepat / perkiraan dari alamat) dan alasan ORS gagal, ditampilkan ke kasir
@@ -46,6 +48,7 @@ export default function Kasir() {
   const [cat, setCat] = useState('');
   // v1.13: filter cepat buatan owner (kata kunci / terlaris)
   const [flt, setFlt] = useState('');
+  const [allFilters, setAllFilters] = useState(false);
   const [fltEdit, setFltEdit] = useState(false);
   const [cart, setCart] = useState<OrderItem[]>([]);
   // v1.13: satu panel kanan (keranjang + pembayaran). Layar ≥ 1024 px: menempel di kanan dari atas sampai bawah layar.
@@ -55,6 +58,7 @@ export default function Kasir() {
   const [editIdx, setEditIdx] = useState<number | null>(null);
   const [custom, setCustom] = useState(false);
   const [engage, setEngage] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [pay, setPay] = useState<EngageResult | null>(null);
   const [done, setDone] = useState<{ order: Order; results: PrintResult[] } | null>(null);
   useEffect(() => { if (flash === null) return; const t = setTimeout(() => setFlash(null), 1400); return () => clearTimeout(t); }, [flash]);
@@ -174,7 +178,7 @@ export default function Kasir() {
         </div>
       )}
       <div className="cs-list">
-        {!cart.length && !config && <div className="cs-empty" data-testid="cart-empty"><Icon name="bag" size={28} /><b>Keranjang kosong</b><span className="muted small">Pilih produk di sebelah kiri. Foto, deskripsi, dan pilihan varian tampil di sini.</span><span className="muted small">Pesanan sekali jual yang tidak ada di daftar produk: pakai <b>Item custom</b> di atas.</span></div>}
+        {!cart.length && !config && <div className="cs-empty" data-testid="cart-empty"><Icon name="bag" size={28} /><b>Keranjang kosong</b><span className="muted small">Pilih buket atau tambah item custom.</span></div>}
         {cart.map((it, i) => {
           const lp = it.product_id ? products.find((x) => x.id === it.product_id) : undefined;
           // foto SKU; tanpa foto sendiri → thumbnail grup (sama dengan panel pemilih varian)
@@ -182,13 +186,13 @@ export default function Kasir() {
           return (
           <div key={`${it.product_id || it.name}-${i}`} className={`cs-item ${th ? 'has-thumb' : ''} ${flash === i ? 'flash' : ''}`} data-testid="cart-line">
             {th && <div className="cs-thumb" style={{ backgroundImage: `url(${th})` }} aria-hidden="true" />}
-            <div className="cs-main" onClick={() => {
+            <button type="button" className="cs-main" onClick={() => {
               const p = it.choice !== undefined || it.parts ? catalogItems.find((x) => x.id === it.product_id) : undefined;
               if (p) setConfig({ group: p.catalog!.group, editIdx: i }); else setEditIdx(i);
             }} title="Ubah pilihan, potongan, catatan">
               <div className="cname">{it.name}</div>
               <div className="csub">{num(it.price)}{(it.parts || []).filter((p) => p.show !== false).map((p) => ` · +${p.label}`).join('')}{it.discount ? ` · potongan ${num(it.discount)}` : ''}{it.note ? ` · ${it.note}` : ''}</div>
-            </div>
+            </button>
             <div className="qty">
               <button onClick={() => setQtyAt(i, it.qty - 1)} disabled={it.qty <= 1} aria-label={`Kurangi ${it.name}`} data-testid="line-minus"><Icon name="minus" size={16} /></button>
               <input type="number" inputMode="numeric" min={1} value={it.qty} onChange={(e) => setQtyAt(i, Number(e.target.value))} aria-label={`Jumlah ${it.name}`} data-testid="line-qty" />
@@ -207,14 +211,14 @@ export default function Kasir() {
     <>
       <div className={`cart-scrim ${drawer ? 'open' : ''}`} onClick={() => { setDrawer(false); setConfig(null); }} aria-hidden="true" />
       <aside className={`cart-side ${drawer ? 'open' : ''} ${pay ? 'paying' : ''}`} aria-label="Keranjang dan pembayaran" data-testid="cart-side">
-        <div className="cs-head">
+        <div className="cs-head" inert={saving}>
           <h2>{pay ? 'Pembayaran' : 'Keranjang'} <span className="muted">{totals.qty} item</span></h2>
-          {!pay && <button className="btn ghost small" onClick={() => setCustom(true)} data-testid="btn-item-custom"><Icon name="plus" size={16} />Item custom</button>}
-          {cart.length > 0 && !pay && <button className="btn ghost small" onClick={() => { setCart([]); setConfig(null); }}>Kosongkan</button>}
+          {!pay && <button className="btn ghost small" aria-label="Item custom" onClick={() => setCustom(true)} data-testid="btn-item-custom"><Icon name="plus" size={16} />Custom</button>}
+          {cart.length > 0 && !pay && <button className="btn ghost small" onClick={() => { if (window.confirm("Kosongkan semua item?")) { setCart([]); setConfig(null); } }}>Kosongkan</button>}
           <button className="icon-btn cs-close" onClick={() => setDrawer(false)} aria-label="Tutup keranjang"><Icon name="close" /></button>
         </div>
         {pay ? (
-          <Checkout items={cart} engage={pay} onClose={() => setPay(null)}
+          <Checkout onSaving={setSaving} items={cart} engage={pay} onClose={() => setPay(null)}
             onDone={(order, results) => { setPay(null); setCart([]); setConfig(null); setDone({ order, results }); }}>{cartBody}</Checkout>
         ) : (
           <>
@@ -223,9 +227,9 @@ export default function Kasir() {
               <div className="row total"><span>Total</span><b data-testid="cart-total">{rp(totals.total)}</b></div>
               <div className="btns">
                 <button className="btn ghost cs-more" onClick={() => setDrawer(false)}>Pilih produk lain</button>
-                <button className="btn small" onClick={() => shareCart(cart)} data-testid="bagikan-keranjang"><Icon name="upload" size={16} />Bagikan rincian</button>
+                <button className="icon-btn" aria-label="Bagikan rincian" onClick={() => shareCart(cart)} data-testid="bagikan-keranjang"><Icon name="upload" size={18} /></button>
               </div>
-              <button className="btn accent big" onClick={startPay} data-testid="btn-bayar">Bayar · {rp(totals.total)}</button>
+              <button className="btn accent big" onClick={startPay} data-testid="btn-bayar">Bayar <Icon name="right" /></button>
             </div>}
           </>
         )}
@@ -235,13 +239,16 @@ export default function Kasir() {
 
   return (
     <div className="pos">
-      <div className="pos-main">
-        {shift === null && <div className="note warn">Shift belum dibuka (akun owner tetap bisa berjualan). Rekap kas laci lebih akurat bila shift dibuka di menu <a href="#/shift">Shift</a>.</div>}
+      <div className="pos-main" inert={saving}>
+        {shift === null && <div className="note warn">Shift belum dibuka. <a href="#/shift">Buka shift</a></div>}
         <div className="pos-search">
           <div className="search"><Icon name="search" /><input placeholder="Cari buket atau kode" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <button className="btn filter-toggle" aria-expanded={allFilters} onClick={() => setAllFilters(!allFilters)}>
+            <Icon name="filter" />{allFilters ? 'Ringkas' : 'Filter'}
+          </button>
           <StationChip />
         </div>
-        <div className="chips scroll">
+        <div className={allFilters ? "chips catalog-filters" : "chips catalog-filters scroll"}>
           <button className={!cat && !flt ? 'on' : ''} onClick={() => { setCat(''); setFlt(''); }}>Semua</button>
           {filters.map((f) => (
             <button key={f.id} className={`kf ${flt === f.id ? 'on' : ''}`} onClick={() => { setFlt(flt === f.id ? '' : f.id); setCat(''); }} data-testid="kasir-filter" title={f.kind === 'terlaris' ? `${f.limit || 12} SKU terlaris ${f.days || 30} hari terakhir` : `Kata kunci: ${f.query || f.label}`}>
@@ -386,7 +393,10 @@ function StationChip() {
   const text = h.state === 'warn'
     ? `Stasiun cetak: ${h.stale + h.errors} tiket tertunda. Pastikan HP stasiun menyala`
     : h.state === 'wait' ? `Stasiun cetak: ${h.waiting} tiket dikirim` : h.lastPrinted ? `Stasiun cetak aktif · terakhir ${fmtTime(h.lastPrinted)}` : 'Stasiun cetak: belum ada tiket hari ini';
-  return <span className={`station-chip ${h.state}`} data-testid="station-chip" title="Tiket produksi dicetak oleh HP stasiun di ruang perangkai"><Icon name="print" size={14} />{text}</span>;
+  return <button type="button" className={`station-chip ${h.state}`} aria-label={text} title={text}
+    data-testid="station-chip" onClick={() => toast(text, h.state === 'warn' ? 'err' : 'info')}>
+    <Icon name="print" />{h.state === 'warn' ? <>{h.stale + h.errors} tertunda</> : h.state === 'wait' ? h.waiting : null}
+  </button>;
 }
 
 function ItemEditor({ item, isNew, locked, onSave, onClose, onRemove }: { item: OrderItem; isNew?: boolean; locked?: boolean; onSave: (i: OrderItem) => void; onClose: () => void; onRemove?: () => void }) {
@@ -499,9 +509,16 @@ function EngageModal({ base, onClose }: { base: number; onClose: (r: EngageResul
  * v1.13: pembayaran menyatu di panel kanan (bukan jendela terpisah). `children` = isi keranjang yang tetap tampil di atas
  * formulir; tombol Simpan menempel di bawah panel.
  */
-function Checkout({ items, engage, onClose, onDone, children }: { items: OrderItem[]; engage: EngageResult; onClose: () => void; onDone: (o: Order, r: PrintResult[]) => void; children?: ReactNode }) {
+function Checkout({ items, engage, onClose, onDone, children, onSaving }: { onSaving: (busy: boolean) => void; items: OrderItem[]; engage: EngageResult; onClose: () => void; onDone: (o: Order, r: PrintResult[]) => void; children?: ReactNode }) {
   const payRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { payRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, []);
+  const submitted = useRef(false);
+  const positioned = useRef(false);
+  useEffect(() => {
+    if (positioned.current || !payRef.current) return;
+    positioned.current = true;
+    const area = payRef.current.parentElement!;
+    area.scrollTop = payRef.current.getBoundingClientRect().top - area.getBoundingClientRect().top;
+  }, []);
   const settings = useLiveQuery(() => db.settings.get('toko'));
   const cfg = storeCfg(settings);
   const florists = useFlorists();
@@ -563,19 +580,27 @@ function Checkout({ items, engage, onClose, onDone, children }: { items: OrderIt
   const dpShort = dpRule.min > 0 && payAmount < dpRule.min;
   const dpBlock = dpShort && !isOwner;
   const change = f.method === 'Tunai' ? Math.max(0, f.received - payAmount) : 0;
-  const shortCash = f.method === 'Tunai' && payAmount > 0 && f.received > 0 && f.received < payAmount;
+  const cashError = cashIssue(f.method, payAmount, f.received);
   const dueIso = f.fulfillment === 'sekarang' ? null : fromLocalInput(f.due);
   const cap = settings?.daily_capacity || 0;
   const scheduled = dueIso ? scheduledQtyOn(orders, dayKey(dueIso), dayKey) : 0;
   const newQty = items.filter((i) => (i.type || 'buket') === 'buket').reduce((s, i) => s + i.qty, 0);
-  const sugg = [...new Set([payAmount, Math.ceil(payAmount / 50000) * 50000, Math.ceil(payAmount / 100000) * 100000, payAmount + 50000].filter((x) => x >= payAmount && x > 0))].slice(0, 4);
+  const sugg = cashOptions(payAmount);
   const matches = f.name.trim().length >= 2 && !cust
     ? customers.filter((c) => !c.deleted && c.name.toLowerCase().includes(f.name.trim().toLowerCase())).slice(0, 4)
     : [];
   const needCustomer = f.payType !== 'lunas' || f.fulfillment !== 'sekarang';
   const rentalInfo = hasRental ? rentalDueBack(dueIso || new Date().toISOString(), items) : null;
   const rentalInvalid = hasRental && (!f.idType || !(f.idName.trim() || f.name.trim()));
-  const invalid = rentalInvalid || (needCustomer && !f.name.trim()) || (f.fulfillment !== 'sekarang' && !dueIso) || (f.payType === 'dp' && (f.dp <= 0 || f.dp >= t.total)) || shortCash || dpBlock;
+  const issue = rentalInvalid ? 'Lengkapi jaminan sewa'
+    : needCustomer && !f.name.trim() ? 'Isi nama pelanggan'
+    : !ready && !dueIso ? 'Pilih jadwal pesanan'
+    : f.fulfillment === 'antar' && geoBusy ? 'Menghitung ongkir…'
+    : f.payType === 'dp' && (f.dp <= 0 || f.dp >= t.total) ? 'Periksa jumlah DP'
+    : dpBlock ? 'Naikkan DP atau bayar lunas'
+    : f.payType !== 'nanti' && !cfg.methods.includes(f.method) ? 'Pilih metode pembayaran'
+    : cashError;
+  const invalid = !!issue;
 
   const maxKm = cfg.delivery.max_km ?? 60;
   const applyKm = (km: number, source: 'ors' | 'osrm' | 'manual', point: LatLng | null, minutes?: number, meta: GeoMeta = {}) => {
@@ -590,6 +615,14 @@ function Checkout({ items, engage, onClose, onDone, children }: { items: OrderIt
     return hasRental ? `${base}; sewa: × 2 (antar + jemput) = ${rp(rentalFee(r.fee, null))}` : base;
   })() : '';
   const SRC: Record<string, string> = { ors: 'Rute jalan kendaraan (OpenRouteService)', osrm: 'Rute jalan kendaraan (OSRM, cadangan)', manual: 'Jarak diisi manual' };
+
+  // Ongkir hasil rute hanya berlaku untuk titik dan cabang yang dipakai saat menghitung.
+  function resetRoute() {
+    setGeo(null);
+    setGeoCheck(null);
+    setManualKm(null);
+    if (geo || geoCheck || manualKm !== null) setF(x => ({ ...x, fee: 0 }));
+  }
 
   async function hitungOngkir() {
     const input = f.mapsInput.trim();
@@ -645,13 +678,16 @@ function Checkout({ items, engage, onClose, onDone, children }: { items: OrderIt
   }
 
   async function submit() {
+    if (submitted.current || invalid) return;
+    submitted.current = true;
     setBusy(true);
+    onSaving(true);
     try {
       const input: CheckoutInput = {
         items, outletId: outletId || undefined, orderDiscount: f.disc + engage.reviewDiscount + pointsDisc, extraFee: fee,
         customer: { id: cust?.id || null, name: f.name, phone: f.phone || cust?.phone || '', registerMember: f.register && !cust?.member }, fulfillment: f.fulfillment, dueAt: dueIso,
         recipientName: f.recipient, recipientPhone: f.recipientPhone, deliveryAddress: f.address,
-        cardMessage: f.card, notes: ready ? '' : f.notes, payMethod: f.method, payAmount, cashReceived: f.received || payAmount,
+        cardMessage: f.card, notes: ready ? '' : f.notes, payMethod: f.method, payAmount, cashReceived: f.method === 'Tunai' && payAmount > 0 ? f.received : payAmount,
         // Ready = buket jadi, langsung diserahkan: tanpa perangkai
         florist: ready ? '' : f.florist, floristId: ready ? '' : f.floristId, manualDiscount: f.disc, reviewDiscount: engage.reviewDiscount, reviewTier: engage.reviewTier, survey: engage.survey,
         pointsRedeemed: redeem, pointsDiscount: pointsDisc, pointsEarned: earn,
@@ -659,12 +695,16 @@ function Checkout({ items, engage, onClose, onDone, children }: { items: OrderIt
         delivery: f.fulfillment === 'antar' && geo ? { input: f.mapsInput, lat: geo.point?.lat ?? 0, lng: geo.point?.lng ?? 0, km: geo.km, km_source: geo.source, rate: cfg.delivery.rate, min: cfg.delivery.min, ...(geo.pointSource ? { point_source: geo.pointSource } : {}) } : null,
       };
       const order = await checkout(input);
-      // Ready tidak dirangkai: hanya struk pelanggan, tanpa tiket produksi
-      const results = await printOrder(order, ready ? ['kasir'] : ['kasir', 'produksi'], { skipRelay: true });
+      // Transaksi sudah tersimpan. Gangguan printer hanya perlu cetak ulang.
+      const targets: PrintResult['target'][] = ready ? ['kasir'] : ['kasir', 'produksi'];
+      const results = await printOrder(order, targets, { skipRelay: true }).catch((e) =>
+        targets.map(target => ({ target, ok: false, mode: 'error', error: String(e) })));
       onDone(order, results);
     } catch (e) {
+      submitted.current = false;
       toast('Gagal menyimpan: ' + (e as Error).message, 'err');
     } finally {
+      onSaving(false);
       setBusy(false);
     }
   }
@@ -700,14 +740,14 @@ function Checkout({ items, engage, onClose, onDone, children }: { items: OrderIt
 
   return (
     <>
-    <div className="cs-body">
+    <div className="cs-body" inert={busy}>
       {children}
       <div className="cs-pay" ref={payRef} data-testid="checkout">
         <div className="stack">
           <div className="section-title">Pelanggan</div>
-          <Field label="Nomor HP" hint={!cust && mn ? 'Nomor belum tersimpan: transaksi tetap bisa dilanjutkan. Centang Daftarkan member bila pelanggan setuju.' : undefined}>
+          <Field label="Nomor HP" hint={!cust && mn ? 'Nomor baru. Daftarkan member jika pelanggan setuju.' : undefined}>
             <div className={`lookup ${cust ? 'found' : ''}`}>
-              <input inputMode="tel" autoFocus value={f.phone} placeholder="08…" data-testid="cust-phone" aria-label="Nomor HP"
+              <input inputMode="tel" value={f.phone} placeholder="08…" data-testid="cust-phone" aria-label="Nomor HP"
                 onChange={(e) => { const v = e.target.value; setF((x) => ({ ...x, phone: v, customerId: memberNo(v) && memberNo(v) === memberNo(cust?.phone) ? x.customerId : '' })); }} />
               {cust && <span className="lookup-ok" aria-hidden="true"><Icon name="check" size={18} /></span>}
             </div>
@@ -753,16 +793,20 @@ function Checkout({ items, engage, onClose, onDone, children }: { items: OrderIt
             <>
               <div className="origin" data-testid="ongkir-asal">
                 <Icon name="pin" size={16} />
-                <span>Titik awal ongkir: <b>{outlet?.name || 'cabang belum diatur'}</b>{outlet?.address ? ` · ${outlet.address}` : ''}{!outlet?.location && <span className="red"> · lokasi cabang belum diisi (Pengaturan › Toko &amp; cabang)</span>}</span>
+                <span>Titik awal ongkir: <b>{outlet?.name || 'cabang belum diatur'}</b>{!outlet?.location && <span className="red"> · lokasi cabang belum diisi (Pengaturan › Toko &amp; cabang)</span>}</span>
                 {isOwner && outlets.length > 1 && (
-                  <select value={outletId} onChange={(e) => { setOriginId(e.target.value); setGeo(null); setF((x) => ({ ...x, fee: 0 })); }} aria-label="Cabang asal pengiriman" data-testid="ongkir-asal-pilih">
+                  <select value={outletId} disabled={geoBusy} onChange={(e) => { resetRoute(); setOriginId(e.target.value); setF(x => ({ ...x, fee: 0 })); }} aria-label="Cabang asal pengiriman" data-testid="ongkir-asal-pilih">
                     {outlets.filter((o) => o.active !== false && !o.deleted).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
                   </select>
                 )}
               </div>
-              <Field label="Titik antar" hint="Tempel link Google Maps, Plus Code, atau koordinat dari pelanggan">
+              <Field label="Titik antar" hint="Link Google Maps, Plus Code, atau koordinat">
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <input value={f.mapsInput} onChange={(e) => setF({ ...f, mapsInput: e.target.value })} placeholder="https://maps.app.goo.gl/… atau VP3+PR Stabat" data-testid="maps-input" />
+                  <input value={f.mapsInput} readOnly={geoBusy} onChange={e => {
+                    const mapsInput = e.target.value;
+                    resetRoute();
+                    setF(x => ({ ...x, mapsInput }));
+                  }} placeholder="https://maps.app.goo.gl/… atau VP3+PR Stabat" data-testid="maps-input" />
                   <button className="btn" onClick={hitungOngkir} disabled={geoBusy || !f.mapsInput.trim()} data-testid="btn-ongkir"><Icon name="pin" size={18} />{geoBusy ? 'Menghitung…' : 'Hitung'}</button>
                 </div>
               </Field>
@@ -784,10 +828,10 @@ function Checkout({ items, engage, onClose, onDone, children }: { items: OrderIt
               )}
               {manualKm !== null ? (
                 <Field label="Jarak rute (km)" hint="Lihat jarak rute motor/mobil di Google Maps, lalu isi di sini">
-                  <input inputMode="decimal" value={manualKm} data-testid="km-manual" placeholder="mis. 6,8"
-                    onChange={(e) => { setManualKm(e.target.value); const km = Number(e.target.value.replace(',', '.')); if (km > 0) applyKm(km, 'manual', geo?.point ?? null); else setGeo(null); }} />
+                  <input inputMode="decimal" readOnly={geoBusy} value={manualKm} data-testid="km-manual" placeholder="mis. 6,8"
+                    onChange={(e) => { setManualKm(e.target.value); const km = Number(e.target.value.replace(',', '.')); if (km > 0) applyKm(km, 'manual', geo?.point ?? null); else { setGeo(null); setF(x => ({ ...x, fee: 0 })); } }} />
                 </Field>
-              ) : <button type="button" className="linkish small" onClick={() => setManualKm('')}>Isi jarak km manual</button>}
+              ) : <button type="button" className="linkish small" disabled={geoBusy} onClick={() => setManualKm('')}>Isi jarak km manual</button>}
               <div className="cols">
                 <Field label="Nama penerima"><input value={f.recipient} onChange={(e) => setF({ ...f, recipient: e.target.value })} /></Field>
                 <Field label="HP penerima"><input inputMode="tel" value={f.recipientPhone} onChange={(e) => setF({ ...f, recipientPhone: e.target.value })} /></Field>
@@ -798,15 +842,12 @@ function Checkout({ items, engage, onClose, onDone, children }: { items: OrderIt
           )}
 
           {ready ? (
-            <p className="muted small" data-testid="ready-info">Ready: buket sudah jadi dan langsung dibawa pelanggan, jadi tidak perlu menunjuk perangkai dan tidak mencetak tiket produksi.</p>
+            <p className="muted small" data-testid="ready-info">Langsung dibawa, tanpa tiket produksi.</p>
           ) : (
             <>
-              <div className="section-title">Perangkai</div>
-              <div className="chips" data-testid="florists">
-                <button className={!f.florist ? 'on' : ''} onClick={() => setF({ ...f, florist: '', floristId: '' })}>Belum ditunjuk</button>
-                {florists.map((x) => <button key={x.id || x.name} className={(x.id ? f.floristId === x.id : f.florist === x.name) ? 'on' : ''} onClick={() => setF({ ...f, florist: x.name, floristId: x.id || '' })}>{x.name}</button>)}
-              </div>
-              {!f.florist && <p className="field-hint warn" data-testid="florist-warn">Perangkai belum ditunjuk: pesanan tampil dengan peringatan di Produksi dan baru bisa dirangkai setelah ditunjuk.</p>}
+              <FloristPicker list={florists} name={f.florist} id={f.floristId}
+                onPick={x => setF({ ...f, florist: x?.name || '', floristId: x?.id || '' })} />
+              {!f.florist && <p className="field-hint warn pick-hint" data-testid="florist-warn"><Icon name="warning" />Pilih perangkai sebelum produksi.</p>}
             </>
           )}
           {hasRental && (
@@ -824,39 +865,45 @@ function Checkout({ items, engage, onClose, onDone, children }: { items: OrderIt
               <Field label="Atas nama"><input value={f.idName} placeholder={f.name || 'Nama di kartu identitas'} onChange={(e) => setF({ ...f, idName: e.target.value })} data-testid="sewa-atas-nama" /></Field>
             </div>
           )}
-          <Field label="Kartu ucapan"><textarea rows={2} value={f.card} onChange={(e) => setF({ ...f, card: e.target.value })} placeholder="Happy graduation, Rina!" data-testid="card" /></Field>
-          {!ready && <Field label="Catatan untuk perangkai"><textarea rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="warna dominan pink, pita satin putih" data-testid="notes" /></Field>}
+          <details className="cash-choice" data-testid="greeting">
+            <summary>Kartu ucapan{!ready && ' & catatan'}{(f.card || (!ready && f.notes)) && <Icon name="check" />}</summary>
+            <Field label="Kartu ucapan"><textarea rows={2} value={f.card} onChange={(e) => setF({ ...f, card: e.target.value })} placeholder="Happy graduation, Rina!" data-testid="card" /></Field>
+            {!ready && <Field label="Catatan untuk perangkai"><textarea rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="warna dominan pink, pita satin putih" data-testid="notes" /></Field>}
+          </details>
         </div>
 
         <div className="stack">
-          <div className="section-title">Ringkasan</div>
-          <div className="sum">
+          <details className="cash-choice">
+            <summary>Rincian & diskon{f.disc > 0 && <b>−{rp(f.disc)}</b>}</summary>
+            <div className="sum">
             <div className="row"><span>Subtotal</span><span>{rp(t.subtotal - t.item_discount)}</span></div>
             <div className="row"><span>Diskon</span><MoneyInput value={f.disc} onChange={(disc) => setF({ ...f, disc })} ariaLabel="Diskon transaksi" /></div>
             {engage.reviewDiscount > 0 && <div className="row"><span>Diskon ulasan{engage.reviewTier ? ` (${engage.reviewTier})` : ' Google Maps'}</span><span>−{rp(engage.reviewDiscount)}</span></div>}
             {pointsDisc > 0 && <div className="row"><span>Tukar {num(redeem)} poin</span><span>−{rp(pointsDisc)}</span></div>}
             {fee > 0 && <div className="row"><span>Ongkir</span><span>{rp(fee)}</span></div>}
-            <div className="row total"><span>Total</span><span data-testid="total">{rp(t.total)}</span></div>
             {earn > 0 && <div className="row muted"><span>Poin didapat</span><span>+{num(earn)}</span></div>}
-          </div>
+            </div>
+          </details>
           <div className="section-title">Pembayaran</div>
-          <Seg value={f.payType} onChange={(payType) => setF({ ...f, payType, dp: payType === 'dp' && !f.dp ? Math.max(dpRule.min, Math.round((t.total * (settings?.dp_min_percent || 50)) / 100 / 1000) * 1000) : f.dp })}
+          <Seg value={f.payType} onChange={(payType) => setF({ ...f, payType, received: 0, dp: payType === 'dp' && !f.dp ? Math.max(dpRule.min, Math.round((t.total * (settings?.dp_min_percent || 50)) / 100 / 1000) * 1000) : f.dp })}
             options={[{ value: 'lunas', label: 'Lunas' }, { value: 'dp', label: 'DP' }, ...(dpRule.min > 0 && !isOwner ? [] : [{ value: 'nanti' as const, label: 'Bayar nanti' }])]} />
-          {dpRule.min > 0 && (
+          {dpRule.min > 0 && (f.payType !== 'lunas' || dpShort) && (
             <div className={`note ${dpShort ? 'warn' : ''} small`} data-testid="dp-wajib">
-              Wajib DP minimal <b>{rp(dpRule.min)}</b>: {cfg.dpRule.percent}% × {rp(dpRule.base)} ({dpRule.lines} baris buket berharga dasar ≥ {rp(cfg.dpRule.threshold)}).
+              <details className="dp-info"><summary>DP min. <b>{rp(dpRule.min)}</b></summary>
+                {cfg.dpRule.percent}% × {rp(dpRule.base)} untuk {dpRule.lines} baris buket dengan harga dasar ≥ {rp(cfg.dpRule.threshold)}.
+              </details>
               {dpShort && (isOwner ? ' Owner boleh melanjutkan sebagai pengecualian.' : ' Naikkan jumlah DP atau bayar lunas.')}
             </div>
           )}
           {f.payType === 'dp' && <Field label="Jumlah DP" hint={`Sisa ditagih saat ambil: ${rp(t.total - payAmount)}`}><MoneyInput value={f.dp} onChange={(dp) => setF({ ...f, dp })} /></Field>}
           {f.payType !== 'nanti' && (
             <>
-              <div className="chips">{cfg.methods.map((m) => <button key={m} className={f.method === m ? 'on' : ''} onClick={() => setF({ ...f, method: m })}>{m}</button>)}</div>
+              <PaymentMethods methods={cfg.methods} value={f.method} onChange={method => setF({ ...f, method, received: method === f.method ? f.received : 0 })} />
               {f.method === 'Tunai' && (
                 <>
                   <Field label="Uang diterima"><MoneyInput value={f.received} onChange={(received) => setF({ ...f, received })} ariaLabel="Uang diterima" /></Field>
                   <div className="chips small">{sugg.map((x) => <button key={x} onClick={() => setF({ ...f, received: x })}>{x === payAmount ? 'Uang pas' : num(x)}</button>)}</div>
-                  <div className={`change ${shortCash ? 'red' : ''}`}>{shortCash ? `Kurang ${rp(payAmount - f.received)}` : `Kembalian ${rp(change)}`}</div>
+                  {f.received > 0 && <div className={cashError ? 'change red' : 'change'}>{cashError ? 'Kurang ' + rp(payAmount - f.received) : 'Kembalian ' + rp(change)}</div>}
                 </>
               )}
             </>
@@ -864,14 +911,16 @@ function Checkout({ items, engage, onClose, onDone, children }: { items: OrderIt
         </div>
       </div>
     </div>
-    <div className="cs-foot">
-      <div className="row total"><span>Total{fee ? ' + ongkir' : ''}</span><b>{rp(t.total)}</b></div>
+    <div className="cs-foot pay-actions">
+      <div className="row total"><span>Total{fee ? ' + ongkir' : ''}</span><b data-testid="total">{rp(t.total)}</b></div>
+      {issue && <div role="status" className="pay-issue">{issue}</div>}
       <div className="btns">
-        <button className="btn ghost small" onClick={onClose} data-testid="kembali-keranjang">Kembali ke keranjang</button>
-        <button className="btn small" onClick={bagikan} data-testid="bagikan-checkout"><Icon name="upload" size={16} />Bagikan rincian</button>
+        <button className="icon-btn" disabled={busy} aria-label="Kembali ke keranjang" onClick={onClose} data-testid="kembali-keranjang"><Icon name="arrow" /></button>
+        <button className="icon-btn" disabled={busy} aria-label="Bagikan rincian" onClick={bagikan} data-testid="bagikan-checkout"><Icon name="upload" /></button>
       </div>
       <button className="btn primary big" disabled={busy || invalid} onClick={submit} data-testid="btn-simpan">
-        {busy ? 'Menyimpan…' : f.payType === 'lunas' ? `Simpan dan cetak · ${rp(t.total)}` : `Simpan pesanan · bayar ${rp(payAmount)}`}
+        {busy ? 'Menyimpan…' : f.payType === 'lunas' ? <><Icon name="print" /> Simpan & cetak</>
+          : f.payType === 'dp' ? 'Simpan DP · ' + rp(payAmount) : 'Simpan tanpa pembayaran'}
       </button>
     </div>
     </>

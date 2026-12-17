@@ -33,7 +33,15 @@ const sumPaid = (ps: Payment[]) => {
  * Kartu antri tanpa perangkai diberi peringatan dan tombol "Tunjuk perangkai" (Admin/owner).
  */
 export default function Produksi() {
-  const [when, setWhen] = useState<'aktif' | 'hari' | 'besok'>(() => (location.hash.includes('?besok') ? 'besok' : 'aktif'));
+  const [when, setWhen] = useState<'aktif' | 'hari' | 'besok'>(dateFilter);
+  function dateFilter(): 'aktif' | 'hari' | 'besok' {
+    return location.hash.endsWith('?besok') ? 'besok' : location.hash.endsWith('?hari') ? 'hari' : 'aktif';
+  }
+  useEffect(() => {
+    const update = () => { setWhen(dateFilter()); setFlor(''); };
+    window.addEventListener('hashchange', update);
+    return () => window.removeEventListener('hashchange', update);
+  }, []);
   const me = useSession().user;
   const role = me?.role;
   const isOwner = role === 'owner';

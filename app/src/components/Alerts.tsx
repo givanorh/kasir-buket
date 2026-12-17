@@ -1,11 +1,11 @@
 // Peringatan lintas halaman: pesanan H-1 / hari ini yang belum selesai dirangkai, dan pengajuan pembatalan untuk owner.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { addDays, dayKey, fmtDate, fmtTime, rp } from '../lib/format';
 import { decideCancel } from '../lib/store';
 import { Icon } from './icons';
-import { toast } from './ui';
+import { Modal, toast } from './ui';
 import type { Order } from '../lib/types';
 
 const OPEN = ['antri', 'dirangkai'];
@@ -13,7 +13,14 @@ const OPEN = ['antri', 'dirangkai'];
 /** Pesanan berjadwal (ambil/antar) untuk hari ini & besok yang statusnya masih Antri/Dirangkai. */
 export function useDueSoon() {
   const list = useLiveQuery(() => db.orders.where('production_status').anyOf(OPEN).toArray(), []) || [];
-  const today = dayKey(new Date()), tomorrow = dayKey(addDays(new Date(), 1));
+  const [today, setToday] = useState(() => dayKey(new Date()));
+  useEffect(() => {
+    const tick = () => setToday(dayKey(new Date()));
+    const timer = window.setInterval(tick, 30000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
+  }, []);
+  const tomorrow = dayKey(addDays(new Date(), 1));
   const xs = list.filter((o) => !o.void && !o.deleted && o.fulfillment !== 'sekarang' && o.due_at);
   const sort = (a: Order, b: Order) => (a.due_at || '').localeCompare(b.due_at || '');
   return {
@@ -23,23 +30,41 @@ export function useDueSoon() {
   };
 }
 
-const short = (o: Order) => `#${o.no.split('-').pop()} ${fmtTime(o.due_at)}${o.florist ? ` ${o.florist}` : ' (belum ditunjuk)'}`;
-
-/** Banner H-1: tampil di bawah judul halaman untuk semua peran. Bisa disembunyikan sampai jumlahnya berubah. */
+// Rincian dapat diperiksa tanpa meninggalkan halaman aktif.
 export function DueAlert() {
-  const { today, tomorrow } = useDueSoon();
-  const key = `${today.length}/${tomorrow.length}`;
+  const { today, tomorrow, tomorrowKey } = useDueSoon();
   const [hidden, setHidden] = useState('');
-  if ((!today.length && !tomorrow.length) || hidden === key) return null;
+  const [open, setOpen] = useState(false);
+  const key = tomorrowKey + JSON.stringify([...today, ...tomorrow].map(o => [o.id, o.due_at, o.florist]));
+  const count = today.length + tomorrow.length;
+  useEffect(() => { if (!count) setOpen(false); }, [count]);
+  if (!count || hidden === key) return null;
+  const both = today.length && tomorrow.length;
+  const label = both ? `${today.length} hari ini · ${tomorrow.length} besok`
+    : `${count} pesanan belum selesai ${today.length ? 'hari ini' : 'besok'}`;
   return (
-    <div className="alert" role="status" data-testid="due-alert">
-      <Icon name="produksi" />
-      <div className="grow">
-        {tomorrow.length > 0 && <div><b>H-1: {tomorrow.length} pesanan untuk besok ({fmtDate(tomorrow[0].due_at).replace(/ \d{4}$/, '')}) belum selesai dirangkai.</b> <span className="muted">{tomorrow.slice(0, 4).map(short).join(' · ')}{tomorrow.length > 4 ? ` · +${tomorrow.length - 4}` : ''}</span></div>}
-        {today.length > 0 && <div><b className="red">Hari ini: {today.length} pesanan belum selesai.</b> <span className="muted">{today.slice(0, 4).map(short).join(' · ')}</span></div>}
-      </div>
-      <a className="btn small" href="#/produksi?besok">Lihat</a>
-      <button className="icon-btn" onClick={() => setHidden(key)} aria-label="Sembunyikan peringatan"><Icon name="close" size={18} /></button>
+    <div className="due-strip" data-testid="due-alert">
+      <button className="due-open" onClick={() => setOpen(true)} aria-haspopup="dialog">
+        <Icon name="warning" /><span role="status">{both ? <><span className="due-prefix">Belum selesai · </span>{label}</> : label}</span><Icon name="right" />
+      </button>
+      <button className="icon-btn" onClick={() => setHidden(key)} aria-label="Sembunyikan peringatan"><Icon name="close" /></button>
+      {open && <Modal title="Pesanan belum selesai" onClose={() => setOpen(false)}>
+        {([['hari', today], ['besok', tomorrow]] as const).map(([day, group]) => group.length > 0 &&
+          <section key={day} className="due-list" data-testid={'due-' + day}>
+            <div className="row">
+              <b>{day === 'hari' ? 'Hari ini' : 'Besok'} · {fmtDate(group[0].due_at)}</b>
+              <a className="btn small" onClick={() => {
+                setOpen(false);
+                if (location.hash === '#/produksi?' + day) window.dispatchEvent(new Event('hashchange'));
+              }} href={'#/produksi?' + day}>Buka Produksi</a>
+            </div>
+            {group.map(o => <div className="due-order" key={o.id}>
+              <b>{fmtTime(o.due_at)}</b>
+              <div>#{o.no.split('-').pop()}<div className="muted small">{o.florist || 'Belum ditunjuk'}</div></div>
+              <span className="small">{o.production_status === 'antri' ? 'Antre' : 'Dirangkai'}</span>
+            </div>)}
+          </section>)}
+      </Modal>}
     </div>
   );
 }
