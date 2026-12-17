@@ -51,8 +51,7 @@ export default function Kasir() {
   const [allFilters, setAllFilters] = useState(false);
   const [fltEdit, setFltEdit] = useState(false);
   const [cart, setCart] = useState<OrderItem[]>([]);
-  // v1.13: satu panel kanan (keranjang + pembayaran). Layar ≥ 1024 px: menempel di kanan dari atas sampai bawah layar.
-  // HP/tablet tegak: laci dari kanan (drawer), terbuka otomatis setiap produk dipilih.
+  // Keranjang dan pembayaran memakai satu panel yang terbuka saat produk dipilih.
   const [drawer, setDrawer] = useState(false);
   const [flash, setFlash] = useState<number | null>(null);
   const [editIdx, setEditIdx] = useState<number | null>(null);
@@ -69,10 +68,10 @@ export default function Kasir() {
   const gated = shift === null && role !== 'owner';
   // panel penuh di kanan: isi halaman (termasuk judul atas) diberi ruang selebar panel
   useEffect(() => {
-    if (gated || shift === undefined) return;
+    if (!drawer || gated || shift === undefined) return;
     document.documentElement.classList.add('kb-pos');
     return () => document.documentElement.classList.remove('kb-pos');
-  }, [gated, shift === undefined]); // eslint-disable-line
+  }, [drawer, gated, shift === undefined]); // eslint-disable-line
 
   const nowIso = new Date().toISOString().slice(0, 13); // dihitung ulang per jam (daftar harga berlaku mulai tanggal)
   const sellable = useMemo(() => products.filter((p) => p.type !== 'bahan' && isSellable(p)), [products, nowIso]); // eslint-disable-line
@@ -210,12 +209,12 @@ export default function Kasir() {
   const side = (
     <>
       <div className={`cart-scrim ${drawer ? 'open' : ''}`} onClick={() => { setDrawer(false); setConfig(null); }} aria-hidden="true" />
-      <aside className={`cart-side ${drawer ? 'open' : ''} ${pay ? 'paying' : ''}`} aria-label="Keranjang dan pembayaran" data-testid="cart-side">
+      <aside inert={!drawer} id="cashier-cart" className={`cart-side ${drawer ? 'open' : ''} ${pay ? 'paying' : ''}`} aria-label="Keranjang dan pembayaran" data-testid="cart-side">
         <div className="cs-head" inert={saving}>
           <h2>{pay ? 'Pembayaran' : 'Keranjang'} <span className="muted">{totals.qty} item</span></h2>
           {!pay && <button className="btn ghost small" aria-label="Item custom" onClick={() => setCustom(true)} data-testid="btn-item-custom"><Icon name="plus" size={16} />Custom</button>}
           {cart.length > 0 && !pay && <button className="btn ghost small" onClick={() => { if (window.confirm("Kosongkan semua item?")) { setCart([]); setConfig(null); } }}>Kosongkan</button>}
-          <button className="icon-btn cs-close" onClick={() => setDrawer(false)} aria-label="Tutup keranjang"><Icon name="close" /></button>
+          <button className="icon-btn cs-close" onClick={() => { setDrawer(false); document.getElementById('cashier-cart-open')?.focus({ preventScroll: true }); }} aria-label="Tutup keranjang"><Icon name="close" /></button>
         </div>
         {pay ? (
           <Checkout onSaving={setSaving} items={cart} engage={pay} onClose={() => setPay(null)}
@@ -247,6 +246,10 @@ export default function Kasir() {
             <Icon name="filter" />{allFilters ? 'Ringkas' : 'Filter'}
           </button>
           <StationChip />
+          <button id="cashier-cart-open" className="btn cs-open-wide" onClick={() => setDrawer(!drawer)}
+            aria-controls="cashier-cart" aria-expanded={drawer} data-testid="cart-open-wide">
+            <Icon name="bag" />{pay && !drawer ? 'Lanjut bayar' : 'Keranjang'}{totals.qty > 0 && <b>{totals.qty}</b>}
+          </button>
         </div>
         <div className={allFilters ? "chips catalog-filters" : "chips catalog-filters scroll"}>
           <button className={!cat && !flt ? 'on' : ''} onClick={() => { setCat(''); setFlt(''); }}>Semua</button>

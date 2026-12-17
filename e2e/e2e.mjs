@@ -997,6 +997,7 @@ try {
   // ---------- v1.13: panel kanan penuh, foto & deskripsi varian, add-on wajib abu-abu, thumbnail, filter, template, log ----------
   await A.goto(BASE + '/#/kasir');
   const mkPng = async (color) => Buffer.from(await A.evaluate((c) => { const cv = document.createElement('canvas'); cv.width = 640; cv.height = 480; const g = cv.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 640, 480); g.fillStyle = '#fff'; g.beginPath(); g.arc(320, 240, 120, 0, 7); g.fill(); return cv.toDataURL('image/png').split(',')[1]; }, color), 'base64');
+  await A.getByTestId('cart-open-wide').click();
   const side = await A.getByTestId('cart-side').boundingBox();
   assert(side && Math.round(side.x + side.width) === 1280 && Math.round(side.y) === 0 && Math.round(side.height) === 800 && (await A.getByTestId('cart-empty').isVisible()),
     `panel keranjang + pembayaran menempel di kanan dari atas sampai bawah layar (${Math.round(side.width)} × ${Math.round(side.height)} px), tampil walau keranjang kosong`);
@@ -1009,7 +1010,7 @@ try {
     'v1.18: server lebih baru → pita "Versi 9.9.9 tersedia" dengan tombol Muat ulang (versi web)');
   await A.getByTestId('update-later').click();
   await A.reload();
-  await A.getByTestId('cart-side').waitFor();
+  await A.getByTestId('cart-open-wide').click();
   await A.waitForTimeout(1500);
   assert((await A.getByTestId('update-banner').count()) === 0, 'v1.18: "Nanti" menunda tawaran versi yang sama 24 jam');
   await A.unroute('**/api/app-update');
@@ -1025,7 +1026,7 @@ try {
   assert((await A.getByTestId('cart-total').textContent()).includes('45.000'), 'v1.16: Item custom dari panel Keranjang masuk sebagai baris keranjang (Rp 45.000)');
   A.once('dialog', dialog => dialog.accept());
   await A.getByRole('button', { name: 'Kosongkan' }).click();
-  await A.getByTestId('cart-empty').waitFor();
+  await A.getByTestId('cart-side').waitFor({ state: 'hidden' });
   await A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).click();
   await cfg.getByRole('button', { name: /^Lace/ }).click();
   const wajibBtn = cfg.getByTestId('cfg-wajib').getByRole('button');

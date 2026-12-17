@@ -736,7 +736,7 @@ button.trow:hover, .trow.click:hover { background: #faf9fa }
 @media (min-width: 1024px) {
   html.kb-pos .main { padding-right: var(--cs-w) }
   .cart-side { width: var(--cs-w); border-radius: 0; border-width: 0 0 0 1px; z-index: 35; box-shadow: -18px 0 40px -34px rgba(43, 29, 42, .45); animation: none }
-  .cs-close, .cs-more, .cs-tag { display: none !important }
+  .cs-tag, .cart-side:not(.open) { display: none }
   .cs-head { padding-top: 18px }
 }
 @media (max-width: 1023px) {
