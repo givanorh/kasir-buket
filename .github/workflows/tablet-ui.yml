@@ -23,4 +23,12 @@ jobs:
         working-directory: server
       - run: npm install --no-save --no-package-lock playwright@1.56.1 && npx playwright install chromium
         working-directory: e2e
+      - run: node e2e/tablet.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulasi-tablet
+          path: e2e/shots/tablet/*.png
+          retention-days: 2
       - run: node e2e/e2e.mjs
+        if: always()

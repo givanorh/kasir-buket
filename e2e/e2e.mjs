@@ -764,9 +764,10 @@ try {
   assert(/Rp\s?10\.000/.test(rbD) && /1 transaksi/.test(rbD), `budget tersinkron antarperangkat: perangkat Admin melihat sisa Rp 10.000 (${rbD.replace(/\s+/g, ' ').trim()})`);
   await D.getByRole('button', { name: 'Lewati' }).click();
   await D.getByLabel('Nomor HP', { exact: true }).fill(spaced(phone.customer));
-  assert(await D.getByTestId('cust-found').count() === 0 && /tetap bisa dilanjutkan/.test(await D.locator('.field', { has: D.getByLabel('Nomor HP', { exact: true }) }).textContent()), 'nomor HP belum tersimpan: transaksi tetap bisa dilanjutkan');
+  assert(await D.getByTestId('cust-found').count() === 0 && /Nomor baru/.test(await D.locator('.field', { has: D.getByLabel('Nomor HP', { exact: true }) }).textContent()), 'nomor HP belum tersimpan: transaksi tetap bisa dilanjutkan');
   assert(/tidak mendapat poin/.test(await D.getByTestId('non-member').textContent()), 'bukan member: tidak dapat poin');
   await D.getByRole('button', { name: 'Uang pas' }).click();
+  assert(await D.getByTestId('btn-simpan').isEnabled(), 'Nomor baru dapat melanjutkan pembayaran tanpa mendaftar');
   await D.getByTestId('btn-simpan').click();
   const noNm = await D.getByTestId('order-no').textContent();
   assert(/tidak dicetak \(Ready/.test(await D.getByTestId('print-produksi').textContent()), 'transaksi Ready: hanya struk pelanggan, tiket produksi tidak dicetak');
