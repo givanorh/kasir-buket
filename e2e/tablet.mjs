@@ -97,9 +97,20 @@ try {
   await p.reload();
   await p.waitForSelector('nav.side');
   await tap('Tutup menu');
+  await id('cart-side').waitFor({ state: 'hidden' });
+  await id('cart-open-wide').tap();
+  await id('cart-empty').waitFor();
+  const openWidth = await p.locator('.pos .grid').evaluate(el => el.clientWidth);
+  assert.ok(openWidth < dims.width);
+  await tap('Tutup keranjang');
+  await id('cart-side').waitFor({ state: 'hidden' });
   await p.getByText('Boneka Jumbo · Cello', {exact: true}).tap();
   await id('btn-bayar').tap();
   await id('cust-name').fill('Simulasi');
+  await tap('Tutup keranjang');
+  await id('cart-side').waitFor({ state: 'hidden' });
+  await id('cart-open-wide').tap();
+  assert.equal(await id('cust-name').inputValue(), 'Simulasi');
   await p.getByRole('radio', { name: 'Ambil nanti' }).tap();
   await p.locator('.due-open').tap();
   assert.equal(await p.locator('.due-order').count(), 4);
@@ -148,7 +159,7 @@ try {
   assert.equal(orders, 5);
   await ctx.setOffline(false);
   await id('btn-baru').tap();
-  await id('cart-empty').waitFor();
+  await id('cart-side').waitFor({ state: 'hidden' });
   console.log('OK Hari ini, draf, DP, metode lain, uang pas, dua ketukan offline menghasilkan satu pesanan');
   const overflows = [];
   for (const [width, height] of [[1100,622],[688,1024],[390,800],[1023,622],[1024,622],[1280,800]]) {
