@@ -26,6 +26,12 @@ async function fakeFetch(url, init = {}) {
     assert.deepEqual(body.coordinates[0], [98.4497, 3.7536], 'urutan koordinat ORS = [lng, lat]');
     return resp(200, { routes: [{ summary: { distance: 7380, duration: 840 } }] });
   }
+  if (url.startsWith('https://maps.app.goo.gl/')) return { status: 302, ok: false, headers: { get: (k) => (k === 'location' ? 'https://www.google.com/maps/place/Ridho+Store,+Jl.+Jend.+Sudirman+No.38,+Perdamaian,+Kec.+Stabat,+Kabupaten+Langkat,+Sumatera+Utara+20811/data=!4m2!3m1!1s0x30372b0030871ead:0xd482143ea8610362' : null) }, json: async () => ({}), text: async () => '' };
+  if (url.startsWith('http://ors.test/geocode/search')) return resp(200, { features: [] });
+  if (url.startsWith('http://nominatim.test/search')) {
+    const q = new URL(url).searchParams.get('q');
+    return resp(200, /^Perdamaian, Stabat/.test(q) ? [{ lat: '3.7500355', lon: '98.4745477', display_name: 'Perdamaian, Stabat' }] : []);
+  }
   if (url.startsWith('http://osrm.test/route/v1/driving/')) {
     if (orsMode === 'down') return resp(503, {});
     return resp(200, { code: 'Ok', routes: [{ distance: 9120 }] });
@@ -45,7 +51,7 @@ before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kb-notif-'));
   ({ server: srv, store, notifier } = createServer({
     dataDir: dir, staticDir: path.join(dir, 'none'), noBackup: true, noNotifyTimer: true, notifyDelayMs: 0,
-    now: () => clock, fetch: fakeFetch, orsUrl: 'http://ors.test', osrmUrl: 'http://osrm.test',
+    now: () => clock, fetch: fakeFetch, orsUrl: 'http://ors.test', osrmUrl: 'http://osrm.test', nominatimUrl: 'http://nominatim.test', geocodePause: 0,
     sendMail: async (cfg, msg) => { if (failNext > 0) { failNext--; throw new Error('SMTP sementara gagal'); } mails.push({ cfg, ...msg }); },
   }));
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
@@ -196,12 +202,30 @@ test('rute: tanpa kunci → OSRM; dengan kunci → OpenRouteService; kuota habis
   orsMode = 'quota';
   r = await json('POST', '/api/geo/route', { from, to }, kasir);
   assert.equal(r.body.source, 'osrm');
+  assert.match(r.body.orsError, /Kuota harian OpenRouteService habis/, 'v1.17: alasan ORS gagal dikirim ke kasir');
   orsMode = 'down';
   r = await json('POST', '/api/geo/route', { from, to }, kasir);
   assert.equal(r.status, 502);
   assert.match(r.body.error, /manual/);
   orsMode = 'ok';
   assert.equal((await json('POST', '/api/geo/route', { from: { lat: 99, lng: 0 }, to }, kasir)).status, 400);
+});
+
+test('v1.17: /api/geo/expand — link tempat tanpa pin → geocoding alamat di sekitar toko (perkiraan); di luar radius → 422', async () => {
+  const toko = { lat: 3.7553, lng: 98.4486 };
+  const r = await json('POST', '/api/geo/expand', { url: 'https://maps.app.goo.gl/g2Tgz6knTepJDx2J8?g_st=ac', ref: toko, maxKm: 60 }, kasir);
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.body.lat, r.body.lng, r.body.exact, r.body.matched], [3.7500355, 98.4745477, false, 'Perdamaian, Stabat, Kabupaten Langkat']);
+  const far = await json('POST', '/api/geo/expand', { url: 'https://maps.app.goo.gl/g2Tgz6knTepJDx2J8', ref: { lat: -6.2, lng: 106.8 }, maxKm: 60 }, kasir);
+  assert.equal(far.status, 422);
+  assert.match(far.body.error, /tanpa titik pin/);
+  // aplikasi lama tanpa ref: server memakai lokasi cabang
+  const outs = store.db.prepare("SELECT id, data FROM records WHERE c = 'outlets'").all();
+  await push([{ c: 'outlets', id: outs[0].id, patch: { location: toko } }], owner);
+  const old = await json('POST', '/api/geo/expand', { url: 'https://maps.app.goo.gl/g2Tgz6knTepJDx2J8' }, kasir);
+  assert.deepEqual([old.status, old.body.exact, old.body.lat], [200, false, 3.7500355], 'APK lama tetap aman: geocoding dibatasi radius cabang');
+  const pin = await json('POST', '/api/geo/expand', { url: 'https://www.google.com/maps/place/Ridho+Store/@3.7504337,98.4619406,1427m/data=!3m1!1e3!4m6!3m5!8m2!3d3.7504337!4d98.4619406', ref: toko }, kasir);
+  assert.deepEqual([pin.body.lat, pin.body.lng, pin.body.exact], [3.7504337, 98.4619406, true]);
 });
 
 test('MIME undangan: text/plain + text/calendar;method + lampiran .ics; baris ICS ≤ 75 oktet', () => {

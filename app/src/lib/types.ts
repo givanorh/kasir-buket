@@ -47,7 +47,9 @@ export interface PettyAnchor { opening: number; at: string; by?: string }
 /** produk = Σ qty × modal; belanja = Σ belanja bahan periode (metode periodik); gabungan = keduanya dijumlah. */
 export type HppMethod = 'produk' | 'belanja' | 'gabungan';
 
-export interface DeliveryCfg { rate: number; min: number; round: number }
+/** pin = koordinat tepat; alamat = perkiraan dari geocoding alamat di link */
+export type PointSource = 'pin' | 'alamat';
+export interface DeliveryCfg { rate: number; min: number; round: number; /** v1.17: radius layanan, km garis lurus dari cabang */ max_km?: number }
 export interface LoyaltyCfg {
   enabled: boolean;
   earn_per: number; // tiap Rp ini (setelah diskon, tanpa ongkir) = earn_points poin
@@ -159,7 +161,7 @@ export interface Order extends Base {
   source?: 'app' | 'kasirpintar';
   florist?: string; // nama perangkai yang ditunjuk (tampil di tiket & notifikasi)
   florist_id?: string | null; // v1.10: akun perangkai yang ditunjuk; hanya akun ini yang boleh mengubah antri/dirangkai
-  delivery?: { input: string; lat: number; lng: number; km: number; km_source: 'ors' | 'osrm' | 'estimasi' | 'manual'; rate: number; min: number } | null;
+  delivery?: { input: string; lat: number; lng: number; km: number; km_source: 'ors' | 'osrm' | 'estimasi' | 'manual'; rate: number; min: number; /** v1.17: asal titik */ point_source?: PointSource } | null;
   manual_discount?: number;
   points_earned?: number;
   points_redeemed?: number;

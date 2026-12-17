@@ -8,18 +8,23 @@ const pair = (a: string, b: string): LatLng | null => {
   return okLat(lat) && okLng(lng) ? { lat, lng } : null;
 };
 
-/** Koordinat di dalam URL/teks Google Maps. Urutan prioritas: titik tempat (!3d!4d) > parameter q/query/ll > @tengah peta > teks "lat, lng". */
+/**
+ * Koordinat PIN di dalam URL/teks Google Maps. Urutan: titik tempat (!3d!4d) > parameter q/query/ll > geo: > teks "lat, lng".
+ * v1.17: "@lat,lng" (tengah tampilan peta) tidak dipakai lagi, karena bukan lokasi pelanggan.
+ */
 export function coordsFromText(text: string): LatLng | null {
-  const s = decodeURIComponent(String(text || '')).replace(/\s+/g, ' ');
+  let s = String(text || '');
+  try { s = decodeURIComponent(s); } catch { /* biarkan */ }
+  s = s.replace(/\s+/g, ' ');
   const pats = [
     /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,
-    /[?&](?:q|query|ll|sll|center|destination|daddr)=(?:loc:)?(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/,
-    /@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/,
+    /[?&](?:q|query|ll|sll|destination|daddr)=(?:loc:)?(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/,
     /^geo:(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/,
     /^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/,
     /(?:^|[^\d.])(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})(?:[^\d]|$)/,
   ];
-  for (const p of pats) {
+  // URL: hanya pola pin; pola "angka, angka" bebas akan ikut menangkap @tengah peta di dalam URL
+  for (const p of /https?:\/\//i.test(s) ? pats.slice(0, 2) : pats) {
     const m = s.match(p);
     if (m) { const r = pair(m[1], m[2]); if (r) return r; }
   }
@@ -120,3 +125,23 @@ export function parseLocalInput(input: string, ref?: LatLng | null): (LatLng & {
 }
 
 export const isShortMapsLink = (t: string) => /https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/kgs)\//i.test(t);
+
+/** Tautan untuk membuka titik di Google Maps (diperiksa kasir). */
+export const mapsLink = (p: LatLng) => `https://www.google.com/maps?q=${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
+
+export interface RouteCheck { ok: boolean; reasons: string[]; straightKm: number }
+/**
+ * v1.17 pengaman ongkir. Titik di luar radius layanan (garis lurus) ditolak sebelum rute dihitung;
+ * jarak rute > radius atau > 3 × garis lurus (dan > 5 km) harus dikonfirmasi kasir sebelum ongkir dipakai.
+ */
+export function routeCheck(from: LatLng, to: LatLng, roadKm: number | null, maxKm = 60): RouteCheck {
+  const straightKm = haversineKm(from, to);
+  const reasons: string[] = [];
+  const f = (x: number) => x.toLocaleString('id-ID', { maximumFractionDigits: 1 });
+  if (straightKm > maxKm) reasons.push(`titik berjarak ${f(straightKm)} km garis lurus dari toko, di luar radius layanan ${f(maxKm)} km`);
+  if (roadKm != null && straightKm <= maxKm) {
+    if (roadKm > maxKm * 1.5) reasons.push(`jarak rute ${f(roadKm)} km melebihi ${f(maxKm * 1.5)} km (1,5 × radius layanan)`);
+    else if (roadKm > 5 && roadKm > straightKm * 3) reasons.push(`jarak rute ${f(roadKm)} km lebih dari 3 × garis lurus ${f(straightKm)} km (rute memutar atau titik salah)`);
+  }
+  return { ok: !reasons.length, reasons, straightKm };
+}

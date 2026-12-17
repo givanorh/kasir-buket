@@ -18,6 +18,8 @@ export interface ThermalPrinterPlugin {
   shareImage(o: { data: string; name: string; text?: string }): Promise<void>;
   /** v1.14: cetak gambar (base64 PNG) satu halaman berukuran widthMm × heightMm lewat layanan cetak Android */
   printImage(o: { data: string; name?: string; widthMm: number; heightMm: number }): Promise<void>;
+  /** v1.17: buka link Google Maps di WebView tersembunyi, tunggu JavaScript Google menulis pin (!3d…!4d…) ke URL */
+  resolveMapsUrl(o: { url: string; timeoutMs?: number }): Promise<{ lat: number; lng: number; url: string }>;
 }
 export const ThermalPrinter = registerPlugin<ThermalPrinterPlugin>('ThermalPrinter');
 

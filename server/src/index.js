@@ -18,13 +18,13 @@ import { fileURLToPath } from 'node:url';
 import { openDb, backup, snapshot } from './db.js';
 import { hashPassword, verifyPassword, signToken, verifyToken, createLimiter, sealPassword, openPassword } from './auth.js';
 import { sendMail } from './smtp.js';
-import { expandMapsUrl, roadDistanceKm, orsDistanceKm } from './geo.js';
+import { expandMapsUrl, roadDistanceKm, orsDistanceKm, geocodeNear } from './geo.js';
 import { createNotifier } from './notify.js';
 import { createEventSync, KINDS as EV_KINDS } from './evsync.js';
 import { createLogger } from './log.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '1.15.0';
+export const VERSION = '1.17.0';
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const ROLES = ['owner', 'kasir', 'perangkai'];
@@ -116,6 +116,7 @@ export function createServer(opts = {}) {
   const fetchFn = opts.fetch || fetch;
   const osrmBase = opts.osrmUrl || process.env.OSRM_URL || 'https://router.project-osrm.org';
   const orsBase = opts.orsUrl || process.env.ORS_URL || 'https://api.openrouteservice.org';
+  const nominatimBase = opts.nominatimUrl || process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org';
   const sseClients = new Set();
 
   const q = {
@@ -457,9 +458,10 @@ export function createServer(opts = {}) {
     const errors = [];
     if (key) {
       try { return { ...(await orsDistanceKm(from, to, { fetchFn, key, base: orsBase })), source: 'ors' }; }
-      catch (e) { if (e.status === 400) throw e; errors.push(e.message); }
-    }
-    try { return { km: await roadDistanceKm(from, to, { fetchFn, base: osrmBase }), source: 'osrm' }; }
+      catch (e) { if (e.status === 400) throw e; errors.push(e.message); log.warn('ongkir', 'OpenRouteService gagal, pakai OSRM', e.message); }
+    } else errors.push('kunci OpenRouteService belum diisi');
+    // v1.17: alasan ORS gagal ikut dikirim ke kasir (sebelumnya hanya terlihat label "OSRM, cadangan")
+    try { return { km: await roadDistanceKm(from, to, { fetchFn, base: osrmBase }), source: 'osrm', orsError: errors[0] || '' }; }
     catch (e) { if (e.status === 400) throw e; errors.push(`OSRM: ${e.message}`); }
     throw new HttpError(502, `Rute jalan tidak dapat dihitung (${errors.join('; ')}). Isi jarak km secara manual.`);
   }
@@ -1072,7 +1074,24 @@ export function createServer(opts = {}) {
       }
       if (route === 'POST /api/geo/expand') {
         const b = await readJson(req);
-        try { return send(res, 200, await expandMapsUrl(b.url, fetchFn)); } catch (e) { throw new HttpError(e.status || 502, e.status ? e.message : 'Google Maps tidak dapat dihubungi dari server'); }
+        let r;
+        try { r = await expandMapsUrl(b.url, fetchFn); } catch (e) { throw new HttpError(e.status || 502, e.status ? e.message : 'Google Maps tidak dapat dihubungi dari server'); }
+        if (Number.isFinite(r.lat)) return send(res, 200, { lat: r.lat, lng: r.lng, exact: true });
+        // v1.17: link tempat/alamat tanpa pin → geocoding alamat di sekitar toko (perkiraan)
+        const radiusKm = Math.min(200, Math.max(5, Number(b.maxKm) || 60));
+        // aplikasi lama (≤ v1.16) tidak mengirim ref: pakai lokasi cabang akun, lalu cabang pertama yang berlokasi
+        if (!b.ref) {
+          const outs = q.listRec.all('outlets').map((x) => ({ id: x.id, ...JSON.parse(x.data) })).filter((o) => o.location && Number.isFinite(Number(o.location.lat)));
+          b.ref = (outs.find((o) => o.id === user.outlet_id) || outs[0])?.location || null;
+        }
+        let g = null;
+        try { g = await geocodeNear(r.query, b.ref, { fetchFn, orsKey: geoConfig().orsKey, orsBase, nominatimBase, radiusKm, pause: opts.geocodePause ?? 1100 }); }
+        catch (e) { if (e.status === 400) throw new HttpError(400, e.message); log.warn('ongkir', 'Geocoding alamat gagal', e.message); }
+        if (!g) {
+          log.warn('ongkir', 'Alamat dari link tidak ditemukan', r.query.slice(0, 160));
+          throw new HttpError(422, `Link ini berisi alamat/tempat tanpa titik pin ("${r.query.slice(0, 90)}"), dan alamatnya tidak ditemukan dalam radius ${radiusKm} km dari toko. Minta pelanggan mengirim pin (Bagikan lokasi), atau isi jarak km manual.`);
+        }
+        return send(res, 200, { lat: g.lat, lng: g.lng, exact: false, query: r.query, matched: g.query, label: g.label, geocoder: g.source });
       }
       if (route === 'POST /api/geo/route') {
         const b = await readJson(req);

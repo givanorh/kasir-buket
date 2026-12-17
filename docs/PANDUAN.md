@@ -358,6 +358,22 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 2. **Urutan membuang data uji lalu memuat ulang dari Kasir Pintar**: (1) Hapus transaksi pada rentang yang salah; (2) ekspor ulang dari Kasir Pintar (bagian 6); (3) Pengaturan › Impor Kasir Pintar. Impor memakai ID dari nomor struk, jadi transaksi yang sama menghidupkan kembali baris yang sudah dihapus dan tidak digandakan. Impor sendiri tidak pernah menghapus.
 3. **Catatan**: pembatalan (void) dari Produksi tetap ada untuk koreksi satu pesanan dan meninggalkan jejak berlabel Batal di Riwayat. Hapus massal tidak meninggalkan jejak selain cadangan dan log.
 
+## 8n. Fitur Versi 1.16 (Item custom di panel Keranjang)
+
+- Tombol **Item custom** pindah dari bilah pencarian Kasir ke kepala panel **Keranjang** (sebelah tombol Kosongkan).
+- Item custom adalah baris sekali jual: nama, harga, potongan, HPP, dan catatan diketik manual. Baris ini hanya masuk ke transaksi yang sedang berjalan dan tidak disimpan ke menu Produk, sehingga tidak muncul di pencarian Kasir. Barang yang dijual berulang ditambahkan lewat menu **Produk**.
+- HP/tablet tegak: saat keranjang kosong muncul label **Keranjang kosong · Item custom** di bawah layar.
+
+## 8o. Fitur Versi 1.17 (ongkir aman)
+
+- **Penyebab ongkir jutaan (17 Des 2026)**: link Google Maps jenis "tempat" (mis. dibagikan dari kartu toko/alamat) tidak memuat koordinat. Versi lama memakai titik tengah peta yang ditentukan Google dari lokasi IP server; sejak server pindah ke VPS titik itu jatuh di Jawa sehingga rute 1.912 km. Versi 1.17 tidak pernah memakai titik tengah peta.
+- **APK (tablet/HP)**: link tempat dibuka diam-diam di peramban tersembunyi selama ≤ 15 detik sampai Google menulis titik pin; hasilnya tepat.
+- **Web (PC) atau bila cara di atas gagal**: alamat di dalam link dicari (geocoding) dalam radius layanan dari toko. Hasilnya ditandai **Titik PERKIRAAN (±1–2 km)**; periksa lewat tautan **Lihat di peta**.
+- **Radius layanan** (Pengaturan › Promo, poin & ongkir › Ongkir, bawaan 60 km garis lurus): titik di luar radius ditolak, ongkir tetap 0.
+- **Rute janggal** (lebih dari 1,5 × radius, atau lebih dari 3 × garis lurus untuk rute > 5 km): ongkir tidak diisi sampai kasir menekan **Saya sudah cek, pakai X km**.
+- Bila ongkir memakai OSRM (cadangan), alasan OpenRouteService gagal ditampilkan di bawah rincian ongkir dan dicatat di log server (`[ongkir]`).
+- Cara manual yang selalu tepat: buka link di peramban, tunggu peta tampil, salin alamat lengkap di bilah alamat (memuat `!3d…!4d…`), tempel ke kolom Titik antar.
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.

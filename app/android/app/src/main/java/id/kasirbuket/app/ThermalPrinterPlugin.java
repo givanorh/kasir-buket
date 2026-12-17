@@ -25,6 +25,14 @@ import android.net.Uri;
 import android.os.Build;
 import android.util.Base64;
 import android.view.WindowManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
 import androidx.core.content.FileProvider;
 
@@ -47,6 +55,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Cetak mentah (ESC/POS) ke printer thermal:
@@ -343,5 +353,129 @@ public class ThermalPrinterPlugin extends Plugin {
                 }
             }
         });
+    }
+
+    // ---------- v1.17: titik pin dari link Google Maps ----------
+    // Link tempat (maps.app.goo.gl → /maps/place/<alamat>/data=…) tidak memuat koordinat; pin baru ditulis ke URL
+    // oleh JavaScript Google setelah halaman berjalan. Server tidak menjalankan JavaScript, jadi di APK link dibuka
+    // di WebView tersembunyi dan URL-nya dipantau sampai memuat !3d<lat>!4d<lng>.
+    private static final Pattern PIN = Pattern.compile("!3d(-?\\d{1,2}\\.\\d+)!4d(-?\\d{1,3}\\.\\d+)");
+    private static final Pattern START_HOST = Pattern.compile("^(maps\\.app\\.goo\\.gl|goo\\.gl|g\\.co|((maps|www)\\.)?google\\.(com|co\\.id|com\\.[a-z]{2}|co\\.[a-z]{2}|[a-z]{2}))$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern NAV_HOST = Pattern.compile("(^|\\.)(google\\.[a-z.]+|goo\\.gl|g\\.co|gstatic\\.com)$", Pattern.CASE_INSENSITIVE);
+    private static final String DESKTOP_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+
+    private static double[] pinOf(String url) {
+        if (url == null) return null;
+        String u = url;
+        try { u = java.net.URLDecoder.decode(url, "UTF-8"); } catch (Exception ignored) { /* pakai apa adanya */ }
+        Matcher m = PIN.matcher(u);
+        if (!m.find()) return null;
+        double lat = Double.parseDouble(m.group(1)), lng = Double.parseDouble(m.group(2));
+        if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+        return new double[] { lat, lng };
+    }
+
+    @PluginMethod
+    public void resolveMapsUrl(final PluginCall call) {
+        final String url = call.getString("url", "");
+        Integer t = call.getInt("timeoutMs", 15000);
+        final int timeout = Math.max(3000, Math.min(30000, t == null ? 15000 : t));
+        final Uri start = Uri.parse(url == null ? "" : url.trim());
+        final String scheme = start.getScheme();
+        if (start.getHost() == null || !("https".equals(scheme) || "http".equals(scheme)) || !START_HOST.matcher(start.getHost()).matches()) {
+            call.reject("Hanya link Google Maps yang didukung");
+            return;
+        }
+        final double[] direct = pinOf(start.toString());
+        if (direct != null) { call.resolve(pinResult(direct, start.toString())); return; }
+        final Activity act = getActivity();
+        if (act == null) { call.reject("Aplikasi tidak aktif"); return; }
+        act.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                final ViewGroup root = (ViewGroup) act.findViewById(android.R.id.content);
+                final WebView wv = new WebView(act);
+                final Handler h = new Handler(Looper.getMainLooper());
+                final boolean[] done = { false };
+                final Runnable[] poll = new Runnable[1];
+                final Runnable cleanup = new Runnable() {
+                    @Override
+                    public void run() {
+                        h.removeCallbacksAndMessages(null);
+                        try { wv.stopLoading(); } catch (Exception ignored) { }
+                        try { if (root != null) root.removeView(wv); } catch (Exception ignored) { }
+                        try { wv.destroy(); } catch (Exception ignored) { }
+                    }
+                };
+                final UrlCheck check = new UrlCheck() {
+                    @Override
+                    public void accept(String current) {
+                        if (done[0]) return;
+                        double[] p = pinOf(current);
+                        if (p == null) return;
+                        done[0] = true;
+                        cleanup.run();
+                        call.resolve(pinResult(p, current));
+                    }
+                };
+                WebSettings s = wv.getSettings();
+                s.setJavaScriptEnabled(true);
+                s.setDomStorageEnabled(true);
+                s.setUserAgentString(DESKTOP_UA);
+                wv.setAlpha(0f);
+                wv.setClickable(false);
+                wv.setFocusable(false);
+                wv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                wv.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                        Uri u = req.getUrl();
+                        String sc = u.getScheme();
+                        // intent://, comgooglemaps:// dll. tidak dibuka (jangan lempar pengguna ke aplikasi lain)
+                        if (!("https".equals(sc) || "http".equals(sc)) || u.getHost() == null || !NAV_HOST.matcher(u.getHost()).find()) return true;
+                        check.accept(u.toString());
+                        return false;
+                    }
+                    @Override
+                    public void doUpdateVisitedHistory(WebView view, String current, boolean isReload) {
+                        check.accept(current);
+                    }
+                    @Override
+                    public void onPageFinished(WebView view, String current) {
+                        check.accept(current);
+                    }
+                });
+                if (root != null) root.addView(wv, 0, new ViewGroup.LayoutParams(720, 1280));
+                poll[0] = new Runnable() {
+                    @Override
+                    public void run() {
+                        if (done[0]) return;
+                        check.accept(wv.getUrl());
+                        if (!done[0]) h.postDelayed(poll[0], 400);
+                    }
+                };
+                h.postDelayed(poll[0], 400);
+                h.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (done[0]) return;
+                        done[0] = true;
+                        cleanup.run();
+                        call.reject("Titik pin tidak muncul dari link dalam " + (timeout / 1000) + " detik");
+                    }
+                }, timeout);
+                wv.loadUrl(start.toString());
+            }
+        });
+    }
+
+    private interface UrlCheck { void accept(String url); }
+
+    private static JSObject pinResult(double[] p, String url) {
+        JSObject r = new JSObject();
+        r.put("lat", p[0]);
+        r.put("lng", p[1]);
+        r.put("url", url);
+        return r;
     }
 }

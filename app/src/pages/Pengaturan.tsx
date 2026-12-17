@@ -475,8 +475,11 @@ function PromoTab() {
             <Field label="Tarif per km"><MoneyInput value={D.rate} onChange={(rate) => setD({ rate })} /></Field>
             <Field label="Ongkir minimum"><MoneyInput value={D.min} onChange={(min) => setD({ min })} /></Field>
           </div>
-          <Field label="Pembulatan ke atas (Rp)">{numIn(D.round, (round) => setD({ round: Math.max(1, round) }), 'Pembulatan')}</Field>
-          <p className="calc">Ongkir = maks({rp(D.min)}, km × {rp(D.rate)}, dibulatkan ke atas {rp(D.round)}). km = jarak rute jalan kendaraan, dibulatkan ke atas 0,1 km.</p>
+          <div className="cols">
+            <Field label="Pembulatan ke atas (Rp)">{numIn(D.round, (round) => setD({ round: Math.max(1, round) }), 'Pembulatan')}</Field>
+            <Field label="Radius layanan (km garis lurus)" hint="Titik di luar radius ditolak">{numIn(D.max_km ?? 60, (max_km) => setD({ max_km: Math.min(200, Math.max(5, max_km || 60)) }), 'Radius layanan')}</Field>
+          </div>
+          <p className="calc">Ongkir = maks({rp(D.min)}, km × {rp(D.rate)}, dibulatkan ke atas {rp(D.round)}). km = jarak rute jalan kendaraan, dibulatkan ke atas 0,1 km. Pengaman: titik lebih dari {D.max_km ?? 60} km garis lurus dari cabang ditolak; rute lebih dari {Math.round((D.max_km ?? 60) * 1.5)} km atau lebih dari 3 × garis lurus harus dikonfirmasi kasir.</p>
         </section>
         <RouteKeyCard />
       </div>

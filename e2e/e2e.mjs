@@ -470,6 +470,13 @@ try {
   assert(/Titik awal ongkir: /.test(await A.getByTestId('ongkir-asal').textContent()), `titik awal ongkir ditampilkan: ${(await A.getByTestId('ongkir-asal').textContent()).trim()}`);
   const dpW = await A.getByTestId('dp-wajib').textContent();
   assert(/Rp\s?325\.000/.test(dpW) && /50% × Rp\s?650\.000/.test(dpW), `buket berharga dasar ≥ Rp 300.000 wajib DP 50%: 50% × 650.000 = 325.000 (${dpW.replace(/\s+/g, ' ').trim()})`);
+  // v1.17: titik ribuan km (kasus 17 Des 2026: rute 1.912,3 km → ongkir Rp 5.737.000) ditolak sebelum rute dihitung
+  await A.getByTestId('maps-input').fill('-6.2088, 106.8456');
+  await A.getByTestId('btn-ongkir').click();
+  await A.getByTestId('ongkir-warn').waitFor({ timeout: 20000 });
+  const farWarn = await A.getByTestId('ongkir-warn').textContent();
+  assert(/di luar radius layanan 60 km/.test(farWarn) && Number((await A.getByLabel('Ongkir').inputValue()).replace(/\D/g, '') || 0) === 0 && (await A.getByTestId('ongkir-pakai').count()) === 0,
+    `v1.17: titik di luar radius ditolak, ongkir tetap 0 (${farWarn.replace(/\s+/g, ' ').trim().slice(0, 90)}…)`);
   await A.getByTestId('maps-input').fill('3.80, 98.50');
   await A.getByTestId('btn-ongkir').click();
   await A.getByTestId('ongkir-calc').waitFor({ timeout: 20000 });
@@ -477,6 +484,8 @@ try {
   const fee = Number((await A.getByLabel('Ongkir').inputValue()).replace(/\D/g, ''));
   console.log('   ', calcText);
   assert(fee === 23000 && /7,4 km × Rp 3\.000 = Rp 22\.200 → dibulatkan Rp 23\.000/.test(calcText) && /OpenRouteService/.test(calcText), `ongkir rute jalan ORS: 7,38 km → 7,4 km × 3.000 = 22.200 → Rp ${fee.toLocaleString('id-ID')}`);
+  assert((await A.getByTestId('ongkir-warn').count()) === 0 && /pin dari link/.test(await A.getByTestId('ongkir-titik').textContent()) && /maps\?q=3\.800000,98\.500000/.test(await A.getByTestId('ongkir-peta').getAttribute('href')),
+    'v1.17: hasil ongkir menampilkan asal titik (pin) dan tautan "Lihat di peta"');
   const orsCall = routeCalls.find((c) => c.url === '/v2/directions/driving-car');
   assert(orsCall && orsCall.auth === 'eyJvcmciOiJ1amkta3VuY2ktb3JzLTEyMzQ1Njc4OTAifQ==' && JSON.parse(orsCall.body).coordinates[1][0] === 98.5, 'server memanggil OpenRouteService dengan kunci & koordinat [lng, lat]');
   await A.getByLabel('Nama penerima').fill('Dewi');
@@ -942,6 +951,18 @@ try {
   const side = await A.getByTestId('cart-side').boundingBox();
   assert(side && Math.round(side.x + side.width) === 1280 && Math.round(side.y) === 0 && Math.round(side.height) === 800 && (await A.getByTestId('cart-empty').isVisible()),
     `panel keranjang + pembayaran menempel di kanan dari atas sampai bawah layar (${Math.round(side.width)} × ${Math.round(side.height)} px), tampil walau keranjang kosong`);
+  // v1.16: Item custom pindah dari bilah pencarian ke kepala panel Keranjang
+  assert((await A.locator('.pos-search').getByRole('button', { name: /Item custom/ }).count()) === 0 && await A.getByTestId('btn-item-custom').isVisible(),
+    'v1.16: tombol Item custom tidak lagi di layar utama, tampil di kepala panel Keranjang (walau keranjang kosong)');
+  await A.getByTestId('btn-item-custom').click();
+  const icm = A.locator('.modal').filter({ hasText: 'Item custom' });
+  await icm.getByRole('textbox').first().fill('Buket kustom uji');
+  await icm.locator('input').nth(2).fill('45000');
+  await icm.getByRole('button', { name: 'Simpan' }).click();
+  await A.getByTestId('cart-line').filter({ hasText: 'Buket kustom uji' }).waitFor();
+  assert((await A.getByTestId('cart-total').textContent()).includes('45.000'), 'v1.16: Item custom dari panel Keranjang masuk sebagai baris keranjang (Rp 45.000)');
+  await A.getByRole('button', { name: 'Kosongkan' }).click();
+  await A.getByTestId('cart-empty').waitFor();
   await A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).click();
   await cfg.getByRole('button', { name: /^Lace/ }).click();
   const wajibBtn = cfg.getByTestId('cfg-wajib').getByRole('button');
@@ -1002,10 +1023,10 @@ try {
   await A.getByRole('radio', { name: 'Log server' }).click();
   await A.getByTestId('log-baris').waitFor();
   const errLines = await A.getByTestId('log-baris').textContent();
-  assert(/ERROR \[aplikasi\] .*uji galat e2e/.test(errLines) && /vano v1\.1[345]\.0/.test(errLines), 'galat JavaScript di perangkat kasir tercatat di log server (ERROR [aplikasi], akun & versi aplikasi)');
+  assert(/ERROR \[aplikasi\] .*uji galat e2e/.test(errLines) && /vano v1\.1[34567]\.0/.test(errLines), 'galat JavaScript di perangkat kasir tercatat di log server (ERROR [aplikasi], akun & versi aplikasi)');
   await A.getByRole('radio', { name: 'Semua' }).click();
   await A.getByTestId('log-baris').getByText(/\[sync\] Push vano/).first().waitFor();
-  assert(/INFO  \[proses\] Kasir Buket server v1\.1[345]\.0 berjalan/.test(await A.getByTestId('log-baris').textContent()), 'log harian memuat start server, kiriman data, dan galat');
+  assert(/INFO  \[proses\] Kasir Buket server v1\.1[34567]\.0 berjalan/.test(await A.getByTestId('log-baris').textContent()), 'log harian memuat start server, kiriman data, dan galat');
   await A.screenshot({ path: path.join(SHOTS, '33-log-server.png') });
   const logFile = fs.readdirSync(path.join(dataDir, 'logs'));
   assert(logFile.length === 1 && /^server-\d{4}-\d{2}-\d{2}\.log$/.test(logFile[0]), `berkas log harian di DATA_DIR/logs: ${logFile[0]}`);

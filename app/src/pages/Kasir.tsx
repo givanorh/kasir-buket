@@ -6,20 +6,25 @@ import { db, getMeta, setMeta } from '../lib/db';
 import { cartTotals, minDownPayment, pointsEarned, scheduledQtyOn } from '../lib/calc';
 import { addDays, dayKey, fmtDate, fmtTime, fromLocalInput, memberNo, num, rp, toLocalInput } from '../lib/format';
 import { activeOutletId, activeShift, checkout, getDeviceConfig, newId, openShift, save, stockLevels, type CheckoutInput, type DeviceConfig } from '../lib/store';
-import { printOrder, stationHealth, type PrintResult } from '../lib/print';
+import { printOrder, stationHealth, ThermalPrinter, type PrintResult } from '../lib/print';
 import { notify, rowsFromItems, rpS, shareCart, shareDoc, SHARE_FOOTER, storeHeader } from '../lib/share';
 import { buildStruk, buildTiket } from '../lib/print/receipts';
 import { pickSurvey, storeCfg } from '../lib/settings';
 import { budgetLeft, monthKey, monthStartIso, reviewTiers, reviewUsage, tierOffer } from '../lib/review';
-import { api, useSession } from '../lib/session';
-import { deliveryFee, isShortMapsLink, parseLocalInput, type LatLng } from '../lib/geo';
+import { api, isNative, useSession } from '../lib/session';
+import { deliveryFee, isShortMapsLink, mapsLink, parseLocalInput, routeCheck, type LatLng } from '../lib/geo';
 import { Badge, Field, Modal, MoneyInput, Seg, toast } from '../components/ui';
 import { Icon } from '../components/icons';
 import { ReceiptPreview } from '../components/ReceiptPreview';
 import { useFlorists } from '../lib/staff';
-import type { Fulfillment, Order, OrderItem, Product, Settings } from '../lib/types';
+import type { Fulfillment, Order, OrderItem, PointSource, Product, Settings } from '../lib/types';
 import { bestSellers, DEFAULT_FILTERS, filterHit, groupThumb, groupsOf, isSellable, photoOf, rentalDueBack, rentalFee, rentalKampus, type CatalogProduct, type KasirFilter } from '../lib/catalog';
 import { Configurator } from '../components/Configurator';
+
+// v1.17: asal titik antar (pin tepat / perkiraan dari alamat) dan alasan ORS gagal, ditampilkan ke kasir
+type GeoMeta = { pointSource?: PointSource; label?: string; orsError?: string };
+type GeoState = GeoMeta & { point: LatLng | null; km: number; source: 'ors' | 'osrm' | 'manual'; minutes?: number };
+const g2 = (km: number) => km.toLocaleString('id-ID', { maximumFractionDigits: 1 });
 
 const TINTS = ['#f3dfe6', '#e3ece5', '#efe6dc', '#e2e6f1', '#ece3f0', '#f2ecd8'];
 
@@ -169,7 +174,7 @@ export default function Kasir() {
         </div>
       )}
       <div className="cs-list">
-        {!cart.length && !config && <div className="cs-empty" data-testid="cart-empty"><Icon name="bag" size={28} /><b>Keranjang kosong</b><span className="muted small">Pilih produk di sebelah kiri. Foto, deskripsi, dan pilihan varian tampil di sini.</span></div>}
+        {!cart.length && !config && <div className="cs-empty" data-testid="cart-empty"><Icon name="bag" size={28} /><b>Keranjang kosong</b><span className="muted small">Pilih produk di sebelah kiri. Foto, deskripsi, dan pilihan varian tampil di sini.</span><span className="muted small">Pesanan sekali jual yang tidak ada di daftar produk: pakai <b>Item custom</b> di atas.</span></div>}
         {cart.map((it, i) => {
           const lp = it.product_id ? products.find((x) => x.id === it.product_id) : undefined;
           // foto SKU; tanpa foto sendiri → thumbnail grup (sama dengan panel pemilih varian)
@@ -204,6 +209,7 @@ export default function Kasir() {
       <aside className={`cart-side ${drawer ? 'open' : ''} ${pay ? 'paying' : ''}`} aria-label="Keranjang dan pembayaran" data-testid="cart-side">
         <div className="cs-head">
           <h2>{pay ? 'Pembayaran' : 'Keranjang'} <span className="muted">{totals.qty} item</span></h2>
+          {!pay && <button className="btn ghost small" onClick={() => setCustom(true)} data-testid="btn-item-custom"><Icon name="plus" size={16} />Item custom</button>}
           {cart.length > 0 && !pay && <button className="btn ghost small" onClick={() => { setCart([]); setConfig(null); }}>Kosongkan</button>}
           <button className="icon-btn cs-close" onClick={() => setDrawer(false)} aria-label="Tutup keranjang"><Icon name="close" /></button>
         </div>
@@ -233,7 +239,6 @@ export default function Kasir() {
         {shift === null && <div className="note warn">Shift belum dibuka (akun owner tetap bisa berjualan). Rekap kas laci lebih akurat bila shift dibuka di menu <a href="#/shift">Shift</a>.</div>}
         <div className="pos-search">
           <div className="search"><Icon name="search" /><input placeholder="Cari buket atau kode" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-          <button className="btn" onClick={() => setCustom(true)}><Icon name="plus" size={18} />Item custom</button>
           <StationChip />
         </div>
         <div className="chips scroll">
@@ -285,11 +290,18 @@ export default function Kasir() {
               </div>
             );
           })}
-          {!list.length && !groupCards.length && <div className="empty">{activeF ? (activeF.kind === 'terlaris' ? 'Belum ada penjualan pada periode ini.' : 'Tidak ada produk yang cocok dengan filter ini.') : 'Belum ada produk. Tambahkan di menu Produk, atau pakai Item custom.'}</div>}
+          {!list.length && !groupCards.length && <div className="empty">{activeF ? (activeF.kind === 'terlaris' ? 'Belum ada penjualan pada periode ini.' : 'Tidak ada produk yang cocok dengan filter ini.') : 'Belum ada produk. Tambahkan di menu Produk, atau pakai Item custom di panel Keranjang.'}</div>}
         </div>
       </div>
 
       {createPortal(side, document.body)}
+      {!cart.length && !drawer && <div className="tag-wrap cs-tag">
+        <div className="cart-tag empty" data-testid="cart-tag-empty">
+          <button className="tag-open" onClick={() => setDrawer(true)} data-testid="cart-open-empty">
+            <span><span className="tag-count">Keranjang kosong</span><span className="tag-total" style={{ fontSize: 15 }}>Item custom</span></span>
+          </button>
+        </div>
+      </div>}
       {cart.length > 0 && <div className="tag-wrap cs-tag">
         <div className="cart-tag" data-testid="cart-tag">
           <button className="tag-open" onClick={() => setDrawer(true)} aria-expanded={drawer} data-testid="cart-open">
@@ -514,7 +526,9 @@ function Checkout({ items, engage, onClose, onDone, children }: { items: OrderIt
   const kampus = rentalKampus(items);
   const hasRental = items.some((i) => i.choice?.sewa);
   const ready = f.fulfillment === 'sekarang';
-  const [geo, setGeo] = useState<{ point: LatLng | null; km: number; source: 'ors' | 'osrm' | 'manual'; minutes?: number } | null>(null);
+  const [geo, setGeo] = useState<GeoState | null>(null);
+  // v1.17: hasil yang tertahan pengaman (di luar radius / rute janggal); ongkir tidak diisi sampai kasir memutuskan
+  const [geoCheck, setGeoCheck] = useState<(GeoMeta & { point: LatLng; reasons: string[]; km?: number; source?: 'ors' | 'osrm'; minutes?: number }) | null>(null);
   const [geoBusy, setGeoBusy] = useState(false);
   const [manualKm, setManualKm] = useState<string | null>(null); // terisi bila rute jalan gagal / kasir memilih isi km sendiri
   const [busy, setBusy] = useState(false);
@@ -563,8 +577,10 @@ function Checkout({ items, engage, onClose, onDone, children }: { items: OrderIt
   const rentalInvalid = hasRental && (!f.idType || !(f.idName.trim() || f.name.trim()));
   const invalid = rentalInvalid || (needCustomer && !f.name.trim()) || (f.fulfillment !== 'sekarang' && !dueIso) || (f.payType === 'dp' && (f.dp <= 0 || f.dp >= t.total)) || shortCash || dpBlock;
 
-  const applyKm = (km: number, source: 'ors' | 'osrm' | 'manual', point: LatLng | null, minutes?: number) => {
-    setGeo({ point, km, source, minutes });
+  const maxKm = cfg.delivery.max_km ?? 60;
+  const applyKm = (km: number, source: 'ors' | 'osrm' | 'manual', point: LatLng | null, minutes?: number, meta: GeoMeta = {}) => {
+    setGeoCheck(null);
+    setGeo({ point, km, source, minutes, ...meta });
     const one = deliveryFee(km, cfg.delivery).fee;
     setF((x) => ({ ...x, fee: hasRental ? rentalFee(one, kampus) : one }));
   };
@@ -580,16 +596,44 @@ function Checkout({ items, engage, onClose, onDone, children }: { items: OrderIt
     if (!input) return;
     setGeoBusy(true);
     let point: LatLng | null = null;
+    const meta: GeoMeta = { pointSource: 'pin' };
+    setGeoCheck(null);
     try {
       const ref = outlet?.location || null;
-      point = parseLocalInput(input, ref);
-      if (!point && (isShortMapsLink(input) || /^https?:\/\//i.test(input))) point = await api<LatLng>('/api/geo/expand', { body: { url: input }, timeout: 20000 });
-      if (!point) throw new Error('Titik tidak terbaca. Tempel link Google Maps, Plus Code (mis. VP3+PR Stabat), atau koordinat.');
       if (!ref) throw new Error('Lokasi toko belum diatur. Owner: Pengaturan › Toko & cabang › Lokasi toko.');
+      point = parseLocalInput(input, ref);
+      if (!point && (isShortMapsLink(input) || /^https?:\/\//i.test(input))) {
+        // v1.17 (APK): link dibuka di WebView tersembunyi; JavaScript Google menulis pin tepat ke URL
+        if (isNative()) {
+          try { const n = await ThermalPrinter.resolveMapsUrl({ url: input, timeoutMs: 15000 }); if (Number.isFinite(n?.lat) && Number.isFinite(n?.lng)) point = { lat: n.lat, lng: n.lng }; }
+          catch { /* lanjut ke server (geocoding alamat) */ }
+        }
+        if (!point) {
+          const x = await api<LatLng & { exact: boolean; matched?: string }>('/api/geo/expand', { body: { url: input, ref, maxKm }, timeout: 30000 });
+          point = { lat: x.lat, lng: x.lng };
+          if (!x.exact) { meta.pointSource = 'alamat'; meta.label = x.matched || ''; }
+        }
+      }
+      if (!point) throw new Error('Titik tidak terbaca. Tempel link Google Maps, Plus Code (mis. VP3+PR Stabat), atau koordinat.');
+      // pengaman 1: titik di luar radius layanan → rute tidak dihitung
+      const pre = routeCheck(ref, point, null, maxKm);
+      if (!pre.ok) {
+        setGeo(null); setManualKm(''); setF((x) => ({ ...x, fee: 0 }));
+        setGeoCheck({ ...meta, point, reasons: pre.reasons });
+        return;
+      }
       // hanya rute jalan kendaraan; tidak ada perkiraan garis lurus
-      const r = await api<{ km: number; source: 'ors' | 'osrm'; minutes?: number }>('/api/geo/route', { body: { from: ref, to: point }, timeout: 20000 });
+      const r = await api<{ km: number; source: 'ors' | 'osrm'; minutes?: number; orsError?: string }>('/api/geo/route', { body: { from: ref, to: point }, timeout: 20000 });
+      meta.orsError = r.orsError || '';
       setManualKm(null);
-      applyKm(r.km, r.source, point, r.minutes);
+      // pengaman 2: rute > 1,5 × radius atau > 3 × garis lurus → konfirmasi kasir
+      const chk = routeCheck(ref, point, r.km, maxKm);
+      if (!chk.ok) {
+        setGeo(null); setF((x) => ({ ...x, fee: 0 }));
+        setGeoCheck({ ...meta, point, reasons: chk.reasons, km: r.km, source: r.source, minutes: r.minutes });
+        return;
+      }
+      applyKm(r.km, r.source, point, r.minutes, meta);
     } catch (e) {
       setGeo(null);
       setManualKm('');
@@ -612,7 +656,7 @@ function Checkout({ items, engage, onClose, onDone, children }: { items: OrderIt
         florist: ready ? '' : f.florist, floristId: ready ? '' : f.floristId, manualDiscount: f.disc, reviewDiscount: engage.reviewDiscount, reviewTier: engage.reviewTier, survey: engage.survey,
         pointsRedeemed: redeem, pointsDiscount: pointsDisc, pointsEarned: earn,
         rental: rentalInfo ? { start: dueIso || new Date().toISOString(), due_back: rentalInfo.due, days: rentalInfo.days, kampus, id_type: f.idType, id_name: f.idName.trim() || f.name.trim(), returned_at: null } : null,
-        delivery: f.fulfillment === 'antar' && geo ? { input: f.mapsInput, lat: geo.point?.lat ?? 0, lng: geo.point?.lng ?? 0, km: geo.km, km_source: geo.source, rate: cfg.delivery.rate, min: cfg.delivery.min } : null,
+        delivery: f.fulfillment === 'antar' && geo ? { input: f.mapsInput, lat: geo.point?.lat ?? 0, lng: geo.point?.lng ?? 0, km: geo.km, km_source: geo.source, rate: cfg.delivery.rate, min: cfg.delivery.min, ...(geo.pointSource ? { point_source: geo.pointSource } : {}) } : null,
       };
       const order = await checkout(input);
       // Ready tidak dirangkai: hanya struk pelanggan, tanpa tiket produksi
@@ -722,7 +766,22 @@ function Checkout({ items, engage, onClose, onDone, children }: { items: OrderIt
                   <button className="btn" onClick={hitungOngkir} disabled={geoBusy || !f.mapsInput.trim()} data-testid="btn-ongkir"><Icon name="pin" size={18} />{geoBusy ? 'Menghitung…' : 'Hitung'}</button>
                 </div>
               </Field>
-              {geo && geo.km > 0 && <div className="calc" data-testid="ongkir-calc">{feeCalc}<br />{SRC[geo.source]}{geo.minutes ? ` · ± ${geo.minutes} menit berkendara` : ''}</div>}
+              {geo && geo.km > 0 && <div className="calc" data-testid="ongkir-calc">{feeCalc}<br />{SRC[geo.source]}{geo.minutes ? ` · ± ${geo.minutes} menit berkendara` : ''}
+                {geo.source === 'osrm' && geo.orsError ? <><br /><span className="muted" data-testid="ongkir-ors-error">OpenRouteService gagal: {geo.orsError}</span></> : null}
+                {geo.point && <><br /><span data-testid="ongkir-titik">{geo.pointSource === 'alamat' ? <b className="red">Titik PERKIRAAN dari alamat{geo.label ? ` «${geo.label}»` : ''} (±1–2 km), periksa di peta.</b> : 'Titik: pin dari link/koordinat.'}</span>{' '}
+                  <a href={mapsLink(geo.point)} target="_blank" rel="noreferrer" data-testid="ongkir-peta">Lihat di peta</a></>}
+              </div>}
+              {geoCheck && (
+                <div className="note warn" data-testid="ongkir-warn">
+                  <b>Ongkir belum diisi.</b> {geoCheck.reasons.join('; ')}.{geoCheck.pointSource === 'alamat' ? ` Titik diperkirakan dari alamat${geoCheck.label ? ` «${geoCheck.label}»` : ''}.` : ''}{' '}
+                  <a href={mapsLink(geoCheck.point)} target="_blank" rel="noreferrer">Lihat titik di peta</a>. Minta pin dari pelanggan atau isi jarak km manual.
+                  {geoCheck.km != null && geoCheck.source && (
+                    <div style={{ marginTop: 8 }}><button type="button" className="btn small" data-testid="ongkir-pakai"
+                      onClick={() => { const g = geoCheck; applyKm(g.km!, g.source!, g.point, g.minutes, { pointSource: g.pointSource, label: g.label, orsError: g.orsError }); }}>
+                      Saya sudah cek, pakai {g2(geoCheck.km)} km</button></div>
+                  )}
+                </div>
+              )}
               {manualKm !== null ? (
                 <Field label="Jarak rute (km)" hint="Lihat jarak rute motor/mobil di Google Maps, lalu isi di sini">
                   <input inputMode="decimal" value={manualKm} data-testid="km-manual" placeholder="mis. 6,8"
