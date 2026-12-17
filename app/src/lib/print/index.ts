@@ -20,6 +20,9 @@ export interface ThermalPrinterPlugin {
   printImage(o: { data: string; name?: string; widthMm: number; heightMm: number }): Promise<void>;
   /** v1.17: buka link Google Maps di WebView tersembunyi, tunggu JavaScript Google menulis pin (!3d…!4d…) ke URL */
   resolveMapsUrl(o: { url: string; timeoutMs?: number }): Promise<{ lat: number; lng: number; url: string }>;
+  /** v1.18: unduh APK rilis (github.com) lalu buka layar Pasang Android; progres lewat event updateProgress { pct } */
+  installApk(o: { url: string; version: string }): Promise<void>;
+  addListener(ev: 'updateProgress', fn: (e: { pct: number }) => void): Promise<{ remove: () => void }>;
 }
 export const ThermalPrinter = registerPlugin<ThermalPrinterPlugin>('ThermalPrinter');
 

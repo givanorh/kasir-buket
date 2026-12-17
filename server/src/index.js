@@ -24,7 +24,7 @@ import { createEventSync, KINDS as EV_KINDS } from './evsync.js';
 import { createLogger } from './log.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '1.17.0';
+export const VERSION = '1.18.0';
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const ROLES = ['owner', 'kasir', 'perangkai'];
@@ -117,6 +117,10 @@ export function createServer(opts = {}) {
   const osrmBase = opts.osrmUrl || process.env.OSRM_URL || 'https://router.project-osrm.org';
   const orsBase = opts.orsUrl || process.env.ORS_URL || 'https://api.openrouteservice.org';
   const nominatimBase = opts.nominatimUrl || process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org';
+  // v1.18: pembaruan APK di dalam aplikasi; info rilis terbaru dari GitHub Releases, disimpan 15 menit
+  const releaseRepo = opts.releaseRepo || process.env.KB_RELEASE_REPO || 'givanorh/kasir-buket';
+  const githubApi = opts.githubApi || process.env.GITHUB_API_URL || 'https://api.github.com';
+  let releaseCache = { at: 0, data: null };
   const sseClients = new Set();
 
   const q = {
@@ -447,6 +451,23 @@ export function createServer(opts = {}) {
       return view();
     }
     throw new HttpError(405, 'Metode tidak didukung');
+  }
+
+  // ---------- v1.18: versi APK terbaru (GitHub Releases) ----------
+  async function latestRelease() {
+    if (releaseCache.data && Date.now() - releaseCache.at < 15 * 60 * 1000) return releaseCache.data;
+    let res;
+    try {
+      res = await fetchFn(`${githubApi}/repos/${releaseRepo}/releases/latest`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': `KasirBuket/${VERSION}` }, signal: AbortSignal.timeout(8000) });
+    } catch (e) { throw new HttpError(502, `GitHub tidak dapat dihubungi: ${e.message}`); }
+    if (!res.ok) throw new HttpError(502, `GitHub membalas ${res.status}`);
+    const j = await res.json();
+    const version = String(j?.tag_name || '').replace(/^v/, '');
+    const asset = (j?.assets || []).find((a) => /\.apk$/i.test(a?.name || '') && /^https:\/\/github\.com\//.test(a?.browser_download_url || ''));
+    if (!/^\d+\.\d+\.\d+$/.test(version) || !asset) throw new HttpError(502, 'Rilis terbaru tidak memuat APK');
+    const data = { version, apkUrl: asset.browser_download_url, size: Number(asset.size) || 0, publishedAt: j.published_at || null, page: j.html_url || null };
+    releaseCache = { at: Date.now(), data };
+    return data;
   }
 
   // ---------- ongkir: kunci OpenRouteService disimpan di server saja ----------
@@ -1072,6 +1093,7 @@ export function createServer(opts = {}) {
         req.on('close', () => sseClients.delete(res));
         return;
       }
+      if (route === 'GET /api/app-update') return send(res, 200, { server: VERSION, ...(await latestRelease()) });
       if (route === 'POST /api/geo/expand') {
         const b = await readJson(req);
         let r;

@@ -14,6 +14,7 @@ const mails = [];
 let failNext = 0;
 const fetchLog = [];
 let orsMode = 'ok';
+let releaseHits = 0;
 
 const resp = (status, json) => ({ status, ok: status >= 200 && status < 300, headers: { get: () => null }, json: async () => json, text: async () => JSON.stringify(json) });
 async function fakeFetch(url, init = {}) {
@@ -28,6 +29,11 @@ async function fakeFetch(url, init = {}) {
   }
   if (url.startsWith('https://maps.app.goo.gl/')) return { status: 302, ok: false, headers: { get: (k) => (k === 'location' ? 'https://www.google.com/maps/place/Ridho+Store,+Jl.+Jend.+Sudirman+No.38,+Perdamaian,+Kec.+Stabat,+Kabupaten+Langkat,+Sumatera+Utara+20811/data=!4m2!3m1!1s0x30372b0030871ead:0xd482143ea8610362' : null) }, json: async () => ({}), text: async () => '' };
   if (url.startsWith('http://ors.test/geocode/search')) return resp(200, { features: [] });
+  if (url === 'http://github.test/repos/givanorh/kasir-buket/releases/latest') {
+    releaseHits++;
+    return resp(200, { tag_name: 'v1.18.0', published_at: '2026-12-18T03:00:00Z', html_url: 'https://github.com/givanorh/kasir-buket/releases/tag/v1.18.0',
+      assets: [{ name: 'catatan.txt', browser_download_url: 'https://github.com/x/catatan.txt' }, { name: 'kasir-buket-v1.18.0.apk', size: 4600000, browser_download_url: 'https://github.com/givanorh/kasir-buket/releases/download/v1.18.0/kasir-buket-v1.18.0.apk' }] });
+  }
   if (url.startsWith('http://nominatim.test/search')) {
     const q = new URL(url).searchParams.get('q');
     return resp(200, /^Perdamaian, Stabat/.test(q) ? [{ lat: '3.7500355', lon: '98.4745477', display_name: 'Perdamaian, Stabat' }] : []);
@@ -51,7 +57,7 @@ before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kb-notif-'));
   ({ server: srv, store, notifier } = createServer({
     dataDir: dir, staticDir: path.join(dir, 'none'), noBackup: true, noNotifyTimer: true, notifyDelayMs: 0,
-    now: () => clock, fetch: fakeFetch, orsUrl: 'http://ors.test', osrmUrl: 'http://osrm.test', nominatimUrl: 'http://nominatim.test', geocodePause: 0,
+    now: () => clock, fetch: fakeFetch, orsUrl: 'http://ors.test', osrmUrl: 'http://osrm.test', nominatimUrl: 'http://nominatim.test', geocodePause: 0, githubApi: 'http://github.test',
     sendMail: async (cfg, msg) => { if (failNext > 0) { failNext--; throw new Error('SMTP sementara gagal'); } mails.push({ cfg, ...msg }); },
   }));
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
@@ -226,6 +232,16 @@ test('v1.17: /api/geo/expand — link tempat tanpa pin → geocoding alamat di s
   assert.deepEqual([old.status, old.body.exact, old.body.lat], [200, false, 3.7500355], 'APK lama tetap aman: geocoding dibatasi radius cabang');
   const pin = await json('POST', '/api/geo/expand', { url: 'https://www.google.com/maps/place/Ridho+Store/@3.7504337,98.4619406,1427m/data=!3m1!1e3!4m6!3m5!8m2!3d3.7504337!4d98.4619406', ref: toko }, kasir);
   assert.deepEqual([pin.body.lat, pin.body.lng, pin.body.exact], [3.7504337, 98.4619406, true]);
+});
+
+test('v1.18: /api/app-update — versi & tautan APK terbaru dari GitHub Releases (login wajib, disimpan 15 menit)', async () => {
+  assert.equal((await json('GET', '/api/app-update')).status, 401);
+  const r = await json('GET', '/api/app-update', null, kasir);
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.body.version, r.body.size, r.body.apkUrl], ['1.18.0', 4600000, 'https://github.com/givanorh/kasir-buket/releases/download/v1.18.0/kasir-buket-v1.18.0.apk']);
+  assert.match(r.body.server, /^\d+\.\d+\.\d+$/);
+  await json('GET', '/api/app-update', null, owner);
+  assert.equal(releaseHits, 1, 'permintaan kedua dilayani dari simpanan, tidak memanggil GitHub lagi');
 });
 
 test('MIME undangan: text/plain + text/calendar;method + lampiran .ics; baris ICS ≤ 75 oktet', () => {

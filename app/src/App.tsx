@@ -9,6 +9,7 @@ import { startPrintStation, stopPrintStation } from './lib/print';
 import { Toasts, useThumb } from './components/ui';
 import { Icon } from './components/icons';
 import { DueAlert, usePendingCancels } from './components/Alerts';
+import { UpdateBanner } from './components/UpdateBanner';
 import { useLogout } from './components/Logout';
 import Kalender from './pages/Kalender';
 import Setup from './pages/Setup';
@@ -174,7 +175,7 @@ function Shell() {
             <UserMenu />
           </div>
         </header>
-        <div className="content">{page.key !== 'pengaturan' && <DueAlert />}<div key={page.key} className="view-enter">{page.el()}</div></div>
+        <div className="content"><UpdateBanner />{page.key !== 'pengaturan' && <DueAlert />}<div key={page.key} className="view-enter">{page.el()}</div></div>
       </div>
     </div>
   );

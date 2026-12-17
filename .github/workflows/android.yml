@@ -122,7 +122,8 @@ jobs:
           2. Buka berkasnya di HP/tablet. Bila diminta, izinkan "Instal aplikasi tidak dikenal" untuk peramban atau File Manager.
           3. Buka Kasir Buket, alamat server toko sudah terisi otomatis, lalu masuk dengan akun masing-masing.
 
-          Syarat: komputer server toko menyala dan tunnel ngrok aktif (sementara, sampai server pindah ke VPS).
+          Server: alamat VPS toko sudah tertanam di APK.
+          Mulai v1.18, tablet/HP yang sudah memakai v1.18 ke atas menampilkan pita "Versi baru tersedia" di dalam aplikasi; tekan Perbarui sekarang lalu Pasang.
           APK rilis berikutnya bisa dipasang menimpa versi ini tanpa menghapus data, karena ditandatangani kunci yang sama.
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then

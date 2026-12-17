@@ -374,6 +374,14 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 - Bila ongkir memakai OSRM (cadangan), alasan OpenRouteService gagal ditampilkan di bawah rincian ongkir dan dicatat di log server (`[ongkir]`).
 - Cara manual yang selalu tepat: buka link di peramban, tunggu peta tampil, salin alamat lengkap di bilah alamat (memuat `!3d…!4d…`), tempel ke kolom Titik antar.
 
+## 8p. Fitur Versi 1.18 (pembaruan di dalam aplikasi)
+
+- **APK (tablet/HP) versi 1.18 ke atas**: bila ada rilis baru di GitHub Releases, muncul pita **Versi x.y.z tersedia** di atas halaman. Tekan **Perbarui sekarang**: APK diunduh (persentase tampil), lalu layar Pasang Android terbuka; tekan **Pasang**. Data tidak terhapus karena APK ditandatangani kunci yang sama.
+- Pertama kali, Android meminta izin **Instal aplikasi tidak dikenal** untuk Kasir Buket. Aktifkan, kembali ke aplikasi, tekan Perbarui sekarang lagi.
+- **Nanti** menyembunyikan tawaran versi yang sama selama 24 jam di perangkat itu.
+- **Versi web**: bila server sudah lebih baru dari halaman yang sedang terbuka, pita menawarkan **Muat ulang**.
+- Pemeriksaan dilakukan saat aplikasi dibuka, setiap 6 jam, dan saat kembali ke aplikasi. Tablet yang masih memakai versi sebelum 1.18 perlu dipasang manual sekali.
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.

@@ -7,6 +7,9 @@ import android.bluetooth.BluetoothSocket;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.provider.Settings;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -48,6 +51,9 @@ import com.getcapacitor.annotation.PermissionCallback;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -477,5 +483,112 @@ public class ThermalPrinterPlugin extends Plugin {
         r.put("lng", p[1]);
         r.put("url", url);
         return r;
+    }
+
+    // ---------- v1.18: pembaruan APK dari dalam aplikasi ----------
+    // Hanya mengunduh dari github.com (rilis repositori) beserta pengalihan ke penyimpanan GitHub. Sebelum layar Pasang
+    // dibuka, berkas diperiksa: nama paket harus sama dengan aplikasi ini dan versinya sama dengan yang ditawarkan.
+    // Android tetap meminta pengguna menekan "Pasang"; pemasangan diam-diam tidak mungkin tanpa MDM.
+    private static final Pattern APK_HOST = Pattern.compile("^(github\\.com|objects\\.githubusercontent\\.com|release-assets\\.githubusercontent\\.com|[a-z0-9-]+\\.githubusercontent\\.com)$", Pattern.CASE_INSENSITIVE);
+    private volatile boolean updating = false;
+    private final ExecutorService updateQueue = Executors.newSingleThreadExecutor(); // terpisah dari antrean cetak
+
+    @PluginMethod
+    public void installApk(final PluginCall call) {
+        final String url = call.getString("url", "");
+        final String version = call.getString("version", "");
+        Uri u = Uri.parse(url == null ? "" : url);
+        if (!"https".equals(u.getScheme()) || u.getHost() == null || !"github.com".equalsIgnoreCase(u.getHost())) {
+            call.reject("Tautan APK harus dari github.com");
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 26 && !getContext().getPackageManager().canRequestPackageInstalls()) {
+            try {
+                Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getContext().getPackageName()));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(i);
+            } catch (Exception ignored) { /* layar pengaturan tidak tersedia */ }
+            call.reject("NEED_PERMISSION: izinkan Instal aplikasi tidak dikenal untuk Kasir Buket", "NEED_PERMISSION");
+            return;
+        }
+        if (updating) { call.reject("Unduhan pembaruan sedang berjalan"); return; }
+        updating = true;
+        updateQueue.execute(new Runnable() {
+            @Override
+            public void run() {
+                File dir = new File(getContext().getCacheDir(), "pembaruan");
+                File apk = new File(dir, "kasir-buket-" + version.replaceAll("[^0-9.]", "") + ".apk");
+                try {
+                    if (!dir.exists() && !dir.mkdirs()) throw new Exception("Folder unduhan tidak dapat dibuat");
+                    File[] old = dir.listFiles();
+                    if (old != null) for (File f : old) f.delete();
+                    download(url, apk);
+                    PackageInfo info = getContext().getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+                    if (info == null || !getContext().getPackageName().equals(info.packageName)) throw new Exception("Berkas unduhan bukan APK Kasir Buket");
+                    if (version.length() > 0 && info.versionName != null && !version.equals(info.versionName)) throw new Exception("Versi APK " + info.versionName + " tidak sama dengan " + version);
+                    final Uri content = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", apk);
+                    Intent i = new Intent(Intent.ACTION_VIEW);
+                    i.setDataAndType(content, "application/vnd.android.package-archive");
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    getContext().startActivity(i);
+                    call.resolve();
+                } catch (Exception e) {
+                    apk.delete();
+                    call.reject(e.getMessage() == null ? "Unduhan gagal" : e.getMessage());
+                } finally {
+                    updating = false;
+                }
+            }
+        });
+    }
+
+    private void download(String start, File out) throws Exception {
+        String current = start;
+        for (int hop = 0; hop < 6; hop++) {
+            URL u = new URL(current);
+            if (!"https".equals(u.getProtocol()) || !APK_HOST.matcher(u.getHost()).matches()) throw new Exception("Pengalihan unduhan ke alamat tidak dikenal: " + u.getHost());
+            HttpURLConnection c = (HttpURLConnection) u.openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            c.setRequestProperty("User-Agent", "KasirBuket");
+            int code = c.getResponseCode();
+            if (code >= 300 && code < 400) {
+                String loc = c.getHeaderField("Location");
+                c.disconnect();
+                if (loc == null) throw new Exception("Pengalihan tanpa alamat");
+                current = new URL(u, loc).toString();
+                continue;
+            }
+            if (code != 200) { c.disconnect(); throw new Exception("Server unduhan membalas " + code); }
+            long total = c.getContentLengthLong();
+            InputStream in = c.getInputStream();
+            FileOutputStream fo = new FileOutputStream(out);
+            try {
+                byte[] buf = new byte[64 * 1024];
+                long got = 0;
+                int n, lastPct = -1;
+                while ((n = in.read(buf)) > 0) {
+                    fo.write(buf, 0, n);
+                    got += n;
+                    if (total > 0) {
+                        int pct = (int) (got * 100 / total);
+                        if (pct != lastPct && pct % 5 == 0) {
+                            lastPct = pct;
+                            JSObject ev = new JSObject();
+                            ev.put("pct", pct);
+                            notifyListeners("updateProgress", ev);
+                        }
+                    }
+                }
+                if (got < 1024 * 1024) throw new Exception("Berkas unduhan terlalu kecil (" + got + " byte)");
+            } finally {
+                try { fo.close(); } catch (Exception ignored) { }
+                try { in.close(); } catch (Exception ignored) { }
+                c.disconnect();
+            }
+            return;
+        }
+        throw new Exception("Terlalu banyak pengalihan unduhan");
     }
 }

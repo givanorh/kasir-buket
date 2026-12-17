@@ -182,6 +182,9 @@ a { color: var(--plum) }
 .empty { color: var(--ink-2); text-align: center; padding: 32px 12px; font-size: 14px }
 .note { padding: 10px 14px; border-radius: var(--r-sm); font-size: 13.5px }
 .note.warn { background: var(--amber-soft); color: #6c4a0f }
+.update-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 12px }
+.update-banner .small { flex-basis: 100% }
+.update-banner .row-btns { display: flex; gap: 8px; margin-left: auto }
 .note.ok { background: var(--leaf-soft); color: var(--leaf) }
 .note.small { font-size: 12.5px; line-height: 1.45 }
 .chips { display: flex; gap: 6px; flex-wrap: wrap }

@@ -33,7 +33,7 @@ await new Promise((r) => routeSrv.listen(0, '127.0.0.1', r));
 const ROUTE = `http://127.0.0.1:${routeSrv.address().port}`;
 
 const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/src/index.js'], {
-  cwd: ROOT, env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR: dataDir, STATIC_DIR: path.join(ROOT, 'app/dist'), ORS_URL: ROUTE, OSRM_URL: ROUTE, NOTIFY_DELAY_MS: '300', NOTIFY_INTERVAL_MS: '400' }, stdio: 'inherit',
+  cwd: ROOT, env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR: dataDir, STATIC_DIR: path.join(ROOT, 'app/dist'), ORS_URL: ROUTE, OSRM_URL: ROUTE, GITHUB_API_URL: ROUTE, NOMINATIM_URL: ROUTE, NOTIFY_DELAY_MS: '300', NOTIFY_INTERVAL_MS: '400' }, stdio: 'inherit',
 });
 await new Promise((r) => setTimeout(r, 800));
 
@@ -951,6 +951,19 @@ try {
   const side = await A.getByTestId('cart-side').boundingBox();
   assert(side && Math.round(side.x + side.width) === 1280 && Math.round(side.y) === 0 && Math.round(side.height) === 800 && (await A.getByTestId('cart-empty').isVisible()),
     `panel keranjang + pembayaran menempel di kanan dari atas sampai bawah layar (${Math.round(side.width)} × ${Math.round(side.height)} px), tampil walau keranjang kosong`);
+  // v1.18: pita pembaruan. Versi web: server lebih baru dari aplikasi yang terbuka → "Muat ulang"; "Nanti" menunda 24 jam
+  assert((await A.getByTestId('update-banner').count()) === 0, 'v1.18: versi sama dengan server → tidak ada pita pembaruan');
+  await A.route('**/api/app-update', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ server: '9.9.9', version: '9.9.9', apkUrl: 'https://github.com/givanorh/kasir-buket/releases/download/v9.9.9/kasir-buket-v9.9.9.apk', size: 4718592 }) }));
+  await A.reload();
+  await A.getByTestId('update-banner').waitFor({ timeout: 15000 });
+  assert(/Versi 9\.9\.9 tersedia/.test(await A.getByTestId('update-banner').textContent()) && (await A.getByTestId('update-go').textContent()) === 'Muat ulang',
+    'v1.18: server lebih baru → pita "Versi 9.9.9 tersedia" dengan tombol Muat ulang (versi web)');
+  await A.getByTestId('update-later').click();
+  await A.reload();
+  await A.getByTestId('cart-side').waitFor();
+  await A.waitForTimeout(1500);
+  assert((await A.getByTestId('update-banner').count()) === 0, 'v1.18: "Nanti" menunda tawaran versi yang sama 24 jam');
+  await A.unroute('**/api/app-update');
   // v1.16: Item custom pindah dari bilah pencarian ke kepala panel Keranjang
   assert((await A.locator('.pos-search').getByRole('button', { name: /Item custom/ }).count()) === 0 && await A.getByTestId('btn-item-custom').isVisible(),
     'v1.16: tombol Item custom tidak lagi di layar utama, tampil di kepala panel Keranjang (walau keranjang kosong)');
