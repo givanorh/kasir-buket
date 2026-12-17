@@ -393,7 +393,10 @@ function StationChip() {
   const text = h.state === 'warn'
     ? `Stasiun cetak: ${h.stale + h.errors} tiket tertunda. Pastikan HP stasiun menyala`
     : h.state === 'wait' ? `Stasiun cetak: ${h.waiting} tiket dikirim` : h.lastPrinted ? `Stasiun cetak aktif · terakhir ${fmtTime(h.lastPrinted)}` : 'Stasiun cetak: belum ada tiket hari ini';
-  return <span className={`station-chip ${h.state}`} data-testid="station-chip" title="Tiket produksi dicetak oleh HP stasiun di ruang perangkai"><Icon name="print" size={14} />{text}</span>;
+  return <button type="button" className={`station-chip ${h.state}`} aria-label={text} title={text}
+    data-testid="station-chip" onClick={() => toast(text, h.state === 'warn' ? 'err' : 'info')}>
+    <Icon name="print" />{h.state === 'warn' ? <>{h.stale + h.errors} tertunda</> : h.state === 'wait' ? h.waiting : null}
+  </button>;
 }
 
 function ItemEditor({ item, isNew, locked, onSave, onClose, onRemove }: { item: OrderItem; isNew?: boolean; locked?: boolean; onSave: (i: OrderItem) => void; onClose: () => void; onRemove?: () => void }) {
@@ -613,6 +616,14 @@ function Checkout({ items, engage, onClose, onDone, children, onSaving }: { onSa
   })() : '';
   const SRC: Record<string, string> = { ors: 'Rute jalan kendaraan (OpenRouteService)', osrm: 'Rute jalan kendaraan (OSRM, cadangan)', manual: 'Jarak diisi manual' };
 
+  // Ongkir hasil rute hanya berlaku untuk titik dan cabang yang dipakai saat menghitung.
+  function resetRoute() {
+    setGeo(null);
+    setGeoCheck(null);
+    setManualKm(null);
+    if (geo || geoCheck || manualKm !== null) setF(x => ({ ...x, fee: 0 }));
+  }
+
   async function hitungOngkir() {
     const input = f.mapsInput.trim();
     if (!input) return;
@@ -782,16 +793,20 @@ function Checkout({ items, engage, onClose, onDone, children, onSaving }: { onSa
             <>
               <div className="origin" data-testid="ongkir-asal">
                 <Icon name="pin" size={16} />
-                <span>Titik awal ongkir: <b>{outlet?.name || 'cabang belum diatur'}</b>{outlet?.address ? ` · ${outlet.address}` : ''}{!outlet?.location && <span className="red"> · lokasi cabang belum diisi (Pengaturan › Toko &amp; cabang)</span>}</span>
+                <span>Titik awal ongkir: <b>{outlet?.name || 'cabang belum diatur'}</b>{!outlet?.location && <span className="red"> · lokasi cabang belum diisi (Pengaturan › Toko &amp; cabang)</span>}</span>
                 {isOwner && outlets.length > 1 && (
-                  <select value={outletId} onChange={(e) => { setOriginId(e.target.value); setGeo(null); setF((x) => ({ ...x, fee: 0 })); }} aria-label="Cabang asal pengiriman" data-testid="ongkir-asal-pilih">
+                  <select value={outletId} disabled={geoBusy} onChange={(e) => { resetRoute(); setOriginId(e.target.value); setF(x => ({ ...x, fee: 0 })); }} aria-label="Cabang asal pengiriman" data-testid="ongkir-asal-pilih">
                     {outlets.filter((o) => o.active !== false && !o.deleted).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
                   </select>
                 )}
               </div>
-              <Field label="Titik antar" hint="Tempel link Google Maps, Plus Code, atau koordinat dari pelanggan">
+              <Field label="Titik antar" hint="Link Google Maps, Plus Code, atau koordinat">
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <input value={f.mapsInput} onChange={(e) => setF({ ...f, mapsInput: e.target.value })} placeholder="https://maps.app.goo.gl/… atau VP3+PR Stabat" data-testid="maps-input" />
+                  <input value={f.mapsInput} readOnly={geoBusy} onChange={e => {
+                    const mapsInput = e.target.value;
+                    resetRoute();
+                    setF(x => ({ ...x, mapsInput }));
+                  }} placeholder="https://maps.app.goo.gl/… atau VP3+PR Stabat" data-testid="maps-input" />
                   <button className="btn" onClick={hitungOngkir} disabled={geoBusy || !f.mapsInput.trim()} data-testid="btn-ongkir"><Icon name="pin" size={18} />{geoBusy ? 'Menghitung…' : 'Hitung'}</button>
                 </div>
               </Field>
@@ -813,10 +828,10 @@ function Checkout({ items, engage, onClose, onDone, children, onSaving }: { onSa
               )}
               {manualKm !== null ? (
                 <Field label="Jarak rute (km)" hint="Lihat jarak rute motor/mobil di Google Maps, lalu isi di sini">
-                  <input inputMode="decimal" value={manualKm} data-testid="km-manual" placeholder="mis. 6,8"
-                    onChange={(e) => { setManualKm(e.target.value); const km = Number(e.target.value.replace(',', '.')); if (km > 0) applyKm(km, 'manual', geo?.point ?? null); else setGeo(null); }} />
+                  <input inputMode="decimal" readOnly={geoBusy} value={manualKm} data-testid="km-manual" placeholder="mis. 6,8"
+                    onChange={(e) => { setManualKm(e.target.value); const km = Number(e.target.value.replace(',', '.')); if (km > 0) applyKm(km, 'manual', geo?.point ?? null); else { setGeo(null); setF(x => ({ ...x, fee: 0 })); } }} />
                 </Field>
-              ) : <button type="button" className="linkish small" onClick={() => setManualKm('')}>Isi jarak km manual</button>}
+              ) : <button type="button" className="linkish small" disabled={geoBusy} onClick={() => setManualKm('')}>Isi jarak km manual</button>}
               <div className="cols">
                 <Field label="Nama penerima"><input value={f.recipient} onChange={(e) => setF({ ...f, recipient: e.target.value })} /></Field>
                 <Field label="HP penerima"><input inputMode="tel" value={f.recipientPhone} onChange={(e) => setF({ ...f, recipientPhone: e.target.value })} /></Field>

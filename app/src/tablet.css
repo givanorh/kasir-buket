@@ -56,7 +56,8 @@ body { background-image: none; background-color: #f7f6f7 }
 .pos-search .search { min-width: min(180px, 100%); max-width: none }
 .pos-search .search input, .filter-toggle, .catalog-filters button { min-height: 48px }
 .pos-search .search .ic { top: 14px }
-.pos-search .station-chip { max-width: 100%; overflow: hidden }
+.pos-search .station-chip { max-width: 100%; min-height: 48px; min-width: 48px; padding: 0 12px; overflow: hidden; justify-content: center; border: 0; cursor: pointer; border-radius: 12px }
+@container (max-width: 355px) { .pos-search .search { min-width: 120px } }
 .catalog-filters.scroll { mask-image: linear-gradient(to left, transparent, black 18px) }
 .catalog-filters { max-width: 100%; padding-right: 4px }
 .pos .grid { gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 173px), 1fr)) }
@@ -74,6 +75,9 @@ body { background-image: none; background-color: #f7f6f7 }
 .pos .pprice { font-size: 15px; overflow-wrap: anywhere }
 .pos .pstock { font-size: 12px }
 .cart-side, .modal-bg { top: var(--visible-y); height: var(--visible-h); bottom: auto }
+@media (max-width: 1023px) {
+  .cart-side:not(.open) { visibility: hidden; transition: transform 300ms var(--ease-out), visibility 0s linear 300ms }
+}
 .modal { max-height: calc(var(--visible-h) - 24px); max-width: 100%; min-width: 0 }
 .modal-body, .modal-head, .modal-foot { min-width: 0; overflow-wrap: anywhere }
 .modal-head h2 { min-width: 0 }

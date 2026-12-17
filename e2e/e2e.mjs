@@ -1089,7 +1089,7 @@ try {
   assert(/ERROR \[aplikasi\] .*uji galat e2e/.test(errLines) && errLines.includes('vano v' + require('../app/package.json').version), 'galat JavaScript di perangkat kasir tercatat di log server (ERROR [aplikasi], akun & versi aplikasi)');
   await A.getByRole('radio', { name: 'Semua' }).click();
   await A.getByTestId('log-baris').getByText(/\[sync\] Push vano/).first().waitFor();
-  assert(/INFO  \[proses\] Kasir Buket server v1\.1[34567]\.0 berjalan/.test(await A.getByTestId('log-baris').textContent()), 'log harian memuat start server, kiriman data, dan galat');
+  assert((await A.getByTestId('log-baris').textContent()).includes('INFO  [proses] Kasir Buket server v' + require('../server/package.json').version + ' berjalan'), 'log harian memuat start server, kiriman data, dan galat');
   await A.screenshot({ path: path.join(SHOTS, '33-log-server.png') });
   const logFile = fs.readdirSync(path.join(dataDir, 'logs'));
   assert(logFile.length === 1 && /^server-\d{4}-\d{2}-\d{2}\.log$/.test(logFile[0]), `berkas log harian di DATA_DIR/logs: ${logFile[0]}`);
