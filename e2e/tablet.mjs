@@ -39,6 +39,7 @@ try {
     if (await fetch(base + '/api/health').then(r => r.ok, () => false)) break;
     await delay(100);
   }
+  await p.route('**/api/app-update', route => route.fulfill({json: {}}));
   await p.goto(base);
   await p.getByLabel('Nama toko').fill('Toko simulasi');
   await p.getByLabel('Nama pemilik').fill('Operator Uji');
@@ -96,7 +97,7 @@ try {
   await p.reload();
   await p.waitForSelector('nav.side');
   await tap('Tutup menu');
-  await id('product-card').filter({ hasText: /^Boneka Jumbo · CelloRp/ }).first().tap();
+  await p.getByText('Boneka Jumbo · Cello', {exact: true}).tap();
   await id('btn-bayar').tap();
   await id('cust-name').fill('Simulasi');
   await p.getByRole('radio', { name: 'Ambil nanti' }).tap();

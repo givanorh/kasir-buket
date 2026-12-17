@@ -6,6 +6,10 @@ permissions:
   contents: read
 jobs:
   test:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [tablet, e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
@@ -23,12 +27,29 @@ jobs:
         working-directory: server
       - run: npm install --no-save --no-package-lock playwright@1.56.1 && npx playwright install chromium
         working-directory: e2e
-      - run: node e2e/tablet.mjs
+      - run: node e2e/${{ matrix.suite }}.mjs
+      - name: Katalog dan DP simulasi
+        if: always() && matrix.suite == 'tablet'
+        working-directory: e2e
+        run: |
+          node --input-type=module <<'JS'
+          import { chromium } from 'playwright';
+          import fs from 'node:fs';
+          const browser = await chromium.launch();
+          const page = await browser.newPage({viewport:{width:900,height:510}});
+          for (const shot of ['01-katalog','02-keyboard','03-dp','gagal']) {
+            const f='shots/tablet/'+shot+'.png';
+            if (!fs.existsSync(f)) continue;
+            const src=fs.readFileSync(f).toString('base64');
+            await page.setContent('<style>body{margin:0}img{width:100%}</style><img src="data:image/png;base64,'+src+'">');
+            const img=await page.locator('img').screenshot({type:'jpeg',quality:65});
+            for (const part of img.toString('base64').match(/.{1,3000}/g)) console.log('PREVIEW_'+shot+' '+part);
+          }
+          await browser.close();
+          JS
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.suite == 'tablet'
         with:
           name: simulasi-tablet
           path: e2e/shots/tablet/*.png
           retention-days: 2
-      - run: node e2e/e2e.mjs
-        if: always()

@@ -1086,7 +1086,7 @@ try {
   await A.getByRole('radio', { name: 'Log server' }).click();
   await A.getByTestId('log-baris').waitFor();
   const errLines = await A.getByTestId('log-baris').textContent();
-  assert(/ERROR \[aplikasi\] .*uji galat e2e/.test(errLines) && /vano v1\.1[34567]\.0/.test(errLines), 'galat JavaScript di perangkat kasir tercatat di log server (ERROR [aplikasi], akun & versi aplikasi)');
+  assert(/ERROR \[aplikasi\] .*uji galat e2e/.test(errLines) && errLines.includes('vano v' + require('../app/package.json').version), 'galat JavaScript di perangkat kasir tercatat di log server (ERROR [aplikasi], akun & versi aplikasi)');
   await A.getByRole('radio', { name: 'Semua' }).click();
   await A.getByTestId('log-baris').getByText(/\[sync\] Push vano/).first().waitFor();
   assert(/INFO  \[proses\] Kasir Buket server v1\.1[34567]\.0 berjalan/.test(await A.getByTestId('log-baris').textContent()), 'log harian memuat start server, kiriman data, dan galat');
