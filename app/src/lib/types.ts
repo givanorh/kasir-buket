@@ -82,6 +82,7 @@ export interface Category extends Base { name: string; sort?: number }
 
 export type ProductType = 'buket' | 'addon' | 'jasa' | 'bahan';
 export interface Product extends Base {
+  composition?: import('./composition').Ingredient[];
   name: string;
   sku?: string;
   category_id?: string;

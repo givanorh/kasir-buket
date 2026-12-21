@@ -9,6 +9,7 @@ import { fmtDate } from '../lib/format';
 import { buildCatalogProduct, carryOver, draftOf, isSellable, skuKey, type CatalogDraft, parsePriceList, photoHolder, photoOf, PLASTIK_FREE_MAX, priceItem, productsFromRows, TEMPLATE_GUIDE, templateGrid, type CatalogProduct, type PriceRow } from '../lib/catalog';
 import { parseXlsxGrid, parseCsv, writeXlsx } from '../lib/sheet';
 import { resizePhoto, setGroupThumb, setSkuPhoto } from '../lib/photo';
+import { CompositionEditor } from '../components/CompositionEditor';
 import { CatalogEditor } from '../components/CatalogEditor';
 import { saveFile } from '../lib/share';
 import { useSession } from '../lib/session';
@@ -123,8 +124,10 @@ function ProductForm({ p, products, categories, onClose }: { p: Product; product
   const [f, setF] = useState(p);
   const owner = useSession().user?.role === 'owner';
   const settings = useLiveQuery(() => db.settings.get('toko'));
-  // v1.14: produk baru bawaan = SKU daftar harga (jenis › bahan › varian › sub varian + add-on); produk biasa tetap bisa
-  const [kind, setKind] = useState<'varian' | 'biasa'>(p.id ? (p.catalog ? 'varian' : 'biasa') : products.some((x) => x.catalog && !x.deleted) ? 'varian' : 'biasa');
+  const [kind, setKind] = useState<'varian' | 'biasa' | 'addon'>(p.catalog ? 'varian' : p.type === 'addon' ? 'addon' : 'biasa');
+  const bouquet = kind === 'varian' || (kind === 'biasa' && f.type === 'buket');
+  const composition = bouquet ? (f.composition || []).map(row => ({ ...row, name: row.name.trim() })) : [];
+  const incomplete = composition.some(row => !row.name || !Number.isFinite(row.qty) || row.qty <= 0);
   const [draft, setDraft] = useState<CatalogDraft>(() => draftOf(p.catalog ? (p as CatalogProduct) : undefined));
   // nama ikut otomatis selama sama dengan nama bentukan (impor / isian); nama yang pernah diubah manual dipertahankan
   const [nameTouched, setNameTouched] = useState(() => !!p.id && !!p.catalog && p.name !== buildCatalogProduct(draftOf(p as CatalogProduct), products as CatalogProduct[], p as CatalogProduct).product.name);
@@ -148,7 +151,7 @@ function ProductForm({ p, products, categories, onClose }: { p: Product; product
       const writes: { c: 'products' | 'categories'; id: string; patch: Record<string, unknown> }[] = [];
       if (!categories.some((c) => c.id === built.category.id && !c.deleted)) writes.push({ c: 'categories', id: built.category.id, patch: { name: built.category.name, sort: 100 + categories.length } });
       writes.push({ c: 'products', id: built.id, patch: {
-        ...built.product, name: shownName.trim() || built.product.name, sku: f.sku || undefined, cost: f.cost || 0, active: f.active !== false, category_id: built.category.id,
+        ...built.product, composition, name: shownName.trim() || built.product.name, sku: f.sku || undefined, cost: f.cost || 0, active: f.active !== false, category_id: built.category.id,
         track_stock: !!f.track_stock, min_stock: f.min_stock || 0,
         ...(built.isNew ? { valid_from: null, valid_until: null, created_at: now } : {}),
         ...(!cat?.uang && photoChanged && photo ? { photo } : {}),
@@ -162,7 +165,7 @@ function ProductForm({ p, products, categories, onClose }: { p: Product; product
     const id = f.id || newId('pr');
     const { id: _, created_at, updated_at, photo, ...rest } = f;
     const photoChanged = photo !== p.photo;
-    await save<Product>('products', id, { ...rest, ...(photoChanged || !p.id ? { photo } : {}) });
+    await save<Product>('products', id, { ...rest, composition, ...(photoChanged || !p.id ? { photo } : {}) });
     toast('Produk disimpan');
     onClose();
   }
@@ -170,10 +173,14 @@ function ProductForm({ p, products, categories, onClose }: { p: Product; product
     <Modal title={p.id ? 'Ubah produk' : 'Produk baru'} onClose={onClose} wide={kind === 'varian'}
       footer={<>
         {p.id && <button className="btn danger" onClick={async () => { if (confirm('Hapus produk ini?')) { await save<Product>('products', p.id, { deleted: true, active: false }); onClose(); } }}>Hapus</button>}
-        <button className="btn primary grow" disabled={built ? built.errors.length > 0 : !f.name} onClick={submit} data-testid="btn-simpan-produk">{built?.isNew ? 'Tambah ke daftar harga' : 'Simpan'}</button>
+        <button className="btn primary grow" disabled={incomplete || (built ? built.errors.length > 0 : !f.name.trim())} onClick={submit} data-testid="btn-simpan-produk">{built?.isNew ? 'Tambah ke daftar harga' : 'Simpan'}</button>
       </>}>
       <div className="stack">
-        {!p.id && <Seg value={kind} onChange={setKind} options={[{ value: 'varian', label: 'Varian daftar harga' }, { value: 'biasa', label: 'Produk biasa (tanpa varian)' }]} />}
+        {!p.id && <Seg value={kind} onChange={next => {
+          setKind(next);
+          setF({ ...f, type: next === 'addon' ? 'addon' : 'buket' });
+        }} options={[{ value: 'biasa', label: 'Produk satuan' }, { value: 'varian', label: 'Dengan varian' }, { value: 'addon', label: 'Add-on' }]} />}
+        {kind === 'addon' && <span className="muted small">Dijual terpisah di katalog. Untuk tambahan saat pembayaran, buka Harga add-on.</span>}
         <div className="photo-row">
           <div className="stack" style={{ gap: 6 }}>
             <label className="photo ig" style={{ backgroundImage: shown ? `url(${shown})` : undefined }} data-testid="produk-foto">
@@ -189,22 +196,27 @@ function ProductForm({ p, products, categories, onClose }: { p: Product; product
               <input value={shownName} onChange={(e) => { setNameTouched(true); setF({ ...f, name: e.target.value }); }} data-testid="produk-nama" />
             </Field>
             <Field label="Kode/SKU"><input value={f.sku || ''} onChange={(e) => setF({ ...f, sku: e.target.value })} /></Field>
-            {built && <span className="muted small" data-testid="pf-grup">Grup Kasir: <b>{built.product.catalog.group || '—'}</b> · daftar harga {built.product.catalog.list}{built.isNew ? '' : ` · ID ${built.id}`}</span>}
+            {built?.product.catalog.group && <span className="muted small" data-testid="pf-grup">Grup kasir · {built.product.catalog.group}</span>}
           </div>
         </div>
         {built ? (
           <CatalogEditor draft={draft} setDraft={setDraft} products={products as CatalogProduct[]} catalog={built.product.catalog} />
         ) : (
           <>
-            <Seg value={f.type} onChange={(type) => setF({ ...f, type })} options={(Object.keys(TYPE_LABEL) as ProductType[]).map((value) => ({ value, label: TYPE_LABEL[value] }))} />
+            {(kind !== 'addon' || p.id) && <Seg value={f.type} onChange={type => {
+              setF({ ...f, type });
+              setKind(type === 'addon' ? 'addon' : 'biasa');
+            }} options={(Object.keys(TYPE_LABEL) as ProductType[]).filter(t => p.id || t !== 'addon').map(value => ({value, label: TYPE_LABEL[value]}))} />}
             <Field label="Kategori">
               <select value={f.category_id || ''} onChange={(e) => setF({ ...f, category_id: e.target.value })}>
                 {categories.filter((c) => !c.deleted).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </Field>
-            <Field label="Harga jual"><MoneyInput value={f.price} onChange={(price) => setF({ ...f, price })} ariaLabel="Harga jual" /></Field>
+            <Field label={bouquet ? "Harga jual per buket" : "Harga jual"}><MoneyInput value={f.price} onChange={(price) => setF({ ...f, price })} ariaLabel="Harga jual" /></Field>
           </>
         )}
+        {bouquet && <CompositionEditor rows={f.composition || []} onChange={composition => setF({ ...f, composition })} />}
+        {incomplete && <div className="field-hint warn">Isi nama bahan dan jumlah lebih dari nol.</div>}
         {built?.errors.map((e) => <div key={e} className="note warn small" data-testid="pf-galat">{e}</div>)}
         <Field label="HPP/modal per unit" hint={(built ? draft.harga : f.price) ? `Laba per unit ${rp((built ? draft.harga : f.price) - f.cost)} dari harga dasar` : undefined}><MoneyInput value={f.cost} onChange={(cost) => setF({ ...f, cost })} ariaLabel="HPP" /></Field>
         <label className="check"><input type="checkbox" checked={!!f.track_stock} onChange={(e) => setF({ ...f, track_stock: e.target.checked })} /> Lacak stok (untuk buket siap jual, add-on, bahan)</label>
@@ -344,8 +356,11 @@ function AddonPriceModal({ onClose }: { onClose: () => void }) {
   const isOwner = useSession().user?.role === 'owner';
   const [v, setV] = useState<AddonPrices | null>(null);
   const cur = v || addonPrices(settings?.addons);
+  const [offer, setEnabled] = useState<boolean>();
+  const enabled = offer ?? (settings?.addons?.edelweiss != null);
   async function simpan() {
-    await save('settings', 'toko', { addons: cur } as any);
+    const { edelweiss, ...others } = cur;
+    await save<import('../lib/types').Settings>('settings', 'toko', { addons: enabled ? cur : others });
     toast('Harga add-on disimpan');
     onClose();
   }
@@ -353,9 +368,10 @@ function AddonPriceModal({ onClose }: { onClose: () => void }) {
     <Modal title="Harga add-on" onClose={onClose}
       footer={<>{isOwner ? <button className="btn primary grow" onClick={simpan} data-testid="addon-simpan">Simpan</button> : <span className="muted small">Hanya owner yang dapat mengubah harga.</span>}</>}>
       <div className="stack">
-        <p className="muted small">Dipakai di checkout Kasir. Plastik dan kartu ucapan selalu tampil (kartu tercentang otomatis saat kolom kartu ucapan diisi); semua add-on lain (pita, bunga, glitter, mahkota, kupu-kupu, cello, boneka, kain tile, bunga tempel) dipilih di kolom catatan. Kain tile dan bunga tempel punya dua harga: buket dengan harga dasar sampai 300.000 dan di atas 300.000. Kupu-kupu kecil: 2 pcs pertama gratis. Isi 0 untuk gratis.</p>
+        <p className="muted small">Berlaku untuk semua pesanan. Harga kedua kain tile dan bunga tempel berlaku di atas Rp300.000. Isi 0 untuk gratis.</p>
+        <label className="check"><input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} /> Tawarkan edelweiss per ikat</label>
         <div className="cols">
-          {ADDON_KEYS.map((k) => (
+          {ADDON_KEYS.filter(k => enabled || k !== 'edelweiss').map((k) => (
             <Field key={k} label={`${ADDON_LABEL[k]}${ADDON_UNIT[k] ? ` / ${ADDON_UNIT[k]}` : ''}${ADDON_FREE[k] ? ` (${ADDON_FREE[k]} pcs gratis)` : ''}`}><MoneyInput value={cur[k]} onChange={(n) => setV({ ...cur, [k]: Math.max(0, n) })} ariaLabel={`Harga ${ADDON_LABEL[k]}`} /></Field>
           ))}
         </div>

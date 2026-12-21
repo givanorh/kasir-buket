@@ -970,8 +970,10 @@ try {
   await A.getByTestId('greeting').locator('summary').click();
   await A.getByTestId('card').fill('Selamat wisuda, Sinta!');
   assert(await A.getByTestId('addon-kartu').isChecked(), 'v1.19: mengisi kolom kartu ucapan → add-on Kartu ucapan tercentang otomatis');
+  await A.getByTestId('addon-open').click();
   await A.getByTestId('dekor-tile').click();
   await A.getByTestId('dekor-pita').click();
+  await A.getByRole('dialog', {name:'Pilih add-on'}).getByRole('button', {name:'Selesai'}).click();
   await A.getByTestId('pita-warna').fill('merah');
   await A.getByTestId('addon-plastik').check();
   const totAdd = Number((await A.getByTestId('total').textContent()).replace(/\D/g, ''));
@@ -1127,18 +1129,21 @@ try {
   // ---------- v1.14: SKU varian dari halaman Produk, foto 4:5 besar, print ucapan 55 × 91 mm ----------
   await A.goto(BASE + '/#/produk');
   await A.getByTestId('btn-produk-baru').click();
+  await A.getByRole('radio', { name: 'Dengan varian' }).click();
   const pf = A.getByTestId('pf-varian');
   await pf.waitFor();
-  assert((await pf.locator('[data-testid^=pf-varian-]').count()) === 3 && await A.getByTestId('pf-jenis').isVisible() && await A.getByTestId('pf-bahan').isVisible(),
-    'produk baru: jenis, bahan, varian, sub varian, sub varian 2 tampil sekaligus (tanpa pemilihan bertahap)');
+  assert((await pf.locator('[data-testid^=pf-varian-]').count()) === 1 && await A.getByTestId('pf-jenis').isVisible() && await A.getByTestId('pf-bahan').isVisible(),
+    'produk baru menampilkan satu tingkat varian awal');
   await A.getByTestId('pf-jenis').selectOption('Hand Bouquet');
   await A.getByTestId('pf-bahan').selectOption('Jute');
   const v0 = await A.getByTestId('pf-varian-0').locator('option').allTextContents();
   assert(v0.includes('Thumbelina') && v0.some((t) => t.includes('Tambah baru')), `dropdown varian berisi varian yang ada (${v0.filter((t) => !t.startsWith('—') && !t.includes('Tambah')).join(', ')}) + Tambah baru`);
   await A.getByTestId('pf-varian-0').selectOption('__baru__');
   await A.getByTestId('pf-varian-0').fill('Mawar');
+  await A.getByTestId('pf-size').click();
   await A.getByTestId('pf-jumlah').fill('12');
   await A.getByLabel('Harga dasar').fill('150000');
+  await A.getByTestId('pf-advanced').locator('summary').click();
   await A.getByTestId('pf-wajib-tambah').click();
   await A.getByTestId('pf-wajib-nama-0').selectOption('Lace');
   await A.waitForFunction(() => /20\.000/.test(document.querySelector('[aria-label="Harga Lace"]')?.value || ''), null, { timeout: 3000 }).catch(() => {}); // MoneyInput memperbarui teks setelah render

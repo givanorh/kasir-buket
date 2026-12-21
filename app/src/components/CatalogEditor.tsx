@@ -1,5 +1,3 @@
-// v1.14: isian SKU daftar harga di halaman Produk. Semua tingkat tampil sekaligus (jenis, bahan, varian, sub varian,
-// jumlah, harga, add-on wajib/opsional), masing-masing berupa dropdown dari katalog yang ada + "Tambah baru".
 import { useState } from 'react';
 import { catalogOptions, priceItem, PLASTIK_FREE_MAX, type Addon, type CatalogDraft, type CatalogInfo, type CatalogProduct } from '../lib/catalog';
 import { num, rp } from '../lib/format';
@@ -58,8 +56,9 @@ export function CatalogEditor({ draft, setDraft, products, catalog }: { draft: C
   const setLevel = (k: number, v: string) => up({ levels: draft.levels.map((x, j) => (j === k ? v : j > k ? '' : x)) });
   const names = opt.addons.map((a) => a.name);
   const priceOf = (n: string) => opt.addons.find((a) => a.name === n)?.price;
-  const priced = draft.harga > 0 ? priceItem(catalog, draft.harga) : null;
-  const LV = ['Varian', 'Sub varian', 'Sub varian 2', 'Sub varian 3'];
+  const priced = draft.harga > 0 ? priceItem(catalog, draft.harga, {}, { kasir: true }) : null;
+  const [levelCount, showLevels] = useState(() => Math.max(1, draft.levels.filter(Boolean).length));
+  const [showSize, setShowSize] = useState(!!draft.jumlah || draft.satuan === 'lembar');
   return (
     <div className="stack cat-editor" data-testid="pf-varian">
       <div className="section-title">Jenis & varian</div>
@@ -67,37 +66,48 @@ export function CatalogEditor({ draft, setDraft, products, catalog }: { draft: C
         <Combo label="Jenis buket" required value={draft.jenis} options={opt.jenis} placeholder="mis. Hand Bouquet" onChange={(jenis) => up({ jenis, bahan: '', levels: draft.levels.map(() => '') })} testid="pf-jenis" />
         <Combo label="Bahan / wrapping" value={draft.bahan} options={opt.bahan} placeholder="mis. Cello, Jute" onChange={(bahan) => up({ bahan, levels: draft.levels.map(() => '') })} testid="pf-bahan" />
       </div>
-      <div className="cols3">
-        {draft.levels.map((v, k) => (
-          <Combo key={k} label={LV[k] || `Sub varian ${k}`} value={v} options={opt.levels[k] || []} placeholder={k === 0 ? 'mis. Thumbelina' : 'opsional'} onChange={(x) => setLevel(k, x)} testid={`pf-varian-${k}`} />
+      <div className="cols">
+        {draft.levels.slice(0, levelCount).map((v, k) => (
+          <Combo key={k} label={k ? 'Pilihan lanjutan ' + k : 'Varian'} value={v} options={opt.levels[k] || []}
+            placeholder={k ? 'Mis. Medium' : 'Mis. Mawar & Lily'} onChange={x => setLevel(k, x)} testid={'pf-varian-' + k} />
         ))}
+        <Field label="Harga dasar per buket" hint="Harga untuk 1 buket lengkap">
+          <MoneyInput value={draft.harga} onChange={harga => up({ harga })} ariaLabel="Harga dasar" />
+        </Field>
       </div>
-      <div className="cols3">
-        <Field label="Jumlah"><input type="number" min={0} value={draft.jumlah || ''} onChange={(e) => up({ jumlah: Math.max(0, Number(e.target.value) || 0) })} placeholder="0 = tidak ditulis" data-testid="pf-jumlah" /></Field>
-        <Field label="Satuan">
+      <div className="row-btns">
+        {levelCount < draft.levels.length && <button className="btn small" disabled={!draft.levels[levelCount - 1].trim()} onClick={() => showLevels(levelCount + 1)}>+ Pilihan lanjutan</button>}
+        {!showSize && <button className="btn small" data-testid="pf-size" onClick={() => setShowSize(true)}>+ Ukuran berdasarkan jumlah</button>}
+      </div>
+      {showSize && <div className="cols3">
+        <Field label="Isi per buket" hint="Pembeda ukuran di katalog"><input type="number" min={0} value={draft.jumlah || ''} onChange={(e) => up({ jumlah: Math.max(0, Number(e.target.value) || 0) })} placeholder="Mis. 12" data-testid="pf-jumlah" /></Field>
+        <Field label="Satuan isi">
           <select value={draft.satuan} onChange={(e) => up({ satuan: e.target.value as 'tangkai' | 'lembar' })} data-testid="pf-satuan">
             <option value="tangkai">tangkai</option>
             <option value="lembar">lembar uang (buket uang)</option>
           </select>
         </Field>
-        <Field label="Harga dasar"><MoneyInput value={draft.harga} onChange={(harga) => up({ harga })} ariaLabel="Harga dasar" /></Field>
-      </div>
+        <button className="btn ghost" onClick={() => { setShowSize(false); up({ jumlah: 0, satuan: 'tangkai' }); }}>Hapus ukuran</button>
+      </div>}
+      <details className="cash-choice" data-testid="pf-advanced" open={!!draft.wajib.length || !!draft.opsional.length || !!draft.plastik || !!draft.sewa}>
+      <summary>Biaya tambahan, sewa & katalog pelanggan</summary>
       <AddonRows title="Add-on wajib" kind="wajib" hint="selalu ikut dihitung" rows={draft.wajib} names={names} priceOf={priceOf} onChange={(wajib) => up({ wajib })} />
-      <AddonRows title="Add-on opsional" kind="opsional" hint="dipilih pelanggan" rows={draft.opsional} names={names} priceOf={priceOf} onChange={(opsional) => up({ opsional })} />
+      <AddonRows title="Add-on opsional" kind="opsional" hint="khusus halaman pelanggan" rows={draft.opsional} names={names} priceOf={priceOf} onChange={(opsional) => up({ opsional })} />
       <div className="cols">
-        <Field label="Plastik" hint={`Gratis & tidak ditulis bila harga dasar ≤ ${num(PLASTIK_FREE_MAX)}`}><MoneyInput value={draft.plastik} onChange={(plastik) => up({ plastik })} ariaLabel="Harga plastik" /></Field>
+        <Field label="Plastik di halaman pelanggan" hint={`Gratis & tidak ditulis bila harga dasar ≤ ${num(PLASTIK_FREE_MAX)}`}><MoneyInput value={draft.plastik} onChange={(plastik) => up({ plastik })} ariaLabel="Harga plastik" /></Field>
         <div className="stack" style={{ gap: 6, justifyContent: 'center' }}>
           <label className="check"><input type="checkbox" checked={!!draft.plastik_opsional} onChange={(e) => up({ plastik_opsional: e.target.checked })} /> Plastik opsional (mis. Jilbab)</label>
           <label className="check"><input type="checkbox" checked={!!draft.sewa} onChange={(e) => up({ sewa: e.target.checked })} /> Sewa per 24 jam</label>
           <label className="check"><input type="checkbox" checked={draft.publik !== false} onChange={(e) => up({ publik: e.target.checked })} /> Tampil di halaman pelanggan /pesan</label>
         </div>
       </div>
+      </details>
       {priced && (
         <div className="sum cfg-sum" data-testid="pf-rincian">
           <div className="row"><span>Harga dasar</span><span>{num(priced.base)}</span></div>
           {priced.parts.map((p, i) => <div key={i} className={`row ${p.show === false ? 'muted' : ''}`}><span>+ {p.label}{p.show === false ? ' (gratis)' : ''}</span><span>{p.amount ? num(p.amount) : 'gratis'}</span></div>)}
           {catalog.opsional.length > 0 && <div className="row muted"><span>Opsional: {catalog.opsional.map((a) => `${a.name} +${num(a.price)}`).join(', ')}</span><span /></div>}
-          <div className="row total"><span>Harga satuan</span><b data-testid="pf-harga-satuan">{rp(priced.unit)}</b></div>
+          <div className="row total"><span>Harga di kasir sebelum add-on toko</span><b data-testid="pf-harga-satuan">{rp(priced.unit)}</b></div>
         </div>
       )}
     </div>

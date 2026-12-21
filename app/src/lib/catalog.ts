@@ -6,6 +6,7 @@
 //   plastik: harga dasar ≤ Rp 300.000 → gratis (tidak ditagih, tidak ditulis); > Rp 300.000 → ditagih & ditulis.
 //   uang dari toko (Money Flower / Uang): + jumlah lembar × pecahan (uang titipan, HPP = nominal) + Rp 15.000 per buket.
 //   sewa akrilik: dasar per 24 jam × jumlah hari; kampus (Almaksum, Akbid, Unipal) + Rp 5.000 sekali, gratis antar-jemput.
+import { compositionSpec, type Ingredient } from './composition';
 import type { ItemPart, OrderItem } from './types';
 
 export interface Addon { name: string; price: number }
@@ -87,7 +88,7 @@ export function priceItem(c: CatalogInfo, base: number, ch: Choice = {}, opts: P
   return { unit, base, parts, spec, cost };
 }
 
-export interface CatalogProduct { id: string; name: string; price: number; cost?: number; catalog?: CatalogInfo; active?: boolean; deleted?: boolean; valid_from?: string | null; valid_until?: string | null; type?: string; sku?: string; photo?: string; description?: string; public?: boolean }
+export interface CatalogProduct { composition?: Ingredient[]; id: string; name: string; price: number; cost?: number; catalog?: CatalogInfo; active?: boolean; deleted?: boolean; valid_from?: string | null; valid_until?: string | null; type?: string; sku?: string; photo?: string; description?: string; public?: boolean }
 
 /** Baris keranjang dari produk katalog + pilihan. */
 export function catalogItem(p: CatalogProduct, ch: Choice = {}, qty = 1, opts: PriceOpts = {}): OrderItem {
@@ -95,7 +96,7 @@ export function catalogItem(p: CatalogProduct, ch: Choice = {}, qty = 1, opts: P
   const r = priceItem(c, p.price, ch, opts);
   return {
     product_id: p.id, name: p.name, sku: p.sku, qty, price: r.unit, base_price: r.base, cost: (p.cost || 0) + r.cost, discount: 0,
-    type: 'buket', parts: r.parts, spec: r.spec, choice: ch,
+    type: 'buket', parts: r.parts, spec: [...compositionSpec(p.composition), ...r.spec], choice: ch,
   };
 }
 
@@ -365,7 +366,7 @@ export function carryOver<T extends { id: string; photo?: string; description?: 
   return fresh.map((p) => {
     if (ids.has(p.id)) return p; // ID sama = versi sama: data lama tidak disentuh (patch tanpa foto)
     const o = prev.get(skuKey(p.id));
-    return o ? { ...p, ...(o.photo && !p.photo ? { photo: o.photo } : {}), ...(o.description && !p.description ? { description: o.description } : {}) } : p;
+    return o ? { ...p, ...(o.composition?.length && !('composition' in p) ? {composition: o.composition} : {}), ...(o.photo && !p.photo ? { photo: o.photo } : {}), ...(o.description && !p.description ? { description: o.description } : {}) } : p;
   });
 }
 
