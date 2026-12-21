@@ -238,6 +238,7 @@ try {
   await A.getByTestId('due').fill(dueStr);
   await A.getByTestId('greeting').locator('summary').click();
   await A.getByTestId('card').fill('Happy Graduation, Rina! Bangga sama kamu.');
+  await A.getByTestId('addon-kartu').uncheck(); // v1.19.1: kartu ucapan kini berbayar (Rp 5.000 bawaan); adegan ini menguji alur lama tanpa biaya kartu
   await A.getByTestId('notes').fill('Wrapping pink pastel, pita satin putih');
   await A.getByTestId('florists').getByRole('button', { name: 'Nazra' }).click();
   assert(/tidak mendapat poin/.test(await A.getByTestId('non-member').textContent()), 'pelanggan baru bukan member: tidak dapat poin');
@@ -916,7 +917,7 @@ try {
   await A.getByTestId('terbitkan-harga').click();
   // v1.19: harga add-on toko diatur di halaman Produk
   await A.getByTestId('btn-harga-addon').click();
-  for (const [lbl, v] of [['Kartu ucapan', '3000'], ['Pita', '5000'], ['Kain tile', '25000']]) await A.getByLabel(`Harga ${lbl}`, { exact: true }).fill(v);
+  for (const [lbl, v] of [['Kartu ucapan', '3000'], ['Pita (warna)', '5000'], ['Kain tile', '25000']]) await A.getByLabel(`Harga ${lbl}`, { exact: true }).fill(v);
   await A.getByTestId('addon-simpan').click();
   await A.waitForFunction(async () => {
     const req = indexedDB.open('kasir-buket');
@@ -1176,6 +1177,7 @@ try {
   await A.getByTestId('cust-name').fill('Dewi');
   await A.getByTestId('greeting').locator('summary').click();
   await A.getByTestId('card').fill('Selamat ulang tahun, Dewi!\nSemoga panjang umur, sehat, dan bahagia selalu.\n\nDari: Mas Raka');
+  await A.getByTestId('addon-kartu').uncheck(); // v1.19.1: kartu ucapan kini berbayar (Rp 5.000 bawaan); adegan ini menguji alur lama tanpa biaya kartu
   await A.getByRole('radio', { name: 'Bayar nanti' }).click();
   await A.getByTestId('btn-simpan').click();
   await A.getByTestId('btn-baru').click();

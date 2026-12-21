@@ -12,7 +12,7 @@ import { resizePhoto, setGroupThumb, setSkuPhoto } from '../lib/photo';
 import { CatalogEditor } from '../components/CatalogEditor';
 import { saveFile } from '../lib/share';
 import { useSession } from '../lib/session';
-import { ADDON_KEYS, ADDON_LABEL, addonPrices, type AddonPrices } from '../lib/addons';
+import { ADDON_FREE, ADDON_KEYS, ADDON_LABEL, ADDON_UNIT, addonPrices, type AddonPrices } from '../lib/addons';
 import type { Category, Product, ProductType, StockMove } from '../lib/types';
 
 const TYPE_LABEL: Record<ProductType, string> = { buket: 'Buket', addon: 'Add-on', jasa: 'Jasa', bahan: 'Bahan baku' };
@@ -353,10 +353,10 @@ function AddonPriceModal({ onClose }: { onClose: () => void }) {
     <Modal title="Harga add-on" onClose={onClose}
       footer={<>{isOwner ? <button className="btn primary grow" onClick={simpan} data-testid="addon-simpan">Simpan</button> : <span className="muted small">Hanya owner yang dapat mengubah harga.</span>}</>}>
       <div className="stack">
-        <p className="muted small">Dipakai di checkout Kasir. Plastik dan kartu ucapan selalu tampil (kartu tercentang otomatis saat kolom kartu ucapan diisi); pita, kupu-kupu kertas, kain tile, dan bunga kecil dipilih di kolom catatan. Isi 0 untuk gratis.</p>
+        <p className="muted small">Dipakai di checkout Kasir. Plastik dan kartu ucapan selalu tampil (kartu tercentang otomatis saat kolom kartu ucapan diisi); semua add-on lain (pita, bunga, glitter, mahkota, kupu-kupu, cello, boneka, kain tile, bunga tempel) dipilih di kolom catatan. Kain tile dan bunga tempel punya dua harga: buket dengan harga dasar sampai 300.000 dan di atas 300.000. Kupu-kupu kecil: 2 pcs pertama gratis. Isi 0 untuk gratis.</p>
         <div className="cols">
           {ADDON_KEYS.map((k) => (
-            <Field key={k} label={ADDON_LABEL[k]}><MoneyInput value={cur[k]} onChange={(n) => setV({ ...cur, [k]: Math.max(0, n) })} ariaLabel={`Harga ${ADDON_LABEL[k]}`} /></Field>
+            <Field key={k} label={`${ADDON_LABEL[k]}${ADDON_UNIT[k] ? ` / ${ADDON_UNIT[k]}` : ''}${ADDON_FREE[k] ? ` (${ADDON_FREE[k]} pcs gratis)` : ''}`}><MoneyInput value={cur[k]} onChange={(n) => setV({ ...cur, [k]: Math.max(0, n) })} ariaLabel={`Harga ${ADDON_LABEL[k]}`} /></Field>
           ))}
         </div>
       </div>

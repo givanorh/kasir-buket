@@ -10,7 +10,7 @@ import { printOrder, stationHealth, ThermalPrinter, type PrintResult } from '../
 import { notify, rowsFromItems, rpS, shareCart, shareDoc, SHARE_FOOTER, storeHeader } from '../lib/share';
 import { buildStruk, buildTiket } from '../lib/print/receipts';
 import { pickSurvey, storeCfg } from '../lib/settings';
-import { ADDON_LABEL, addonLines, DECOR_KEYS, defaultPlastikQty, EMPTY_PICK, type AddonPick } from '../lib/addons';
+import { ADDON_FREE, ADDON_LABEL, ADDON_UNIT, addonHigh, addonLines, addonUnitPrice, DECOR_KEYS, defaultPlastikQty, EMPTY_PICK, withoutDecor, type AddonKey, type AddonPick } from '../lib/addons';
 import { budgetLeft, monthKey, monthStartIso, reviewTiers, reviewUsage, tierOffer } from '../lib/review';
 import { api, isNative, useSession } from '../lib/session';
 import { deliveryFee, isShortMapsLink, mapsLink, parseLocalInput, routeCheck, type LatLng } from '../lib/geo';
@@ -551,7 +551,7 @@ function Checkout({ items, engage, onClose, onDone, children, onSaving }: { onSa
   useEffect(() => { if (!touched.current.plastik) setPick((x) => ({ ...x, plastik: defaultPlastikQty(items) })); }, [itemsKey]); // eslint-disable-line
   const setP = (patch: Partial<AddonPick>) => setPick((x) => ({ ...x, ...patch }));
   // Ready (buket jadi) tidak dirangkai: dekorasi catatan tidak ikut
-  const allItems = useMemo(() => [...items, ...addonLines(f.fulfillment === 'sekarang' ? { ...pick, pita: 0, kupu: 0, tile: 0, bunga: 0 } : pick, prices)], [items, pick, prices, f.fulfillment]);
+  const allItems = useMemo(() => [...items, ...addonLines(f.fulfillment === 'sekarang' ? withoutDecor(pick) : pick, prices, addonHigh(items))], [items, pick, prices, f.fulfillment]);
   // v1.12: sewa papan akrilik (jaminan identitas, batas kembali, ongkir pulang-pergi / gratis ke kampus)
   const kampus = rentalKampus(items);
   const hasRental = items.some((i) => i.choice?.sewa);
@@ -892,17 +892,32 @@ function Checkout({ items, engage, onClose, onDone, children, onSaving }: { onSa
               Kartu ucapan <i className="muted">{prices.kartu ? num(prices.kartu) : 'gratis'}</i></label>
           </div>
           <details className="cash-choice" data-testid="greeting">
-            <summary>Kartu ucapan{!ready && ' & catatan'}{(f.card || (!ready && (f.notes || DECOR_KEYS.some((k) => (pick[k] as number) > 0)))) && <Icon name="check" />}</summary>
+            <summary>Kartu ucapan{!ready && ' & catatan'}{(f.card || (!ready && (f.notes || DECOR_KEYS.some((k) => ((pick as unknown as Record<string, number>)[k] as number) > 0)))) && <Icon name="check" />}</summary>
             <Field label="Kartu ucapan"><textarea rows={2} value={f.card} onChange={(e) => { const v = e.target.value; setF({ ...f, card: v }); if (!touched.current.kartu) setP({ kartu: !!v.trim() }); }} placeholder="Happy graduation, Rina!" data-testid="card" /></Field>
             {!ready && <Field label="Catatan untuk perangkai"><textarea rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="warna dominan pink" data-testid="notes" /></Field>}
             {!ready && (
               <div className="stack" data-testid="addon-dekor">
                 <div className="chips small">
                   {DECOR_KEYS.map((k) => {
-                    const on = (pick[k] as number) > 0;
-                    return <button key={k} className={on ? 'on' : ''} aria-pressed={on} onClick={() => setP({ [k]: on ? 0 : 1 } as Partial<AddonPick>)} data-testid={`dekor-${k}`}>{on ? '✓ ' : '+ '}{ADDON_LABEL[k]} <i>{prices[k] ? num(prices[k]) : 'gratis'}</i></button>;
+                    const n = pick[k as Exclude<AddonKey, 'plastik' | 'kartu' | 'tileAtas' | 'bungaAtas'>] as number;
+                    const on = n > 0;
+                    const pr = addonUnitPrice(k, prices, addonHigh(items));
+                    return <button key={k} className={on ? 'on' : ''} aria-pressed={on} onClick={() => setP({ [k]: on ? 0 : 1 } as Partial<AddonPick>)} data-testid={`dekor-${k}`}>{on ? '✓ ' : '+ '}{ADDON_LABEL[k]} <i>{pr ? num(pr) : 'gratis'}{ADDON_UNIT[k] ? `/${ADDON_UNIT[k]}` : ''}{ADDON_FREE[k] ? ` (${ADDON_FREE[k]} gratis)` : ''}</i></button>;
                   })}
                 </div>
+                {DECOR_KEYS.filter((k) => (pick[k as Exclude<AddonKey, 'plastik' | 'kartu' | 'tileAtas' | 'bungaAtas'>] as number) > 0).map((k) => {
+                  const n = pick[k as Exclude<AddonKey, 'plastik' | 'kartu' | 'tileAtas' | 'bungaAtas'>] as number;
+                  return (
+                    <div className="row" key={k} data-testid={`dekor-row-${k}`}>
+                      <span>{ADDON_LABEL[k]}{ADDON_UNIT[k] ? ` (${ADDON_UNIT[k]})` : ''}</span>
+                      <span className="qty">
+                        <button onClick={() => setP({ [k]: Math.max(1, n - 1) } as Partial<AddonPick>)} disabled={n <= 1} aria-label={`Kurangi ${ADDON_LABEL[k]}`}><Icon name="minus" size={14} /></button>
+                        <b data-testid={`dekor-qty-${k}`}>{n}</b>
+                        <button onClick={() => setP({ [k]: n + 1 } as Partial<AddonPick>)} aria-label={`Tambah ${ADDON_LABEL[k]}`}><Icon name="plus" size={14} /></button>
+                      </span>
+                    </div>
+                  );
+                })}
                 {pick.pita > 0 && <Field label="Warna pita"><input value={pick.pitaWarna} onChange={(e) => setP({ pitaWarna: e.target.value })} placeholder="mis. merah, satin putih" data-testid="pita-warna" /></Field>}
               </div>
             )}
