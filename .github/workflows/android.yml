@@ -1,3 +1,4 @@
+# Catatan: build ulang v1.19.1 setelah run #28 gagal tanpa perubahan kode (lokal: 81 uji + build lulus).
 # Membangun APK Kasir Buket di GitHub (gratis untuk pemakaian wajar) lalu menerbitkannya sebagai GitHub Release.
 # Hasil: halaman Releases › "Kasir Buket v<versi>" › Assets › kasir-buket-v<versi>.apk
 #        (juga tab Actions › run terbaru › Artifacts › "kasir-buket-apk").
@@ -63,6 +64,17 @@ jobs:
           npm run build
           npx cap sync android
 
+      - name: Paket web untuk VPS
+        run: |
+          test -f app/dist/index.html
+          tar -czf "kasir-buket-web-v${KB_VERSION}.tar.gz" app/dist server/src server/package.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kasir-buket-web
+          path: kasir-buket-web-v*.tar.gz
+          retention-days: 30
+
       - name: Bangun APK
         working-directory: app/android
         env:
@@ -105,6 +117,11 @@ jobs:
           name: kasir-buket-apk
           path: rilis
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: kasir-buket-web
+          path: rilis
+
       - name: Terbitkan GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -112,6 +129,8 @@ jobs:
           VER=$(jq -r .version app/package.json)
           TAG="v$VER"
           APK="rilis/kasir-buket-v$VER.apk"
+          WEB="rilis/kasir-buket-web-v$VER.tar.gz"
+          test -f "$WEB"
           test -f "$APK"
           SHORT=$(git rev-parse --short HEAD)
           cat > catatan.md <<EOF
@@ -127,8 +146,8 @@ jobs:
           APK rilis berikutnya bisa dipasang menimpa versi ini tanpa menghapus data, karena ditandatangani kunci yang sama.
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" --clobber
+            gh release upload "$TAG" "$APK" "$WEB" --clobber
             gh release edit "$TAG" --notes-file catatan.md --latest
           else
-            gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "Kasir Buket $TAG" --notes-file catatan.md --latest
+            gh release create "$TAG" "$APK" "$WEB" --target "$GITHUB_SHA" --title "Kasir Buket $TAG" --notes-file catatan.md --latest
           fi

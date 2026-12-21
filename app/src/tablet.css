@@ -111,6 +111,33 @@ body { background-image: none; background-color: #f7f6f7 }
 .cash-choice { background: #f8f7f8; border: 1px solid var(--line); border-radius: 12px; padding: 0 12px }
 .cash-choice summary { display: flex; cursor: pointer; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; min-height: 48px }
 .cash-choice summary::-webkit-details-marker { display: none }
+/* Awalan mata uang harus tetap utuh meski kolom formulir sempit. */
+.money { min-width: 0; max-width: 100% }
+.money > span { flex: none; white-space: nowrap; overflow-wrap: normal }
+.money > input { flex: 1 1 0; width: 0; min-width: 0 }
+.extra-panel, .composition { background: #f8f7f8; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 14px }
+.extra-panel .row, .extra-panel .check, .composition .row { min-height: 44px; gap: 6px; align-items: center }
+.extra-panel .check { display: flex; flex-wrap: wrap }
+.extra-panel small, .extra-grid small { color: var(--ink-2); font-weight: 500; font-size: 12px }
+.extra-panel .row > div .small { white-space: nowrap }
+.extra-line { border-top: 1px solid var(--line); padding-block: 4px }
+.extra-line small, .extra-grid small { display: block; margin-top: 3px }
+.extra-panel .extra-qty { flex: none; gap: 3px }
+.extra-panel .extra-qty button { width: 44px; height: 44px }
+.extra-qty b { min-width: 20px; text-align: center }
+.extra-tools { display: grid; gap: 8px; margin-bottom: 12px; min-width: 0 }
+.extra-tools .chips { min-width: 0 }
+.extra-tools .chips button, .extra-tools input { min-height: 44px }
+.extra-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 184px), 1fr)); gap: 8px }
+.extra-grid button { min-width: 0; display: flex; justify-content: space-between; align-items: center; text-align: left; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); background: white; border-radius: 12px; min-height: 68px; font-size: 14px; font-weight: 650; cursor: pointer }
+.extra-grid button[aria-pressed=true] { color: var(--plum); border-color: var(--plum); background: #faeff6 }
+.ingredient-row { display: grid; grid-template-columns: minmax(0,1fr) 74px 104px 48px; gap: 6px; align-items: center; margin-top: 10px }
+.ingredient-row > * { min-width: 0 }
+.ingredient-row input, .ingredient-row select { padding-inline: 8px }
+@media (max-width: 530px) {
+  .ingredient-row { grid-template-columns: 1fr 1.5fr 48px }
+  .ingredient-row input:first-child { grid-column: 1 / -1 }
+}
 .cash-choice summary::after { content: ''; margin: 0 4px 3px auto; width: 7px; height: 7px; flex: none; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg) }
 .cash-choice[open] summary::after { transform: rotate(225deg); margin-bottom: -3px }
 .cash-choice summary b { color: var(--plum); overflow-wrap: anywhere }

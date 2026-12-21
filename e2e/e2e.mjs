@@ -238,6 +238,7 @@ try {
   await A.getByTestId('due').fill(dueStr);
   await A.getByTestId('greeting').locator('summary').click();
   await A.getByTestId('card').fill('Happy Graduation, Rina! Bangga sama kamu.');
+  await A.getByTestId('addon-kartu').uncheck(); // v1.19.1: kartu ucapan kini berbayar (Rp 5.000 bawaan); adegan ini menguji alur lama tanpa biaya kartu
   await A.getByTestId('notes').fill('Wrapping pink pastel, pita satin putih');
   await A.getByTestId('florists').getByRole('button', { name: 'Nazra' }).click();
   assert(/tidak mendapat poin/.test(await A.getByTestId('non-member').textContent()), 'pelanggan baru bukan member: tidak dapat poin');
@@ -539,7 +540,8 @@ try {
   await A.getByLabel('Alamat lengkap').fill('Alamat simulasi');
   await A.getByRole('button', { name: 'QRIS' }).click();
   const tot = Number((await A.getByTestId('total').textContent()).replace(/\D/g, ''));
-  assert(tot === 650000 - 10000 + fee, `total = 650.000 − diskon ulasan 10.000 + ongkir ${fee.toLocaleString('id-ID')} = ${tot.toLocaleString('id-ID')}`);
+  assert(await A.getByTestId('addon-plastik').isChecked() && (await A.getByTestId('addon-plastik-qty').textContent()) === '1', 'v1.19: buket berharga dasar 650.000 (> 300.000) → plastik tercentang otomatis, 1 buah');
+  assert(tot === 650000 - 10000 + fee + 5000, `total = 650.000 − diskon ulasan 10.000 + ongkir ${fee.toLocaleString('id-ID')} + plastik 5.000 = ${tot.toLocaleString('id-ID')}`);
   await A.screenshot({ path: path.join(SHOTS, '9-checkout-antar.png') });
   await A.getByTestId('btn-simpan').click();
   const prevStruk = await A.getByTestId('preview').textContent();
@@ -913,16 +915,27 @@ try {
   assert((await A.getByTestId('impor-baris').count()) === 69, 'impor Excel daftar harga: 69 SKU dalam 12 grup, pratinjau per baris');
   await A.getByTestId('impor-harga').screenshot({ path: path.join(SHOTS, '28-impor-daftar-harga.png') });
   await A.getByTestId('terbitkan-harga').click();
+  // v1.19: harga add-on toko diatur di halaman Produk
+  await A.getByTestId('btn-harga-addon').click();
+  for (const [lbl, v] of [['Kartu ucapan', '3000'], ['Pita (warna)', '5000'], ['Kain tile', '25000']]) await A.getByLabel(`Harga ${lbl}`, { exact: true }).fill(v);
+  await A.getByTestId('addon-simpan').click();
+  await A.waitForFunction(async () => {
+    const req = indexedDB.open('kasir-buket');
+    const dbx = await new Promise((r) => { req.onsuccess = () => r(req.result); });
+    const st = await new Promise((r) => { const q = dbx.transaction('settings').objectStore('settings').get('toko'); q.onsuccess = () => r(q.result); });
+    return st?.addons?.tile === 25000 && st.addons.kartu === 3000 && st.addons.pita === 5000 && st.addons.plastik === 5000;
+  });
+  assert(true, 'v1.19: harga add-on disimpan di Produk › Harga add-on (plastik 5.000 bawaan, kartu 3.000, pita 5.000, kain tile 25.000)');
   await A.goto(BASE + '/#/kasir');
   await A.getByTestId('group-card').first().waitFor();
   assert((await A.getByTestId('group-card').count()) === 12 && (await A.getByTestId('product-card').filter({ hasText: 'Buket Mawar Merah' }).count()) === 0, 'Kasir: 12 kartu grup varian; produk lama diarsipkan (histori tetap)');
-  // Round Bouquet Bunga 20 tangkai + Edelweiss + Tile = 250.000 + 50.000 (plastik gratis karena harga dasar ≤ 300.000)
+  // v1.19: Round Bouquet Bunga 20 tangkai = 250.000; pemilih varian tanpa add-on (wajib/opsional/plastik pindah ke checkout)
   await A.getByTestId('group-card').filter({ hasText: 'Round Bouquet · Cello' }).click();
   const cfg = A.getByTestId('configurator');
   await cfg.getByTestId('cfg-level-0').getByRole('button', { name: /^Bunga/ }).click();
   await cfg.getByTestId('cfg-level-1').getByRole('button', { name: /^20 tangkai/ }).click();
-  await cfg.getByTestId('cfg-opsional').getByRole('button', { name: /Edelweiss \+ Tile/ }).click();
-  assert((await cfg.getByTestId('cfg-harga').textContent()).includes('300.000') && /gratis/.test(await cfg.getByTestId('cfg-rincian').textContent()), 'pemilih varian: 250.000 + Edelweiss & Tile 50.000 = Rp 300.000, plastik gratis');
+  assert((await cfg.getByTestId('cfg-opsional').count()) === 0 && (await cfg.getByTestId('cfg-wajib').count()) === 0 && (await cfg.getByTestId('cfg-harga').textContent()).includes('250.000') && !/Plastik|Edelweiss/.test(await cfg.getByTestId('cfg-rincian').textContent()),
+    'v1.19: pemilih varian tanpa tombol add-on wajib/opsional/plastik; Round Bouquet Bunga 20 tangkai = Rp 250.000');
   await A.screenshot({ path: path.join(SHOTS, '29-pemilih-varian.png') });
   await cfg.getByTestId('cfg-tambah').click();
   // cari langsung: "uang 30" → Hand Bouquet Uang 30 lembar, uang dari toko pecahan 2.000
@@ -939,7 +952,7 @@ try {
   await cfg.getByTestId('cfg-kampus').selectOption('Almaksum');
   assert((await cfg.getByTestId('cfg-harga').textContent()).includes('60.000'), 'sewa akrilik Biasa ke kampus Almaksum: Rp 60.000');
   await cfg.getByTestId('cfg-tambah').click();
-  assert((await A.getByTestId('cart-total').textContent()).includes('550.000'), 'keranjang 300.000 + 190.000 + 60.000 = Rp 550.000');
+  assert((await A.getByTestId('cart-total').textContent()).includes('500.000'), 'keranjang 250.000 + 190.000 + 60.000 = Rp 500.000');
   await A.getByTestId('btn-bayar').click();
   await A.waitForTimeout(400);
   if (await A.getByTestId('engage').isVisible().catch(() => false)) await A.getByRole('button', { name: 'Lewati' }).click();
@@ -951,10 +964,29 @@ try {
   assert(await A.getByTestId('btn-simpan').isDisabled(), 'sewa akrilik: belum memilih jaminan identitas → simpan nonaktif');
   await A.getByTestId('sewa-identitas').getByRole('button', { name: 'KTP' }).click();
   assert(/Batas kembali/.test(await A.getByTestId('sewa-kembali').textContent()), 'batas kembali sewa = jadwal + 1 × 24 jam');
+  // v1.19: add-on toko di checkout
+  assert(await A.getByTestId('addon-box').isVisible() && !(await A.getByTestId('addon-plastik').isChecked()) && !(await A.getByTestId('addon-kartu').isChecked()),
+    'v1.19: plastik & kartu ucapan tampil tetap di checkout; plastik tidak tercentang (tidak ada buket berharga dasar > 300.000)');
+  await A.getByTestId('greeting').locator('summary').click();
+  await A.getByTestId('card').fill('Selamat wisuda, Sinta!');
+  assert(await A.getByTestId('addon-kartu').isChecked(), 'v1.19: mengisi kolom kartu ucapan → add-on Kartu ucapan tercentang otomatis');
+  await A.getByTestId('addon-open').click();
+  await A.getByTestId('dekor-tile').click();
+  await A.getByTestId('dekor-pita').click();
+  await A.getByRole('dialog', {name:'Pilih add-on'}).getByRole('button', {name:'Selesai'}).click();
+  await A.getByTestId('pita-warna').fill('merah');
+  await A.getByTestId('addon-plastik').check();
+  const totAdd = Number((await A.getByTestId('total').textContent()).replace(/\D/g, ''));
+  assert(totAdd === 538000, `v1.19: total = 500.000 + plastik 5.000 + kartu 3.000 + kain tile 25.000 + pita 5.000 = 538.000 (${totAdd.toLocaleString('id-ID')})`);
   await A.getByRole('button', { name: 'Uang pas' }).click();
   await A.getByTestId('btn-simpan').click();
   const prevV = await A.getByTestId('preview').textContent();
-  assert(/\+ Edelweiss \+ Tile/.test(prevV) && /Penyediaan pecahan uang/.test(prevV) && !/Plastik/i.test(prevV), 'struk merinci add-on & penyediaan pecahan; plastik gratis tidak ditulis');
+  assert(/Penyediaan pecahan uang/.test(prevV) && /PLASTIK\s+1 x 5\.000/i.test(prevV) && /KARTU UCAPAN\s+1 x 3\.000/i.test(prevV) && /KAIN TILE\s+1 x 25\.000/i.test(prevV) && /PITA MERAH\s+1 x 5\.000/i.test(prevV) && /Harga dasar\s*115\.000/.test(prevV),
+    'struk: baris add-on Plastik 5.000, Kartu ucapan 3.000, Kain tile 25.000, Pita merah 5.000; harga dasar buket uang 100.000 + bunga 15.000 (tersembunyi) = 115.000, cocok dengan 115.000 + 60.000 + 15.000 = 190.000');
+  const hasTile = () => (window.__KB_PRINTLOG__ || []).find((x) => x.target === 'produksi' && /KAINTILE/i.test(x.lines.join('').replace(/\s/g, '')));
+  await B.waitForFunction(hasTile, null, { timeout: 20000 });
+  const tik = await B.evaluate((f) => eval(f)().lines.join('').replace(/\s/g, ''), `(${hasTile})`);
+  assert(/1XKAINTILE/i.test(tik) && /1XPITAMERAH/i.test(tik) && /1XPLASTIK/i.test(tik) && !/25\.000/.test(tik), 'tiket produksi memuat add-on (1x Kain tile, 1x Pita merah, 1x Plastik) tanpa harga');
   const noV = await A.getByTestId('order-no').textContent();
   await A.getByTestId('btn-baru').click();
   // pengembalian sewa: 2 kuntum bunga hilang + tripod hilang = 20.000 + 100.000
@@ -1029,9 +1061,8 @@ try {
   await A.getByTestId('cart-side').waitFor({ state: 'hidden' });
   await A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).click();
   await cfg.getByRole('button', { name: /^Lace/ }).click();
-  const wajibBtn = cfg.getByTestId('cfg-wajib').getByRole('button');
-  assert(await wajibBtn.isDisabled() && /Lace/.test(await wajibBtn.textContent()) && /20\.000/.test(await wajibBtn.textContent()), 'varian dengan add-on wajib: tombol "✓ Lace 20.000" tampil abu-abu (tidak bisa dilepas)');
-  assert((await cfg.getByTestId('cfg-harga').textContent()).includes('200.000'), 'Hand Bouquet Jute Thumbelina 10 + Lace: 180.000 + 20.000 = Rp 200.000');
+  assert((await cfg.getByTestId('cfg-wajib').count()) === 0 && (await cfg.getByTestId('cfg-harga').textContent()).includes('200.000') && /Harga varian\s*200\.000/.test(await cfg.getByTestId('cfg-rincian').textContent()),
+    'v1.19: varian Lace tanpa tombol add-on wajib; harga varian sudah termasuk Lace = Rp 200.000');
   await cfg.getByTestId('cfg-ganti-foto').locator('input[type=file]').setInputFiles({ name: 'jute.png', mimeType: 'image/png', buffer: await mkPng('#c98aa4') });
   await A.waitForFunction(() => /data:image\/jpeg/.test(document.querySelector('[data-testid=cfg-foto]')?.style.backgroundImage || ''));
   assert(true, 'owner mengunggah foto varian dari panel Kasir (diperkecil ke JPEG 480 px)');
@@ -1098,18 +1129,21 @@ try {
   // ---------- v1.14: SKU varian dari halaman Produk, foto 4:5 besar, print ucapan 55 × 91 mm ----------
   await A.goto(BASE + '/#/produk');
   await A.getByTestId('btn-produk-baru').click();
+  await A.getByRole('radio', { name: 'Dengan varian' }).click();
   const pf = A.getByTestId('pf-varian');
   await pf.waitFor();
-  assert((await pf.locator('[data-testid^=pf-varian-]').count()) === 3 && await A.getByTestId('pf-jenis').isVisible() && await A.getByTestId('pf-bahan').isVisible(),
-    'produk baru: jenis, bahan, varian, sub varian, sub varian 2 tampil sekaligus (tanpa pemilihan bertahap)');
+  assert((await pf.locator('[data-testid^=pf-varian-]').count()) === 1 && await A.getByTestId('pf-jenis').isVisible() && await A.getByTestId('pf-bahan').isVisible(),
+    'produk baru menampilkan satu tingkat varian awal');
   await A.getByTestId('pf-jenis').selectOption('Hand Bouquet');
   await A.getByTestId('pf-bahan').selectOption('Jute');
   const v0 = await A.getByTestId('pf-varian-0').locator('option').allTextContents();
   assert(v0.includes('Thumbelina') && v0.some((t) => t.includes('Tambah baru')), `dropdown varian berisi varian yang ada (${v0.filter((t) => !t.startsWith('—') && !t.includes('Tambah')).join(', ')}) + Tambah baru`);
   await A.getByTestId('pf-varian-0').selectOption('__baru__');
   await A.getByTestId('pf-varian-0').fill('Mawar');
+  await A.getByTestId('pf-size').click();
   await A.getByTestId('pf-jumlah').fill('12');
   await A.getByLabel('Harga dasar').fill('150000');
+  await A.getByTestId('pf-advanced').locator('summary').click();
   await A.getByTestId('pf-wajib-tambah').click();
   await A.getByTestId('pf-wajib-nama-0').selectOption('Lace');
   await A.waitForFunction(() => /20\.000/.test(document.querySelector('[aria-label="Harga Lace"]')?.value || ''), null, { timeout: 3000 }).catch(() => {}); // MoneyInput memperbarui teks setelah render
@@ -1126,7 +1160,7 @@ try {
   await A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).filter({ hasText: '3 varian' }).waitFor();
   await A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).click();
   await cfg.getByTestId('cfg-level-0').getByRole('button', { name: /^Mawar/ }).click();
-  assert((await cfg.getByTestId('cfg-harga').textContent()).includes('170.000') && /Lace/.test(await cfg.getByTestId('cfg-wajib').textContent()), 'SKU baru langsung tampil di Kasir: Mawar 12 tangkai + Lace = Rp 170.000');
+  assert((await cfg.getByTestId('cfg-harga').textContent()).includes('170.000'), 'SKU baru langsung tampil di Kasir: Mawar 12 tangkai (termasuk Lace) = Rp 170.000');
   await cfg.getByTestId('cfg-level-0').getByRole('button', { name: /^Thumbelina/ }).click();
   await cfg.getByRole('button', { name: /^Lace/ }).click();
   const fb = await cfg.getByTestId('cfg-foto').boundingBox();
@@ -1148,6 +1182,7 @@ try {
   await A.getByTestId('cust-name').fill('Dewi');
   await A.getByTestId('greeting').locator('summary').click();
   await A.getByTestId('card').fill('Selamat ulang tahun, Dewi!\nSemoga panjang umur, sehat, dan bahagia selalu.\n\nDari: Mas Raka');
+  await A.getByTestId('addon-kartu').uncheck(); // v1.19.1: kartu ucapan kini berbayar (Rp 5.000 bawaan); adegan ini menguji alur lama tanpa biaya kartu
   await A.getByRole('radio', { name: 'Bayar nanti' }).click();
   await A.getByTestId('btn-simpan').click();
   await A.getByTestId('btn-baru').click();

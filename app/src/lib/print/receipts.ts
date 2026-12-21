@@ -40,7 +40,8 @@ export function buildStruk(order: Order, payments: Payment[], st: Settings | und
     // v1.12: rincian harga satuan (dasar + add-on/plastik/uang/sewa); plastik gratis (≤ Rp 300.000) tidak ditulis
     const shown = (it.parts || []).filter((p) => p.show !== false);
     if (shown.length && it.base_price !== undefined) {
-      L.push({ t: 'lr', left: '  Harga dasar', right: num(it.base_price) });
+      // v1.19: komponen tersembunyi (add-on wajib di Kasir) sudah termasuk harga dasar yang ditampilkan
+      L.push({ t: 'lr', left: '  Harga dasar', right: num(it.base_price + (it.parts || []).filter((p) => p.show === false).reduce((s, p) => s + p.amount, 0)) });
       for (const p of shown) L.push({ t: 'lr', left: `  + ${p.label}`, right: p.amount ? num(p.amount) : 'gratis' });
     }
     if (it.discount) L.push({ t: 'kv', label: 'POTONGAN', value: neg(it.discount) });

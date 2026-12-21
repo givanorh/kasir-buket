@@ -16,6 +16,7 @@ export interface Device extends Base { code: string; name?: string; user_id?: st
 
 export interface ExpenseCategory { name: string; biaya: boolean }
 export interface Settings extends Base {
+  addons?: Partial<import('./addons').AddonPrices>; // v1.19: harga add-on toko (plastik, kartu ucapan, pita, kupu-kupu, tile, bunga kecil)
   store_name: string;
   address?: string;
   phone?: string;
@@ -81,6 +82,7 @@ export interface Category extends Base { name: string; sort?: number }
 
 export type ProductType = 'buket' | 'addon' | 'jasa' | 'bahan';
 export interface Product extends Base {
+  composition?: import('./composition').Ingredient[];
   name: string;
   sku?: string;
   category_id?: string;

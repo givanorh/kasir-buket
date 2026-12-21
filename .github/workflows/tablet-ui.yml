@@ -37,7 +37,7 @@ jobs:
           import fs from 'node:fs';
           const browser = await chromium.launch();
           const page = await browser.newPage({viewport:{width:900,height:510}});
-          for (const shot of ['01-katalog','02-keyboard','03-dp','gagal']) {
+          for (const shot of ['05-addon','06-buket','gagal']) {
             const f='shots/tablet/'+shot+'.png';
             if (!fs.existsSync(f)) continue;
             const src=fs.readFileSync(f).toString('base64');

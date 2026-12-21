@@ -106,6 +106,18 @@ try {
   await id('cart-side').waitFor({ state: 'hidden' });
   await p.getByText('Boneka Jumbo · Cello', {exact: true}).tap();
   await id('btn-bayar').tap();
+  await id('addon-open').tap();
+  await shot('05-addon');
+  await p.getByLabel('Cari add-on').fill('mawar');
+  assert.equal(await id('addon-dekor').locator('button').count(), 1);
+  await id('dekor-bungaBiasa').tap();
+  await tap('Selesai');
+  assert.match(await id('addon-total').innerText(), /15\.000/);
+  assert.match(await id('total').innerText(), /520\.000/);
+  await p.getByRole('radio', { name: 'Diantar' }).tap();
+  assert.match(await id('addon-total').innerText(), /15\.000/);
+  await p.getByRole('radio', { name: 'Ready' }).tap();
+  assert.match(await id('total').innerText(), /520\.000/);
   await id('cust-name').fill('Simulasi');
   await tap('Tutup keranjang');
   await id('cart-side').waitFor({ state: 'hidden' });
@@ -161,6 +173,42 @@ try {
   await id('btn-baru').tap();
   await id('cart-side').waitFor({ state: 'hidden' });
   console.log('OK Hari ini, draf, DP, metode lain, uang pas, dua ketukan offline menghasilkan satu pesanan');
+  await p.goto(base + '/#/produk');
+  await id('btn-harga-addon').tap();
+  await p.getByLabel('Tawarkan edelweiss per ikat').check();
+  await p.getByLabel('Harga Edelweiss').fill('20000');
+  const rpFits = await p.locator('.modal .money > span').evaluateAll(labels => labels.length > 10 && labels.every(label => {
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    return range.getClientRects().length === 1 && label.nextElementSibling.clientWidth > 50;
+  }));
+  assert.ok(rpFits);
+  await id('addon-simpan').tap();
+  await id('btn-produk-baru').tap();
+  await id('produk-nama').fill('Buket Mawar dan Lily');
+  await p.getByLabel('Harga jual', {exact: true}).fill('250000');
+  for (const [i, name, qty] of [[1, 'Mawar biasa', '10'], [2, 'Lily premium', '1']]) {
+    await tap('Bahan');
+    await p.getByLabel('Bahan ' + i, {exact:true}).fill(name);
+    await p.getByLabel('Jumlah bahan ' + i).fill(qty);
+  }
+  await shot('06-buket');
+  await id('btn-simpan-produk').tap();
+  await id('btn-simpan-produk').waitFor({state: 'hidden'});
+  await p.goto(base + '/#/kasir');
+  await p.getByPlaceholder('Cari buket atau kode').fill('Buket Mawar dan Lily');
+  await p.getByText('Buket Mawar dan Lily', {exact:true}).tap();
+  await id('btn-bayar').tap();
+  assert.match(await id('total').innerText(), /250\.000/);
+  await id('addon-open').tap();
+  await id('dekor-edelweiss').tap();
+  await tap('Selesai');
+  assert.match(await id('total').innerText(), /270\.000/);
+  await tap('Uang pas');
+  await id('btn-simpan').tap();
+  await id('order-no').waitFor();
+  await id('btn-baru').tap();
+  console.log('OK Rp, komposisi, Ready, edelweiss dan harga saat pindah metode');
   const overflows = [];
   for (const [width, height] of [[1100,622],[688,1024],[390,800],[1023,622],[1024,622],[1280,800]]) {
     await p.setViewportSize({ width, height });

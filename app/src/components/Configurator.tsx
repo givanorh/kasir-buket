@@ -31,7 +31,7 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
     ...(c?.uang ? { uang: ch.uang || { sumber: 'pelanggan' } } : {}),
     ...(c?.sewa ? { sewa: ch.sewa || { hari: 1, kampus: null } } : {}),
   };
-  const priced = product && c ? priceItem(c, product.price, choice) : null;
+  const priced = product && c ? priceItem(c, product.price, choice, { kasir: true }) : null;
   const pick = (k: number, v: string) => setSel([...steps.slice(0, k).map((s) => s.value), v]);
   const head = items[0]?.catalog;
   const uangInvalid = c?.uang && choice.uang?.sumber === 'toko' && !choice.uang.pecahan;
@@ -90,23 +90,8 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
       {product && c && priced && (
         <div className="stack">
           <div className="cfg-name" data-testid="cfg-name">{product.name}</div>
-          {c.wajib.length > 0 && (
-            <div className="chips small cfg-wajib" data-testid="cfg-wajib" title="Add-on wajib varian ini: selalu ikut dihitung">
-              {c.wajib.map((a) => <button key={a.name} disabled aria-pressed="true">✓ {a.name} <i>{a.price ? num(a.price) : 'gratis'}</i></button>)}
-              <span className="muted small">add-on wajib</span>
-            </div>
-          )}
-          {c.opsional.length > 0 && (
-            <div className="chips small" data-testid="cfg-opsional">
-              {c.opsional.map((a) => {
-                const on = !!choice.opsional?.includes(a.name);
-                return <button key={a.name} className={on ? 'on' : ''} onClick={() => setCh({ ...ch, opsional: on ? (ch.opsional || []).filter((x) => x !== a.name) : [...(ch.opsional || []), a.name] })}>+ {a.name} <i>{a.price ? num(a.price) : 'gratis'}</i></button>;
-              })}
-            </div>
-          )}
-          {c.plastik_opsional && (
-            <label className="check"><input type="checkbox" checked={!!choice.plastik} onChange={(e) => setCh({ ...ch, plastik: e.target.checked })} data-testid="cfg-plastik" /> Pakai plastik</label>
-          )}
+          {/* v1.19: add-on wajib/opsional & plastik tidak ditampilkan lagi; harga sudah termasuk. Plastik, kartu ucapan,
+              pita, kupu-kupu, tile, dan bunga kecil dipilih di checkout (add-on toko). */}
           {c.uang && (
             <div className="stack" data-testid="cfg-uang">
               <div className="chips small">
@@ -137,9 +122,10 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
             </div>
           )}
           <div className="sum cfg-sum" data-testid="cfg-rincian">
-            <div className="row"><span>Harga dasar</span><span>{num(priced.base)}</span></div>
-            {priced.parts.map((p, i) => (
-              <div key={i} className={`row ${p.show === false ? 'muted' : ''}`}><span>+ {p.label}{p.show === false ? ' (gratis, harga dasar ≤ 300.000)' : ''}</span><span>{p.amount ? num(p.amount) : 'gratis'}</span></div>
+            {/* v1.19: komponen wajib (show: false) sudah termasuk harga varian, tidak dirinci */}
+            <div className="row"><span>Harga varian</span><span>{num(priced.base + priced.parts.filter((p) => p.show === false).reduce((t, p) => t + p.amount, 0))}</span></div>
+            {priced.parts.filter((p) => p.show !== false).map((p, i) => (
+              <div key={i} className="row"><span>+ {p.label}</span><span>{p.amount ? num(p.amount) : 'gratis'}</span></div>
             ))}
             <div className="row total"><span>Harga satuan</span><b data-testid="cfg-harga">{rp(priced.unit)}</b></div>
           </div>
@@ -153,7 +139,7 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
       <div className="btns">
         <button className="btn ghost" onClick={onCancel}>Batal</button>
         <button className="btn primary grow" disabled={!product || !!uangInvalid} data-testid="cfg-tambah"
-          onClick={() => product && onAdd({ ...catalogItem(product, choice, qty), ...(note.trim() ? { note: note.trim() } : {}) })}>
+          onClick={() => product && onAdd({ ...catalogItem(product, choice, qty, { kasir: true }), ...(note.trim() ? { note: note.trim() } : {}) })}>
           {initial ? 'Simpan perubahan' : `Tambah${priced ? ` · ${rp(priced.unit * qty)}` : ''}`}
         </button>
       </div>
