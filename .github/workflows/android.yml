@@ -1,3 +1,4 @@
+# Catatan: build ulang v1.19.1 setelah run #28 gagal tanpa perubahan kode (lokal: 81 uji + build lulus).
 # Membangun APK Kasir Buket di GitHub (gratis untuk pemakaian wajar) lalu menerbitkannya sebagai GitHub Release.
 # Hasil: halaman Releases › "Kasir Buket v<versi>" › Assets › kasir-buket-v<versi>.apk
 #        (juga tab Actions › run terbaru › Artifacts › "kasir-buket-apk").
