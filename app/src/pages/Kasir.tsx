@@ -10,6 +10,7 @@ import { printOrder, stationHealth, ThermalPrinter, type PrintResult } from '../
 import { notify, rowsFromItems, rpS, shareCart, shareDoc, SHARE_FOOTER, storeHeader } from '../lib/share';
 import { buildStruk, buildTiket } from '../lib/print/receipts';
 import { pickSurvey, storeCfg } from '../lib/settings';
+import { ADDON_LABEL, addonLines, DECOR_KEYS, defaultPlastikQty, EMPTY_PICK, type AddonPick } from '../lib/addons';
 import { budgetLeft, monthKey, monthStartIso, reviewTiers, reviewUsage, tierOffer } from '../lib/review';
 import { api, isNative, useSession } from '../lib/session';
 import { deliveryFee, isShortMapsLink, mapsLink, parseLocalInput, routeCheck, type LatLng } from '../lib/geo';
@@ -542,6 +543,15 @@ function Checkout({ items, engage, onClose, onDone, children, onSaving }: { onSa
     method: 'Tunai', payType: 'lunas' as 'lunas' | 'dp' | 'nanti', dp: 0, received: 0, usePoints: false, register: false,
     idType: '', idName: '',
   });
+  // v1.19: add-on toko. Plastik & kartu ucapan tetap tampil di checkout; dekorasi dipilih di kolom catatan.
+  const prices = cfg.addons;
+  const [pick, setPick] = useState<AddonPick>(() => ({ ...EMPTY_PICK, plastik: defaultPlastikQty(items) }));
+  const touched = useRef({ plastik: false, kartu: false });
+  const itemsKey = items.map((i) => `${i.product_id}:${i.qty}:${i.base_price ?? i.price}`).join('|');
+  useEffect(() => { if (!touched.current.plastik) setPick((x) => ({ ...x, plastik: defaultPlastikQty(items) })); }, [itemsKey]); // eslint-disable-line
+  const setP = (patch: Partial<AddonPick>) => setPick((x) => ({ ...x, ...patch }));
+  // Ready (buket jadi) tidak dirangkai: dekorasi catatan tidak ikut
+  const allItems = useMemo(() => [...items, ...addonLines(f.fulfillment === 'sekarang' ? { ...pick, pita: 0, kupu: 0, tile: 0, bunga: 0 } : pick, prices)], [items, pick, prices, f.fulfillment]);
   // v1.12: sewa papan akrilik (jaminan identitas, batas kembali, ongkir pulang-pergi / gratis ke kampus)
   const kampus = rentalKampus(items);
   const hasRental = items.some((i) => i.choice?.sewa);
@@ -568,14 +578,14 @@ function Checkout({ items, engage, onClose, onDone, children, onSaving }: { onSa
   const custOrders = useLiveQuery(() => (cust ? db.orders.where('customer_id').equals(cust.id).toArray() : Promise.resolve([] as Order[])), [cust?.id]) || [];
   const balance = custOrders.filter((o) => !o.void).reduce((s, o) => s + (o.points_earned || 0) - (o.points_redeemed || 0), 0);
 
-  const base = cartTotals(items);
+  const base = cartTotals(allItems);
   const goods = Math.max(0, base.subtotal - base.item_discount - f.disc - engage.reviewDiscount);
   const L = cfg.loyalty;
   const maxRedeem = L.enabled && cust && isMember && balance >= L.min_redeem ? Math.min(balance, Math.floor(goods / L.point_value)) : 0;
   const redeem = f.usePoints ? maxRedeem : 0;
   const pointsDisc = redeem * L.point_value;
   const fee = f.fulfillment === 'antar' && !(hasRental && kampus) ? f.fee : 0;
-  const t = cartTotals(items, f.disc + engage.reviewDiscount + pointsDisc, fee);
+  const t = cartTotals(allItems, f.disc + engage.reviewDiscount + pointsDisc, fee);
   const earn = isMember ? pointsEarned(t.total, fee, L) : 0; // poin hanya untuk member
   const payAmount = f.payType === 'lunas' ? t.total : f.payType === 'dp' ? Math.min(f.dp, t.total) : 0;
   // v1.11: buket berharga dasar ≥ Rp 300.000 wajib DP 50% dari nilai buket tsb (owner boleh mengecualikan)
@@ -687,7 +697,7 @@ function Checkout({ items, engage, onClose, onDone, children, onSaving }: { onSa
     onSaving(true);
     try {
       const input: CheckoutInput = {
-        items, outletId: outletId || undefined, orderDiscount: f.disc + engage.reviewDiscount + pointsDisc, extraFee: fee,
+        items: allItems, outletId: outletId || undefined, orderDiscount: f.disc + engage.reviewDiscount + pointsDisc, extraFee: fee,
         customer: { id: cust?.id || null, name: f.name, phone: f.phone || cust?.phone || '', registerMember: f.register && !cust?.member }, fulfillment: f.fulfillment, dueAt: dueIso,
         recipientName: f.recipient, recipientPhone: f.recipientPhone, deliveryAddress: f.address,
         cardMessage: f.card, notes: ready ? '' : f.notes, payMethod: f.method, payAmount, cashReceived: f.method === 'Tunai' && payAmount > 0 ? f.received : payAmount,
@@ -722,7 +732,7 @@ function Checkout({ items, engage, onClose, onDone, children, onSaving }: { onSa
       : [{ label: 'Dibayar saat ambil', value: rpS(t.total) }];
     const outcome = await shareDoc({
       ...head, title: 'RINCIAN PESANAN', status: 'BELUM DIBAYAR', at: new Date().toISOString(), customer: f.name.trim() || undefined,
-      rows: rowsFromItems(items),
+      rows: rowsFromItems(allItems),
       summary: [
         { label: 'Subtotal', value: rpS(t.subtotal - t.item_discount) },
         ...(t.order_discount ? [{ label: 'Diskon', value: `−${rpS(t.order_discount)}` }] : []),
@@ -868,10 +878,34 @@ function Checkout({ items, engage, onClose, onDone, children, onSaving }: { onSa
               <Field label="Atas nama"><input value={f.idName} placeholder={f.name || 'Nama di kartu identitas'} onChange={(e) => setF({ ...f, idName: e.target.value })} data-testid="sewa-atas-nama" /></Field>
             </div>
           )}
+          <div className="addon-box" data-testid="addon-box">
+            <label className="check"><input type="checkbox" checked={pick.plastik > 0} onChange={(e) => { touched.current.plastik = true; setP({ plastik: e.target.checked ? Math.max(1, defaultPlastikQty(items)) : 0 }); }} data-testid="addon-plastik" />
+              Plastik <i className="muted">{prices.plastik ? num(prices.plastik) : 'gratis'}</i></label>
+            {pick.plastik > 0 && (
+              <span className="qty" aria-label="Jumlah plastik">
+                <button onClick={() => { touched.current.plastik = true; setP({ plastik: Math.max(1, pick.plastik - 1) }); }} disabled={pick.plastik <= 1} aria-label="Kurangi plastik"><Icon name="minus" size={14} /></button>
+                <b data-testid="addon-plastik-qty">{pick.plastik}</b>
+                <button onClick={() => { touched.current.plastik = true; setP({ plastik: pick.plastik + 1 }); }} aria-label="Tambah plastik"><Icon name="plus" size={14} /></button>
+              </span>
+            )}
+            <label className="check"><input type="checkbox" checked={pick.kartu} onChange={(e) => { touched.current.kartu = true; setP({ kartu: e.target.checked }); }} data-testid="addon-kartu" />
+              Kartu ucapan <i className="muted">{prices.kartu ? num(prices.kartu) : 'gratis'}</i></label>
+          </div>
           <details className="cash-choice" data-testid="greeting">
-            <summary>Kartu ucapan{!ready && ' & catatan'}{(f.card || (!ready && f.notes)) && <Icon name="check" />}</summary>
-            <Field label="Kartu ucapan"><textarea rows={2} value={f.card} onChange={(e) => setF({ ...f, card: e.target.value })} placeholder="Happy graduation, Rina!" data-testid="card" /></Field>
-            {!ready && <Field label="Catatan untuk perangkai"><textarea rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="warna dominan pink, pita satin putih" data-testid="notes" /></Field>}
+            <summary>Kartu ucapan{!ready && ' & catatan'}{(f.card || (!ready && (f.notes || DECOR_KEYS.some((k) => (pick[k] as number) > 0)))) && <Icon name="check" />}</summary>
+            <Field label="Kartu ucapan"><textarea rows={2} value={f.card} onChange={(e) => { const v = e.target.value; setF({ ...f, card: v }); if (!touched.current.kartu) setP({ kartu: !!v.trim() }); }} placeholder="Happy graduation, Rina!" data-testid="card" /></Field>
+            {!ready && <Field label="Catatan untuk perangkai"><textarea rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="warna dominan pink" data-testid="notes" /></Field>}
+            {!ready && (
+              <div className="stack" data-testid="addon-dekor">
+                <div className="chips small">
+                  {DECOR_KEYS.map((k) => {
+                    const on = (pick[k] as number) > 0;
+                    return <button key={k} className={on ? 'on' : ''} aria-pressed={on} onClick={() => setP({ [k]: on ? 0 : 1 } as Partial<AddonPick>)} data-testid={`dekor-${k}`}>{on ? '✓ ' : '+ '}{ADDON_LABEL[k]} <i>{prices[k] ? num(prices[k]) : 'gratis'}</i></button>;
+                  })}
+                </div>
+                {pick.pita > 0 && <Field label="Warna pita"><input value={pick.pitaWarna} onChange={(e) => setP({ pitaWarna: e.target.value })} placeholder="mis. merah, satin putih" data-testid="pita-warna" /></Field>}
+              </div>
+            )}
           </details>
         </div>
 

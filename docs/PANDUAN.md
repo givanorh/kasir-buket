@@ -382,6 +382,15 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 - **Versi web**: bila server sudah lebih baru dari halaman yang sedang terbuka, pita menawarkan **Muat ulang**.
 - Pemeriksaan dilakukan saat aplikasi dibuka, setiap 6 jam, dan saat kembali ke aplikasi. Tablet yang masih memakai versi sebelum 1.18 perlu dipasang manual sekali.
 
+## 8q. Fitur Versi 1.19 (add-on toko di checkout)
+
+- **Pemilih varian di Kasir tidak lagi menampilkan add-on** (wajib, opsional, maupun plastik). Komponen wajib seperti Lace atau Bunga 3 kuntum tetap masuk harga varian dan tetap tertulis di tiket produksi untuk perangkai, tetapi kasir hanya melihat satu harga.
+- **Checkout** menampilkan tetap dua pilihan: **Plastik** (dengan jumlah) dan **Kartu ucapan**. Plastik tercentang otomatis sebanyak buket berharga dasar di atas Rp 300.000; kasir boleh mengubahnya. Kartu ucapan tercentang otomatis saat kolom kartu ucapan diisi.
+- Di bagian **Kartu ucapan & catatan**, kasir memilih dekorasi: **Pita** (isi warnanya), **Kupu-kupu kertas**, **Kain tile**, **Bunga kecil**. Dekorasi tidak tersedia untuk pesanan Ready.
+- Semua add-on masuk sebagai baris tersendiri di struk dan laporan, dan tercetak di tiket produksi tanpa harga.
+- **Harga add-on** diatur owner di **Produk › Harga add-on**. Bawaan: plastik Rp 5.000, lainnya Rp 0 (tampil "gratis") sampai diisi.
+- Halaman pelanggan `/pesan` belum berubah (masih memakai add-on per varian).
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.

@@ -44,17 +44,22 @@ const rpN = (n: number) => Math.round(n).toLocaleString('id-ID');
 export interface Priced { unit: number; base: number; parts: ItemPart[]; spec: string[]; cost: number }
 
 /** Harga satu unit berikut rincian (parts, untuk struk/gambar) dan spesifikasi tanpa harga (spec, untuk tiket produksi). */
-export function priceItem(c: CatalogInfo, base: number, ch: Choice = {}): Priced {
+export interface PriceOpts {
+  /** v1.19 (Kasir): add-on wajib tetap masuk harga tetapi tidak ditampilkan; add-on opsional & plastik per varian
+   * tidak dipakai (diganti add-on toko di checkout, `lib/addons.ts`). */
+  kasir?: boolean;
+}
+export function priceItem(c: CatalogInfo, base: number, ch: Choice = {}, opts: PriceOpts = {}): Priced {
   const parts: ItemPart[] = [];
   const spec: string[] = [];
   let cost = 0;
-  for (const a of c.wajib) { parts.push({ label: a.name, amount: a.price, kind: 'wajib' }); spec.push(`+ ${a.name}`); }
-  for (const a of c.opsional) {
+  for (const a of c.wajib) { parts.push({ label: a.name, amount: a.price, kind: 'wajib', ...(opts.kasir ? { show: false } : {}) }); spec.push(`+ ${a.name}`); }
+  for (const a of opts.kasir ? [] : c.opsional) {
     if (!ch.opsional?.includes(a.name)) continue;
     parts.push({ label: a.name, amount: a.price, kind: 'opsional' });
     spec.push(`+ ${a.name}`);
   }
-  if (c.plastik > 0) {
+  if (c.plastik > 0 && !opts.kasir) {
     const pakai = c.plastik_opsional ? !!ch.plastik : true;
     if (pakai) {
       const charged = base > PLASTIK_FREE_MAX;
@@ -85,9 +90,9 @@ export function priceItem(c: CatalogInfo, base: number, ch: Choice = {}): Priced
 export interface CatalogProduct { id: string; name: string; price: number; cost?: number; catalog?: CatalogInfo; active?: boolean; deleted?: boolean; valid_from?: string | null; valid_until?: string | null; type?: string; sku?: string; photo?: string; description?: string; public?: boolean }
 
 /** Baris keranjang dari produk katalog + pilihan. */
-export function catalogItem(p: CatalogProduct, ch: Choice = {}, qty = 1): OrderItem {
+export function catalogItem(p: CatalogProduct, ch: Choice = {}, qty = 1, opts: PriceOpts = {}): OrderItem {
   const c = p.catalog!;
-  const r = priceItem(c, p.price, ch);
+  const r = priceItem(c, p.price, ch, opts);
   return {
     product_id: p.id, name: p.name, sku: p.sku, qty, price: r.unit, base_price: r.base, cost: (p.cost || 0) + r.cost, discount: 0,
     type: 'buket', parts: r.parts, spec: r.spec, choice: ch,

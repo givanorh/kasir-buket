@@ -12,6 +12,7 @@ import { resizePhoto, setGroupThumb, setSkuPhoto } from '../lib/photo';
 import { CatalogEditor } from '../components/CatalogEditor';
 import { saveFile } from '../lib/share';
 import { useSession } from '../lib/session';
+import { ADDON_KEYS, ADDON_LABEL, addonPrices, type AddonPrices } from '../lib/addons';
 import type { Category, Product, ProductType, StockMove } from '../lib/types';
 
 const TYPE_LABEL: Record<ProductType, string> = { buket: 'Buket', addon: 'Add-on', jasa: 'Jasa', bahan: 'Bahan baku' };
@@ -26,6 +27,7 @@ export default function Produk() {
   const [cats, setCats] = useState(false);
   const [imp, setImp] = useState(false);
   const [view, setView] = useState<'aktif' | 'arsip' | 'semua'>('aktif');
+  const [addonEdit, setAddonEdit] = useState(false);
   const catName = (id?: string) => categories.find((c) => c.id === id)?.name || '-';
   const list = useMemo(() => {
     const s = q.toLowerCase();
@@ -64,9 +66,11 @@ export default function Produk() {
         <Seg value={view} onChange={setView} options={[{ value: 'aktif', label: 'Aktif' }, { value: 'arsip', label: 'Arsip' }, { value: 'semua', label: 'Semua' }]} />
         <button className="btn" onClick={() => setCats(true)}>Kategori</button>
         <button className="btn" onClick={() => setImp(true)} data-testid="btn-impor-harga"><Icon name="upload" size={18} />Impor daftar harga</button>
+        <button className="btn" onClick={() => setAddonEdit(true)} data-testid="btn-harga-addon">Harga add-on</button>
         <button className="btn ghost" onClick={() => downloadTemplate(products)} data-testid="btn-template-harga" title="Format ideal: satu baris = satu SKU. Berisi daftar harga yang sedang berlaku; ubah lalu impor kembali.">Contoh template</button>
         <button className="btn primary" onClick={() => setEdit({ id: '', name: '', type: 'buket', price: 0, cost: 0, active: true, category_id: categories[0]?.id })} data-testid="btn-produk-baru">＋ Produk</button>
       </div>
+      {addonEdit && <AddonPriceModal onClose={() => setAddonEdit(false)} />}
       {fixes.length > 0 && (
         <div className="note warn" data-testid="fix-hpp">
           <b>{fixes.length} produk hasil impor punya HPP lebih besar dari harga jual.</b> Penyebab: impor lama membaca nilai modal total (HPP × stok) dari Kasir Pintar. Contoh: {fixes[0].p.name}: {rp(fixes[0].p.cost)} ÷ stok {num(fixes[0].stok)} = {rp(fixes[0].unit)} per unit.
@@ -329,6 +333,32 @@ function PriceListImport({ products, onClose }: { products: Product[]; onClose: 
             </div>
           </>
         )}
+      </div>
+    </Modal>
+  );
+}
+
+/** v1.19: harga add-on toko yang dipakai di checkout Kasir (plastik, kartu ucapan, pita, kupu-kupu kertas, kain tile, bunga kecil). */
+function AddonPriceModal({ onClose }: { onClose: () => void }) {
+  const settings = useLiveQuery(() => db.settings.get('toko'));
+  const isOwner = useSession().user?.role === 'owner';
+  const [v, setV] = useState<AddonPrices | null>(null);
+  const cur = v || addonPrices(settings?.addons);
+  async function simpan() {
+    await save('settings', 'toko', { addons: cur } as any);
+    toast('Harga add-on disimpan');
+    onClose();
+  }
+  return (
+    <Modal title="Harga add-on" onClose={onClose}
+      footer={<>{isOwner ? <button className="btn primary grow" onClick={simpan} data-testid="addon-simpan">Simpan</button> : <span className="muted small">Hanya owner yang dapat mengubah harga.</span>}</>}>
+      <div className="stack">
+        <p className="muted small">Dipakai di checkout Kasir. Plastik dan kartu ucapan selalu tampil (kartu tercentang otomatis saat kolom kartu ucapan diisi); pita, kupu-kupu kertas, kain tile, dan bunga kecil dipilih di kolom catatan. Isi 0 untuk gratis.</p>
+        <div className="cols">
+          {ADDON_KEYS.map((k) => (
+            <Field key={k} label={ADDON_LABEL[k]}><MoneyInput value={cur[k]} onChange={(n) => setV({ ...cur, [k]: Math.max(0, n) })} ariaLabel={`Harga ${ADDON_LABEL[k]}`} /></Field>
+          ))}
+        </div>
       </div>
     </Modal>
   );

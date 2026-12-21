@@ -1,4 +1,5 @@
 // Nilai bawaan pengaturan toko. Pengaturan lama yang belum punya kolom baru tetap berjalan dengan nilai ini.
+import { addonPrices } from './addons';
 import type { DeliveryCfg, EngageCfg, LoyaltyCfg, Outlet, Settings, SurveyQuestion } from './types';
 import { DEFAULT_REVIEW_BUDGET, DEFAULT_REVIEW_MIN_SPEND } from './review';
 
@@ -84,13 +85,14 @@ export const DEFAULT_PETTY_TARGET = 500_000;
 export const PETTY_CATEGORIES = ['Uang sampah', 'Sumbangan', 'Pembelian darurat'];
 export const PETTY_TOPUP = 'Isi ulang kas kecil';
 
-export interface StoreCfg { florists: string[]; delivery: DeliveryCfg; loyalty: LoyaltyCfg; engage: EngageCfg; methods: string[]; drawerFloat: number; pettyTarget: number; dpRule: { threshold: number; percent: number } }
+export interface StoreCfg { addons: import('./addons').AddonPrices; florists: string[]; delivery: DeliveryCfg; loyalty: LoyaltyCfg; engage: EngageCfg; methods: string[]; drawerFloat: number; pettyTarget: number; dpRule: { threshold: number; percent: number } }
 
 /** v1.11: buket berharga dasar ≥ Rp 300.000 wajib DP 50%. */
 export const DEFAULT_DP_RULE = { threshold: 300000, percent: 50 };
 
 export function storeCfg(st?: Settings | null): StoreCfg {
   return {
+    addons: addonPrices(st?.addons),
     florists: st?.florists?.length ? st.florists : DEFAULT_FLORISTS,
     delivery: { ...DEFAULT_DELIVERY, ...(st?.delivery || {}) },
     loyalty: { ...DEFAULT_LOYALTY, ...(st?.loyalty || {}) },
