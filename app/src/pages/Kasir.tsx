@@ -21,7 +21,7 @@ import { Icon } from '../components/icons';
 import { ReceiptPreview } from '../components/ReceiptPreview';
 import { useFlorists } from '../lib/staff';
 import type { Fulfillment, Order, OrderItem, PointSource, Product, Settings } from '../lib/types';
-import { bestSellers, DEFAULT_FILTERS, filterHit, groupThumb, groupsOf, isSellable, photoOf, rentalDueBack, rentalFee, rentalKampus, type CatalogProduct, type KasirFilter } from '../lib/catalog';
+import { bestSellers, DEFAULT_FILTERS, filterHit, groupThumb, groupsOf, isSellable, photoOf, skuPrice, visibleParts, rentalDueBack, rentalFee, rentalKampus, type CatalogProduct, type KasirFilter } from '../lib/catalog';
 import { cashIssue, cashOptions } from '../lib/tender';
 import { FloristPicker, PaymentMethods } from '../components/CashierChoices';
 import { Configurator } from '../components/Configurator';
@@ -191,9 +191,9 @@ export default function Kasir() {
             <button type="button" className="cs-main" onClick={() => {
               const p = it.choice !== undefined || it.parts ? catalogItems.find((x) => x.id === it.product_id) : undefined;
               if (p) setConfig({ group: p.catalog!.group, editIdx: i }); else setEditIdx(i);
-            }} title="Ubah pilihan, potongan, catatan">
+            }} title="Ubah item">
               <div className="cname">{it.name}</div>
-              <div className="csub">{num(it.price)}{(it.parts || []).filter((p) => p.show !== false).map((p) => ` · +${p.label}`).join('')}{it.discount ? ` · potongan ${num(it.discount)}` : ''}{it.note ? ` · ${it.note}` : ''}</div>
+              <div className="csub">{num(it.price)}{visibleParts(it.parts).map((p) => ` · +${p.label}`).join('')}{it.discount ? ` · potongan ${num(it.discount)}` : ''}{it.note ? ` · ${it.note}` : ''}</div>
             </button>
             <div className="qty">
               <button onClick={() => setQtyAt(i, it.qty - 1)} disabled={it.qty <= 1} aria-label={`Kurangi ${it.name}`} data-testid="line-minus"><Icon name="minus" size={16} /></button>
@@ -295,7 +295,7 @@ export default function Kasir() {
                   <div className={`pimg ${ph ? '' : 'ph'}`} style={ph ? { background: `center/cover url(${ph})` } : { backgroundColor: TINTS[i % TINTS.length] }}>{!ph && p.name.slice(0, 1).toUpperCase()}</div>
                   <div className="pinfo">
                     <span className="pname">{p.name}</span>
-                    <span className="pprice">{rp(p.price)}</span>
+                    <span className="pprice">{rp(p.catalog ? skuPrice(p as Product & CatalogProduct, catalogItems) : p.price)}</span>
                     {st !== null && <span className={`pstock ${st <= (p.min_stock || 0) ? 'low' : ''}`}>Stok {num(st)}</span>}
                   </div>
                 </button>
@@ -407,6 +407,7 @@ function StationChip() {
 
 function ItemEditor({ item, isNew, locked, onSave, onClose, onRemove }: { item: OrderItem; isNew?: boolean; locked?: boolean; onSave: (i: OrderItem) => void; onClose: () => void; onRemove?: () => void }) {
   const [it, setIt] = useState(item);
+  const owner = useSession().user?.role === 'owner'; // v1.20: potongan item & HPP hanya untuk owner
   return (
     <Modal title={isNew ? 'Item custom' : 'Ubah item'} onClose={onClose}
       footer={<>
@@ -419,10 +420,10 @@ function ItemEditor({ item, isNew, locked, onSave, onClose, onRemove }: { item: 
           <Field label="Jumlah"><input type="number" min={1} value={it.qty} onChange={(e) => setIt({ ...it, qty: Math.max(1, Number(e.target.value) || 1) })} /></Field>
           {!locked && <Field label="Harga satuan"><MoneyInput value={it.price} onChange={(price) => setIt({ ...it, price })} /></Field>}
         </div>
-        <div className="cols">
+        {owner && <div className="cols">
           <Field label="Potongan item"><MoneyInput value={it.discount} onChange={(discount) => setIt({ ...it, discount: Math.min(discount, it.qty * it.price) })} /></Field>
           {isNew && <Field label="Modal per unit (HPP)"><MoneyInput value={it.cost} onChange={(cost) => setIt({ ...it, cost })} /></Field>}
-        </div>
+        </div>}
         <Field label="Catatan item"><input value={it.note || ''} onChange={(e) => setIt({ ...it, note: e.target.value })} placeholder="mis. mawar merah 20 tangkai, wrapping hitam" /></Field>
       </div>
     </Modal>
@@ -869,7 +870,7 @@ function Checkout({ items, engage, onClose, onDone, children, onSaving }: { onSa
             <div className="stack rental-box" data-testid="sewa-box">
               <div className="section-title">Sewa papan akrilik</div>
               {kampus
-                ? <p className="note small">Tujuan {kampus}: tarif kampus, gratis antar-jemput (ongkir Rp 0).</p>
+                ? <p className="note small">Tujuan {kampus}: antar + jemput sudah termasuk di harga item, ongkir Rp 0.</p>
                 : <p className="muted small">Ambil sendiri, atau diantar dengan ongkir pulang-pergi (2 × ongkir sekali jalan).</p>}
               {rentalInfo && <p className="small" data-testid="sewa-kembali">Batas kembali: <b>{fmtDate(rentalInfo.due)} {new Date(rentalInfo.due).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</b> ({rentalInfo.days} × 24 jam dari {f.fulfillment === 'sekarang' ? 'sekarang' : 'jadwal'})</p>}
               <Field group label="Jaminan kartu identitas asli (wajib)">
@@ -954,7 +955,7 @@ export function Success({ order, results, onClose }: { order: Order; results: Pr
   const payments = useLiveQuery(() => db.payments.where('order_id').equals(order.id).toArray(), [order.id]) || [];
   const [res, setRes] = useState(results);
   const [show, setShow] = useState<'struk' | 'tiket'>('struk');
-  const label = (r: PrintResult) => r.mode === 'relay' ? 'dikirim ke perangkat ruang perangkai' : r.mode === 'none' ? 'printer belum diatur' : r.mode === 'system' ? 'dialog cetak dibuka' : r.ok ? 'tercetak' : `gagal: ${r.error}`;
+  const label = (r: PrintResult) => r.mode === 'relay' ? 'dikirim ke perangkat ruang perangkai' : r.mode === 'none' ? 'printer belum diatur' : r.mode === 'system' ? 'dialog cetak dibuka' : r.ok ? `tercetak${(r.copies || 1) > 1 ? ` ${r.copies} salinan` : ''}` : `gagal: ${r.error}`;
   async function reprint(target: 'kasir' | 'produksi') {
     const r = await printOrder(order, [target], { copyLabel: target === 'kasir' ? 'CETAK ULANG' : undefined });
     setRes((x) => [...x.filter((y) => y.target !== target), ...r]);

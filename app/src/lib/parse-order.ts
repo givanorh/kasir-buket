@@ -26,6 +26,7 @@ const SYN: [RegExp, string][] = [
   [/\b(bingkai|frame|pigura)\b/g, 'bingkai'],
   [/\b(selempang|sash)\b/g, 'selempang'],
   [/\b(cutting|cuting)\b/g, 'cutting'],
+  [/\bal maksum\b/g, 'almaksum'],
 ];
 
 const STOP = new Set(['buket', 'bouquet', 'bucket', 'mau', 'pesan', 'ingin', 'saya', 'yang', 'pakai', 'dengan', 'dan', 'plus', 'tambah', 'isi', 'ya', 'kak', 'min', 'satu', 'buah', 'bunga', 'tolong', 'bisa', 'kah', 'harga', 'berapa', 'untuk']);

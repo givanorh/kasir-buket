@@ -2,7 +2,7 @@
 // harga dihitung dari katalog toko (aturan sama dengan Kasir: add-on wajib/opsional, plastik gratis ≤ 300 rb,
 // uang dari toko, sewa akrilik), lalu ringkasan dikirim ke WhatsApp cabang pilihan. Tidak ada data yang disimpan di server.
 import './pesan.css';
-import { catalogItem, groupsOf, optionLabel, PECAHAN, priceItem, RENTAL, type CatalogProduct, type Choice } from '../lib/catalog';
+import { baseLabel, catalogItem, groupsOf, isPembeda, optionLabel, PECAHAN, priceItem, RENTAL, visibleParts, type CatalogProduct, type Choice } from '../lib/catalog';
 import { narrow, nextQuestion, parseOrder } from '../lib/parse-order';
 import type { OrderItem } from '../lib/types';
 
@@ -73,12 +73,12 @@ function configCard(): string {
   const p = pending.cands[0];
   const c = p.catalog!;
   const ch = pending.choice;
-  const pr = priceItem(c, p.price, { ...ch, ...(c.uang ? { uang: ch.uang || { sumber: 'pelanggan' } } : {}), ...(c.sewa ? { sewa: ch.sewa || { hari: 1, kampus: null } } : {}) });
-  const parts = pr.parts.filter((x) => x.show !== false);
+  const pr = priceItem(c, p.price, { ...ch, ...(c.uang ? { uang: ch.uang || { sumber: 'pelanggan' } } : {}), ...(c.sewa ? { sewa: ch.sewa || { hari: 1, kampus: null } } : {}) }, { pembeda: isPembeda(c, cat.products) });
+  const parts = visibleParts(pr.parts);
   return `<div class="card cfg" data-testid="pesan-cfg">
     <b>${esc(p.name)}</b>
     ${c.deskripsi ? `<small>${esc(c.deskripsi)}</small>` : ''}
-    <div class="rows"><div><span>Harga dasar</span><span>${num(p.price)}</span></div>
+    <div class="rows"><div><span>${baseLabel(c)}</span><span>${num(pr.base)}</span></div>
       ${parts.map((x) => `<div><span>+ ${esc(x.label)}</span><span>${x.amount ? num(x.amount) : 'gratis'}</span></div>`).join('')}
       ${c.plastik && p.price <= DP_MIN && (!c.plastik_opsional || ch.plastik) ? '<div class="muted"><span>+ Plastik</span><span>gratis</span></div>' : ''}
     </div>
@@ -86,8 +86,8 @@ function configCard(): string {
     ${c.plastik_opsional ? `<label class="opt"><input type="checkbox" data-plastik ${ch.plastik ? 'checked' : ''}> Pakai plastik</label>` : ''}
     ${c.uang ? `<div class="opt">Uang: <select data-uang><option value="pelanggan">dari saya sendiri</option><option value="toko" ${ch.uang?.sumber === 'toko' ? 'selected' : ''}>disediakan toko (+15.000 + nominal)</option></select>
       ${ch.uang?.sumber === 'toko' ? `<select data-pecahan><option value="">pilih pecahan</option>${PECAHAN.map((x) => `<option value="${x}" ${ch.uang?.pecahan === x ? 'selected' : ''}>${num(x)}</option>`).join('')}</select>` : ''}</div>` : ''}
-    ${c.sewa ? `<div class="opt">Lama sewa <input type="number" min="1" value="${ch.sewa?.hari || 1}" data-hari> × 24 jam · Tujuan <select data-kampus><option value="">ambil sendiri / antar</option>${RENTAL.kampus.map((k) => `<option ${ch.sewa?.kampus === k ? 'selected' : ''}>${k}</option>`).join('')}</select>
-      <small>Wajib meninggalkan kartu identitas asli. Antar dikenai ongkir pulang-pergi, kecuali Almaksum/Akbid/Unipal.</small></div>` : ''}
+    ${c.sewa ? `<div class="opt">Lama sewa <input type="number" min="1" value="${ch.sewa?.hari || 1}" data-hari> × 24 jam · Tujuan <select data-kampus><option value="">lainnya / ambil sendiri</option>${RENTAL.kampus.map((k) => `<option ${ch.sewa?.kampus === k ? 'selected' : ''}>${k}</option>`).join('')}</select>
+      <small>Wajib meninggalkan kartu identitas asli. Almaksum/Akbid/Unipal: antar + jemput ${num(c.antar_kampus ?? RENTAL.kampusDelivery)}. Tujuan lain: ongkir × 2 (antar + jemput) menurut jarak.</small></div>` : ''}
     <div class="row-total"><span>Jumlah <input type="number" min="1" value="${pending.qty}" data-qty></span><b data-testid="pesan-harga">${rp(pr.unit * pending.qty)}</b></div>
     <button class="primary" data-add ${c.uang && ch.uang?.sumber === 'toko' && !ch.uang.pecahan ? 'disabled' : ''}>Tambah ke pesanan</button>
   </div>`;
@@ -98,7 +98,7 @@ function waText(): string {
   const total = lines.reduce((s, l) => s + l.price * l.qty, 0);
   const dpBase = lines.filter((l) => (l.base_price ?? l.price) >= DP_MIN).reduce((s, l) => s + l.price * l.qty, 0);
   const body = lines.map((l, i) => {
-    const extra = (l.parts || []).filter((x) => x.show !== false).map((x) => `   + ${x.label}${x.amount ? ` ${num(x.amount)}` : ''}`);
+    const extra = visibleParts(l.parts).map((x) => `   + ${x.label}${x.amount ? ` ${num(x.amount)}` : ''}`);
     const spec = (l.spec || []).filter((x) => /^Uang dari|^SEWA|Tanpa plastik/.test(x)).map((x) => `   ${x}`);
     return [`${i + 1}. ${l.qty}x ${l.name} = ${rp(l.price * l.qty)}`, ...extra, ...spec].join('\n');
   }).join('\n');
@@ -119,7 +119,7 @@ function render() {
     <form class="send"><input name="q" placeholder="Ketik buket yang diinginkan…" autocomplete="off" aria-label="Pesan" data-testid="pesan-input"><button class="primary">Kirim</button></form>
     <section class="card order" data-testid="pesan-ringkasan">
       <h2>Pesanan Anda</h2>
-      ${lines.length ? lines.map((l, i) => `<div class="line"><span>${l.qty}× ${esc(l.name)}${(l.parts || []).filter((x) => x.show !== false).map((x) => `<small>+ ${esc(x.label)}</small>`).join('')}</span><b>${num(l.price * l.qty)}</b><button data-del="${i}" aria-label="Hapus">×</button></div>`).join('') : '<p class="muted">Belum ada buket.</p>'}
+      ${lines.length ? lines.map((l, i) => `<div class="line"><span>${l.qty}× ${esc(l.name)}${visibleParts(l.parts).map((x) => `<small>+ ${esc(x.label)}</small>`).join('')}</span><b>${num(l.price * l.qty)}</b><button data-del="${i}" aria-label="Hapus">×</button></div>`).join('') : '<p class="muted">Belum ada buket.</p>'}
       <div class="line total"><span>Total</span><b data-testid="pesan-total">${rp(total)}</b></div>
       <label>Nama <input data-name value="${esc(custName)}" placeholder="Nama pemesan"></label>
       <label>Cabang <select data-outlet>${cat.outlets.map((o) => `<option value="${o.id}" ${o.id === outletId ? 'selected' : ''}>${esc(o.name)}${o.address ? ` · ${esc(o.address)}` : ''}</option>`).join('')}</select></label>
@@ -153,7 +153,7 @@ function bind() {
       const p = pending!.cands[0];
       const c = p.catalog!;
       const choice: Choice = { ...ch, ...(c.uang ? { uang: ch.uang || { sumber: 'pelanggan' } } : {}), ...(c.sewa ? { sewa: ch.sewa || { hari: 1, kampus: null } } : {}) };
-      lines.push(catalogItem(p, choice, pending!.qty));
+      lines.push(catalogItem(p, choice, pending!.qty, { pembeda: isPembeda(c, cat.products) }));
       pending = null;
       bot(`Ditambahkan: <b>${esc(p.name)}</b>. Ada lagi? Ketik buket berikutnya, atau isi nama lalu tekan <b>Kirim pesanan via WhatsApp</b>.`);
     });

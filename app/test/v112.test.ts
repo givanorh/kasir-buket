@@ -27,7 +27,7 @@ test('Excel daftar harga: 69 SKU, sel gabungan, sub-judul lembar uang, Gratis, I
   assert.equal(P(/Money Flower 20 lembar/).catalog.satuan, 'lembar');
   assert.equal(P(/Cello Uang 40 lembar/).catalog.wajib[0].name, 'Bunga 6 Kuntum');
   // sel gabungan G37:H41 "Bunga 3 kuntum 15.000" berlaku untuk 10–30 lembar
-  assert.deepEqual(P(/Cello Uang 25 lembar/).catalog.wajib, [{ name: 'Bunga 3 kuntum', price: 15000 }]);
+  assert.deepEqual([P(/Hand Bouquet Cello Uang 25 lembar/).price, P(/Hand Bouquet Cello Uang 25 lembar/).catalog.wajib], [100000, [{ name: 'Bunga 3 kuntum', price: 0 }]], 'v1.20: 85.000 + bunga 15.000 dilebur ke harga');
   assert.deepEqual(P(/Cello Uang 50 lembar/).catalog.wajib, [{ name: 'Bunga 8 Kuntum', price: 0 }], '"Gratis" = 0');
   assert.equal(P(/Uang 20 lembar/i.test('') ? /x/ : /Cello Uang 20 lembar/).catalog.plastik, 0, 'buket uang tanpa plastik (sesuai Excel)');
   assert.equal(P(/Jilbab/).catalog.plastik_opsional, true);
@@ -38,16 +38,16 @@ test('Excel daftar harga: 69 SKU, sel gabungan, sub-judul lembar uang, Gratis, I
   assert.notEqual(productsFromRows(rows, '2701').products[0].id, products[0].id, 'versi baru → ID baru, harga lama tidak tertimpa');
 });
 
-test('aturan harga: plastik gratis ≤ 300.000 (harga dasar), add-on wajib/opsional, rekonsiliasi harga lama', () => {
+test('aturan harga: plastik gratis ≤ 300.000 (harga dasar), add-on wajib tidak ditagih, opsional ditagih', () => {
   const unit = (re: RegExp, ch = {}) => { const p = P(re); return priceItem(p.catalog, p.price, ch).unit; };
   assert.equal(unit(/Bunga 20 tangkai/, { opsional: ['Edelweiss + Tile'] }), 300000, '250.000 + 50.000, plastik gratis');
   assert.equal(unit(/Bunga 25 tangkai/), 300000, 'tepat 300.000: plastik gratis');
   assert.equal(unit(/Bunga 30 tangkai/), 355000, '350.000 + plastik 5.000');
-  assert.equal(unit(/Round Bouquet Cello Thumbelina 15/), 360000, '345.000 + Edelweiss 10.000 + plastik 5.000 = harga lama 360.000');
-  for (const [n, lama] of [[10, 70000], [15, 80000], [20, 90000], [30, 115000], [40, 180000], [50, 250000]] as const) assert.equal(unit(new RegExp(`Cello Uang ${n} lembar`)), lama, `buket uang ${n} lembar`);
+  assert.equal(unit(/Round Bouquet Cello Thumbelina 15/), 350000, '345.000 + plastik 5.000; Edelweiss wajib tidak ditagih');
+  for (const [n, dasar] of [[10, 70000], [15, 80000], [20, 90000], [25, 100000], [30, 115000], [40, 180000], [50, 250000]] as const) assert.equal(unit(new RegExp(`Hand Bouquet Cello Uang ${n} lembar`)), dasar, `buket uang ${n} lembar sudah termasuk bunga = harga lama Kasir Pintar`);
   const th = P(/Round Bouquet Cello Thumbelina 15/);
   const r = priceItem(th.catalog, th.price);
-  assert.deepEqual(r.parts.map((x) => [x.label, x.amount, x.show !== false]), [['Edelweiss', 10000, true], ['Plastik', 5000, true]]);
+  assert.deepEqual(r.parts.map((x) => [x.label, x.amount, x.show !== false]), [['Plastik', 5000, true]]);
   const b20 = P(/Bunga 20 tangkai/);
   assert.equal(priceItem(b20.catalog, b20.price).parts.find((x) => x.kind === 'plastik')!.show, false, 'plastik gratis tidak ditulis');
   const j = P(/Jilbab/);
@@ -55,17 +55,17 @@ test('aturan harga: plastik gratis ≤ 300.000 (harga dasar), add-on wajib/opsio
   assert.deepEqual(priceItem(j.catalog, j.price, { plastik: true }).spec, ['+ Plastik']);
 });
 
-test('uang dari toko: + lembar × pecahan (HPP) + 15.000; sewa: per 24 jam, kampus +5.000, ongkir pulang-pergi', () => {
+test('uang dari toko: + lembar × pecahan (HPP) + 15.000; sewa: per 24 jam, kampus = tarif kampus + antar-jemput 30.000, ongkir pulang-pergi', () => {
   const u = P(/Cello Uang 30 lembar/);
   const r = priceItem(u.catalog, u.price, { uang: { sumber: 'toko', pecahan: 2000 } });
-  assert.equal(r.unit, 100000 + 15000 + 30 * 2000 + 15000);
+  assert.equal(r.unit, 115000 + 30 * 2000 + 15000);
   assert.equal(r.cost, 60000, 'nominal uang titipan masuk HPP');
   assert.deepEqual(r.spec, ['+ Bunga 3 kuntum', 'Uang dari toko: 30 lembar pecahan 2.000']);
   assert.deepEqual(priceItem(u.catalog, u.price, { uang: { sumber: 'pelanggan' } }).spec.slice(-1), ['Uang dari pelanggan: 30 lembar']);
   const sw = P(/\(Sewa\) Acrylic 50 x 80cm 2mm Biasa/);
   assert.equal(priceItem(sw.catalog, sw.price, { sewa: { hari: 1 } }).unit, 55000);
-  assert.equal(priceItem(sw.catalog, sw.price, { sewa: { hari: 1, kampus: 'Almaksum' } }).unit, 60000, 'kampus: 55.000 + 5.000');
-  assert.equal(priceItem(sw.catalog, sw.price, { sewa: { hari: 3, kampus: 'Unipal' } }).unit, 55000 * 3 + 5000);
+  assert.equal(priceItem(sw.catalog, sw.price, { sewa: { hari: 1, kampus: 'Almaksum' } }).unit, 85000, 'tanpa tarif kampus: harga dasar 55.000 + 30.000');
+  assert.equal(priceItem(sw.catalog, sw.price, { sewa: { hari: 3, kampus: 'Unipal' } }).unit, 55000 * 3 + 30000);
   const it = catalogItem(sw, { sewa: { hari: 2, kampus: null } });
   assert.deepEqual(rentalDueBack('2026-12-05T03:00:00.000Z', [it]), { days: 2, due: '2026-12-07T03:00:00.000Z' });
   assert.equal(rentalKampus([it]), null);
@@ -125,6 +125,7 @@ test('struk merinci add-on (plastik gratis tidak ditulis); tiket memuat spesifik
   const struk = layout(buildStruk(order, [], undefined), 80).map((x) => x.text).join('\n');
   assert.match(struk, /\+ Edelweiss \+ Tile\s+50\.000/);
   assert.match(struk, /Harga dasar\s+250\.000/);
+  assert.match(struk, /Jasa\s+90\.000/, 'v1.20: buket uang menulis Jasa, bukan Harga dasar');
   assert.doesNotMatch(struk, /Plastik/i);
   assert.match(struk, /Penyediaan pecahan uang\s+15\.000/);
   const tiket = layout(buildTiket(order, undefined), 80).map((x) => x.text).join('\n');

@@ -3,42 +3,42 @@ import type { OrderItem } from './types';
 
 export type AddonKey =
   | 'edelweiss' | 'plastik' | 'kartu' | 'pita' | 'hologram' | 'mahkotaK' | 'mahkotaB' | 'glitter'
-  | 'tile' | 'tileAtas' | 'bunga' | 'bungaAtas' | 'bungaPremium' | 'bungaBiasa'
-  | 'kupu' | 'kupuB' | 'celloKilat' | 'celloBening'
+  | 'tile' | 'tileAtas' | 'bunga' | 'bungaL' | 'bungaPremium' | 'bungaBiasa' | 'satin'
+  | 'kupu' | 'kupuB'
   | 'bonekaPolos' | 'bonekaTentara' | 'bonekaPerawat' | 'bonekaWisuda';
 export type AddonPrices = Record<AddonKey, number>;
 export const ADDON_KEYS: AddonKey[] = [
-  'plastik', 'kartu', 'edelweiss', 'pita', 'hologram', 'bungaPremium', 'bungaBiasa', 'glitter', 'mahkotaK', 'mahkotaB',
-  'tile', 'tileAtas', 'bunga', 'bungaAtas', 'kupu', 'kupuB', 'celloKilat', 'celloBening',
+  'plastik', 'kartu', 'edelweiss', 'pita', 'hologram', 'bungaPremium', 'bungaBiasa', 'satin', 'glitter', 'mahkotaK', 'mahkotaB',
+  'tile', 'tileAtas', 'bunga', 'bungaL', 'kupu', 'kupuB',
   'bonekaPolos', 'bonekaTentara', 'bonekaPerawat', 'bonekaWisuda',
 ];
 export const ADDON_LABEL: Record<AddonKey, string> = {
   edelweiss: 'Edelweiss', plastik: 'Plastik', kartu: 'Kartu ucapan', pita: 'Pita (warna)', hologram: 'Pita hologram',
   mahkotaK: 'Mahkota kecil', mahkotaB: 'Mahkota besar', glitter: 'Glitter',
-  tile: 'Kain tile', tileAtas: 'Kain tile (buket > 300 rb)', bunga: 'Bunga tempel', bungaAtas: 'Bunga tempel (buket > 300 rb)',
-  bungaPremium: 'Bunga premium', bungaBiasa: 'Bunga biasa (mawar)',
-  kupu: 'Kupu-kupu kecil', kupuB: 'Kupu-kupu besar', celloKilat: 'Cello kilat', celloBening: 'Cello transparan',
+  tile: 'Kain tile', tileAtas: 'Kain tile (buket > 300 rb)', bunga: 'Bunga tempel S', bungaL: 'Bunga tempel L',
+  bungaPremium: 'Bunga premium', bungaBiasa: 'Bunga biasa (mawar)', satin: 'Bunga satin',
+  kupu: 'Kupu-kupu kecil', kupuB: 'Kupu-kupu besar',
   bonekaPolos: 'Boneka polos', bonekaTentara: 'Boneka tentara', bonekaPerawat: 'Boneka perawat', bonekaWisuda: 'Boneka wisuda',
 };
 /** Satuan harga di chip dan kolom harga. */
-export const ADDON_UNIT: Partial<Record<AddonKey, string>> = { edelweiss: 'ikat', bungaPremium: 'tangkai', bungaBiasa: 'tangkai', glitter: 'tangkai', kupu: 'pcs', kupuB: 'pcs' };
+export const ADDON_UNIT: Partial<Record<AddonKey, string>> = { edelweiss: 'ikat', bungaPremium: 'tangkai', bungaBiasa: 'tangkai', satin: 'tangkai', glitter: 'tangkai', kupu: 'pcs', kupuB: 'pcs' };
 /** Jumlah gratis per add-on (kupu-kupu kecil: 2 pcs pertama gratis). */
 export const ADDON_FREE: Partial<Record<AddonKey, number>> = { kupu: 2 };
 /** Add-on bertingkat: harga lain bila harga dasar buket > batas (300.000; sama dengan aturan plastik). */
 export const ADDON_TIER_LIMIT = 300000;
-export const ADDON_TIER: Partial<Record<AddonKey, AddonKey>> = { tile: 'tileAtas', bunga: 'bungaAtas' };
+export const ADDON_TIER: Partial<Record<AddonKey, AddonKey>> = { tile: 'tileAtas' };
 /** Harga bawaan sesuai daftar toko; owner dapat mengubahnya di Produk › Harga add-on. */
 export const DEFAULT_ADDONS: AddonPrices = {
   edelweiss: 0, plastik: 5000, kartu: 5000, pita: 0, hologram: 10000, mahkotaK: 30000, mahkotaB: 50000, glitter: 1000,
-  tile: 25000, tileAtas: 50000, bunga: 25000, bungaAtas: 50000, bungaPremium: 15000, bungaBiasa: 10000,
-  kupu: 1000, kupuB: 2500, celloKilat: 7000, celloBening: 6000,
+  tile: 25000, tileAtas: 50000, bunga: 25000, bungaL: 50000, bungaPremium: 15000, bungaBiasa: 10000, satin: 10000,
+  kupu: 1000, kupuB: 2500,
   bonekaPolos: 30000, bonekaTentara: 85000, bonekaPerawat: 50000, bonekaWisuda: 45000,
 };
-export type DecorKey = Exclude<AddonKey, 'plastik' | 'kartu' | 'tileAtas' | 'bungaAtas'>;
+export type DecorKey = Exclude<AddonKey, 'plastik' | 'kartu' | 'tileAtas'>;
 export const DECOR_KEYS: DecorKey[] = [
   'edelweiss',
-  'pita', 'hologram', 'bungaPremium', 'bungaBiasa', 'glitter', 'mahkotaK', 'mahkotaB',
-  'tile', 'bunga', 'kupu', 'kupuB', 'celloKilat', 'celloBening',
+  'pita', 'hologram', 'bungaPremium', 'bungaBiasa', 'satin', 'glitter', 'mahkotaK', 'mahkotaB',
+  'tile', 'bunga', 'bungaL', 'kupu', 'kupuB',
   'bonekaPolos', 'bonekaTentara', 'bonekaPerawat', 'bonekaWisuda',
 ];
 
@@ -50,11 +50,11 @@ export function addonPrices(raw?: Partial<AddonPrices> | null): AddonPrices {
 
 export type AddonPick = { plastik: number; kartu: boolean; pitaWarna: string } & Record<DecorKey, number>;
 export const EMPTY_PICK: AddonPick = {
-  edelweiss: 0, plastik: 0, kartu: false, pitaWarna: '', pita: 0, hologram: 0, mahkotaK: 0, mahkotaB: 0, glitter: 0, tile: 0, bunga: 0,
-  bungaPremium: 0, bungaBiasa: 0, kupu: 0, kupuB: 0, celloKilat: 0, celloBening: 0,
+  edelweiss: 0, plastik: 0, kartu: false, pitaWarna: '', pita: 0, hologram: 0, mahkotaK: 0, mahkotaB: 0, glitter: 0, tile: 0, bunga: 0, bungaL: 0,
+  bungaPremium: 0, bungaBiasa: 0, satin: 0, kupu: 0, kupuB: 0,
   bonekaPolos: 0, bonekaTentara: 0, bonekaPerawat: 0, bonekaWisuda: 0,
 };
-/** Harga dasar buket tertinggi di keranjang menentukan tingkat harga kain tile dan bunga tempel. */
+/** Harga dasar buket tertinggi di keranjang menentukan tingkat harga kain tile. */
 export function addonHigh(items: Pick<OrderItem, 'price' | 'base_price' | 'type'>[]): boolean {
   return items.some((i) => (i.type || 'buket') === 'buket' && (i.base_price ?? i.price) > ADDON_TIER_LIMIT);
 }

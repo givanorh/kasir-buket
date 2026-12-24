@@ -124,6 +124,8 @@ try {
   await A.getByLabel('Nama', { exact: true }).fill('Nazra');
   await A.getByLabel('Username').fill('rangkai1');
   await A.getByLabel('Kata sandi (min. 6)').fill(secret.florist);
+  assert(await A.getByRole('button', { name: 'Tambah staff', exact: true }).isDisabled(), 'v1.19.4: staff baru wajib mengisi tanggal mulai bekerja');
+  await A.getByLabel('Tanggal mulai bekerja', { exact: true }).fill('2024-01-15');
   await A.getByRole('group', { name: 'Peran', exact: true }).getByRole('button', { name: 'Admin' }).click();
   await A.getByRole('group', { name: 'Peran', exact: true }).getByRole('button', { name: 'Perangkai' }).click();
   await A.getByRole('button', { name: 'Tambah staff', exact: true }).click();
@@ -131,9 +133,14 @@ try {
   await A.getByLabel('Nama', { exact: true }).fill('Tiara');
   await A.getByLabel('Username').fill('tiara');
   await A.getByLabel('Kata sandi (min. 6)').fill(secret.admin);
+  const mulaiTiara = new Date(Date.now() - 100 * 86400e3).toISOString().slice(0, 10); // 100 hari = 3 bulan penuh
+  await A.getByLabel('Tanggal mulai bekerja', { exact: true }).fill(mulaiTiara);
+  await A.getByText('Masa kerja 3 bulan · bonus 3/12 · THR 3/12').waitFor();
   await A.getByRole('button', { name: 'Tambah staff', exact: true }).click();
   await A.getByText('@tiara').waitFor();
-  assert(true, 'akun perangkai & Admin dibuat');
+  await A.getByTestId('user-row').filter({ hasText: '@rangkai1' }).filter({ hasText: 'mulai kerja 15 Jan 2024' }).waitFor();
+  await A.getByTestId('user-row').filter({ hasText: '@tiara' }).filter({ hasText: '(3 bulan)' }).waitFor();
+  assert(true, 'akun perangkai & Admin dibuat; tanggal mulai kerja dan masa kerja tampil di daftar staff');
   await A.getByRole('button', { name: 'Lihat sandi Tiara' }).click();
   await A.getByTestId('sandi-terlihat').filter({ hasText: secret.admin }).waitFor();
   assert(true, 'owner melihat sandi Tiara lewat tombol Lihat');
@@ -143,11 +150,22 @@ try {
   assert(await A.getByRole('radio', { name: 'Staff' }).isChecked(), 'tab Pengguna berganti nama menjadi Staff');
   const calon = await A.getByTestId('calon-akun').allTextContents();
   assert(calon.length === 5 && ['Iin', 'Fira', 'Mirna', 'Putri', 'Ririn'].every((n) => calon.some((t) => t.includes(n))), `pegawai tanpa akun dari daftar gaji: ${calon.map((t) => t.split('·')[0].trim()).join(', ')} (Nazra & Tiara sudah punya)`);
+  await A.getByLabel('Tanggal mulai bekerja Iin').fill('2023-06-01');
   await A.getByTestId('buat-semua-akun').click();
   await A.getByTestId('pegawai-tanpa-akun').waitFor({ state: 'detached', timeout: 15000 });
   await A.getByTestId('user-row').filter({ hasText: '@ririn' }).waitFor();
   assert((await A.getByTestId('user-row').count()) === 8, 'akun dibuat untuk 5 pegawai: owner + 7 pegawai = 8 akun');
   const iinRow = A.getByTestId('user-row').filter({ hasText: '@iin' });
+  await iinRow.filter({ hasText: 'mulai kerja 1 Jun 2023' }).waitFor();
+  const gajiRows = await idb((dbx) => new Promise((r) => { const q = dbx.transaction('costs').objectStore('costs').getAll(); q.onsuccess = () => r(q.result.filter((c) => c.kind === 'pegawai')); }));
+  const tiaraRow = gajiRows.find((c) => c.name === 'Tiara');
+  assert(gajiRows.length === 7 && tiaraRow.start === mulaiTiara && tiaraRow.salary === 1400000 && !!tiaraRow.user_id && gajiRows.find((c) => c.name === 'Iin').start === '2023-06-01',
+    'tanggal mulai kerja tersimpan di baris gaji yang sama (7 pegawai, tidak ada baris ganda, gaji Tiara 1.400.000 tetap)');
+  await A.getByRole('button', { name: 'Data pribadi Tiara' }).click();
+  await A.getByRole('dialog', { name: 'Data pribadi Tiara' }).getByLabel('Tanggal mulai bekerja').fill('2024-02-01');
+  await A.getByTestId('simpan-data-pribadi').click();
+  await A.getByTestId('user-row').filter({ hasText: '@tiara' }).filter({ hasText: 'mulai kerja 1 Feb 2024' }).waitFor();
+  assert(true, 'tanggal mulai kerja akun lama diubah lewat tombol Data');
   assert(await iinRow.getByRole('button', { name: 'Perangkai', pressed: true }).isVisible() && await A.getByTestId('user-row').filter({ hasText: '@putri' }).getByRole('button', { name: 'Admin', pressed: true }).isVisible(), 'peran awal dari daftar gaji: Iin Perangkai, Putri Admin');
   await iinRow.getByRole('button', { name: 'Admin' }).click();
   await iinRow.getByRole('button', { name: 'Admin', pressed: true }).waitFor();
@@ -590,9 +608,21 @@ try {
   fs.writeFileSync(kpFile, JSON.stringify(kp));
   await A.goto(BASE + '/#/pengaturan');
   await A.getByRole('radio', { name: 'Impor Kasir Pintar' }).click();
+  const isi = () => idb(async (dbx) => { const out = {}; for (const c of ['products', 'customers', 'costs', 'staff', 'settings', 'categories', 'orders']) out[c] = await new Promise((r) => { const q = dbx.transaction(c).objectStore(c).getAll(); q.onsuccess = () => r(c === 'orders' ? q.result.length : JSON.stringify(q.result)); }); return out; });
+  const sebelum = await isi();
   await A.locator('input[type=file]').setInputFiles(kpFile);
+  await A.getByTestId('impor-nilai').getByText('Rp 500.000').waitFor();
+  assert((await A.getByTestId('impor-transaksi').textContent()) === '2 baru', 'v1.19.4: pratinjau impor 2 transaksi baru senilai Rp 500.000 untuk dicocokkan');
+  await A.screenshot({ path: path.join(SHOTS, '37-impor-transaksi.png'), fullPage: true });
   await A.getByRole('button', { name: 'Impor sekarang' }).click();
   await A.getByText('Impor selesai').waitFor({ timeout: 10000 });
+  const sesudah = await isi();
+  assert(['products', 'customers', 'costs', 'staff', 'settings', 'categories'].every((c) => sebelum[c] === sesudah[c]) && sesudah.orders === sebelum.orders + 2,
+    'v1.19.4: impor bawaan hanya menambah 2 transaksi; produk, kategori, pelanggan, staff, gaji, dan pengaturan identik sebelum & sesudah');
+  await A.locator('input[type=file]').setInputFiles([]);
+  await A.locator('input[type=file]').setInputFiles(kpFile);
+  await A.getByTestId('impor-transaksi').getByText('0 baru · 2 sudah ada, dilewati').waitFor();
+  assert(await A.getByRole('button', { name: 'Impor sekarang' }).isDisabled(), 'v1.19.4: impor ulang berkas yang sama tidak mengubah apa pun');
   await A.goto(BASE + '/#/laporan');
   await A.getByRole('radio', { name: 'Kemarin' }).click();
   await A.getByTestId('kpis').getByText('Rp 500.000').waitFor({ timeout: 10000 });
@@ -689,6 +719,33 @@ try {
   await A.getByRole('radio', { name: 'Laba rugi' }).click();
   await A.getByTestId('beban-ops').filter({ hasText: 'Rp 500.000' }).waitFor();
   assert(true, 'listrik Rp 500.000/bulan masuk beban operasional; biaya tetap 8.700.000 + 725.000 + 500.000 = Rp 9.925.000');
+  // v1.20: bonus menurut masa kerja, semua komponen dapat diubah
+  await A.getByRole('radio', { name: 'Perhitungan HPP' }).click();
+  await A.getByRole('radio', { name: 'Gaji & biaya' }).click();
+  await A.getByTestId('pegawai-row').first().waitFor();
+  const enamBulan = (() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 6); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; })();
+  const tigaMinggu = new Date(Date.now() - 21 * 86400e3).toISOString().slice(0, 10);
+  await A.getByLabel('Budget bonus per orang').fill('2000000');
+  await A.getByLabel('Mulai kerja Fira').fill(enamBulan);
+  await A.getByLabel('Mulai kerja Mirna').fill(tigaMinggu);
+  const bonusV = (n) => A.getByLabel(`Bonus didapat ${n}`).inputValue();
+  assert((await bonusV('Tiara')) === '2.000.000' && (await bonusV('Fira')) === '1.000.000' && !(await bonusV('Mirna')),
+    'v1.20: budget 2.000.000 → Tiara (> 1 tahun) 2.000.000, Fira (6 bulan) 1.000.000, Mirna (3 minggu) kosong');
+  await A.getByLabel('Bonus didapat Mirna').fill('250000');
+  await A.getByLabel('Budget bonus Putri', { exact: true }).fill('3000000');
+  assert((await bonusV('Putri')) === '3.000.000' && (await A.getByTestId('jumlah-bonus').textContent()).includes('Rp 12.250.000'),
+    'v1.20: manual Mirna 250.000 & budget khusus Putri 3.000.000 → 4 × 2.000.000 + 1.000.000 + 250.000 + 3.000.000 = 12.250.000');
+  await A.screenshot({ path: path.join(SHOTS, '38-bonus.png'), fullPage: true });
+  await A.getByTestId('simpan-biaya').click();
+  await A.getByText('Semua tersimpan').waitFor();
+  await A.reload();
+  await A.getByRole('radio', { name: 'Perhitungan HPP' }).click();
+  await A.getByRole('radio', { name: 'Gaji & biaya' }).click();
+  assert((await bonusV('Mirna')) === '250.000', 'v1.20: bonus manual tersimpan');
+  await A.getByLabel('Kembalikan bonus otomatis Mirna').click();
+  await A.getByLabel('Kembalikan bonus otomatis Mirna').waitFor({ state: 'detached' });
+  await A.waitForTimeout(200);
+  assert(!(await bonusV('Mirna')) && (await A.getByLabel('Budget bonus per orang').inputValue()) === '2.000.000', 'v1.20: aturan & nilai bonus tersimpan; bonus manual bisa dikembalikan ke otomatis');
   // ---------- lupa kata sandi lewat email (SMTP palsu di localhost) ----------
   const net = await import('node:net');
   const mails = [];
@@ -758,6 +815,13 @@ try {
   // Admin membuka shift, lalu melayani pelanggan bukan member (nomor HP belum tersimpan)
   await D.getByLabel('Kas awal').fill('100000');
   await D.getByTestId('gate-buka-shift').click();
+  if (!(await D.getByTestId('btn-item-custom').isVisible())) await D.locator('#cashier-cart-open').click();
+  await D.getByTestId('btn-item-custom').click();
+  const dItem = D.locator('.modal').filter({ hasText: 'Item custom' });
+  await dItem.getByText('Catatan item').waitFor();
+  assert((await dItem.getByText(/Potongan item|HPP/).count()) === 0 && (await dItem.getByText('Harga satuan').count()) === 1, 'v1.20: akun Admin tidak melihat Potongan item dan HPP; harga satuan item custom tetap diisi');
+  await dItem.getByRole('button', { name: 'Tutup' }).first().click();
+  await dItem.waitFor({ state: 'detached' });
   await D.getByTestId('product-card').filter({ hasText: 'Buket Snack' }).locator('.pcard').click();
   await D.getByTestId('btn-bayar').click();
   await D.getByTestId('engage').waitFor();
@@ -938,21 +1002,29 @@ try {
     'v1.19: pemilih varian tanpa tombol add-on wajib/opsional/plastik; Round Bouquet Bunga 20 tangkai = Rp 250.000');
   await A.screenshot({ path: path.join(SHOTS, '29-pemilih-varian.png') });
   await cfg.getByTestId('cfg-tambah').click();
+  // v1.19.3: kasus struk 261224-TK3001 (tertagih 225.000 karena Printilan 25.000 tersembunyi)
+  await A.getByPlaceholder('Cari buket atau kode').fill('cello bunga thumbelina 14');
+  const th14 = A.getByTestId('product-card').filter({ hasText: 'Hand Bouquet Cello Bunga Thumbelina 14 tangkai' });
+  const kartu14 = await th14.textContent();
+  await th14.click();
+  assert(/200\.000/.test(kartu14) && (await cfg.getByTestId('cfg-harga').textContent()).includes('200.000') && /Rp\s?200\.000/.test(await cfg.getByTestId('cfg-tambah').textContent()),
+    'v1.19.3: Hand Bouquet Cello Bunga Thumbelina 14 tangkai: kartu, harga satuan, dan tombol Tambah = Rp 200.000');
+  await cfg.getByRole('button', { name: 'Batal' }).click();
   // cari langsung: "uang 30" → Hand Bouquet Uang 30 lembar, uang dari toko pecahan 2.000
   await A.getByPlaceholder('Cari buket atau kode').fill('cello uang 30');
   await A.getByTestId('product-card').filter({ hasText: 'Hand Bouquet Cello Uang 30 lembar' }).click();
   await cfg.getByTestId('cfg-uang-toko').click();
   await cfg.getByTestId('cfg-pecahan').getByRole('button', { name: '2.000', exact: true }).click();
-  assert((await cfg.getByTestId('cfg-harga').textContent()).includes('190.000'), 'uang dari toko: 100.000 + bunga 15.000 + 30 × 2.000 + 15.000 = Rp 190.000');
+  assert((await cfg.getByTestId('cfg-harga').textContent()).includes('190.000') && /Jasa\s*115\.000/.test(await cfg.getByTestId('cfg-rincian').textContent()), 'v1.20: uang dari toko: Jasa 115.000 (sudah termasuk bunga) + 30 × 2.000 + 15.000 = Rp 190.000');
   await cfg.getByTestId('cfg-tambah').click();
   await A.getByPlaceholder('Cari buket atau kode').fill('');
-  // sewa papan akrilik Biasa ke Almaksum: 55.000 + 5.000 tarif kampus (gratis antar-jemput)
+  // sewa papan akrilik Biasa ke Almaksum: 55.000 (Excel uji, tanpa tarif kampus) + antar-jemput 30.000
   await A.getByTestId('group-card').filter({ hasText: '(Sewa) Acrylic' }).click();
   await cfg.getByTestId('cfg-level-1').getByRole('button', { name: /^Biasa/ }).click();
   await cfg.getByTestId('cfg-kampus').selectOption('Almaksum');
-  assert((await cfg.getByTestId('cfg-harga').textContent()).includes('60.000'), 'sewa akrilik Biasa ke kampus Almaksum: Rp 60.000');
+  assert((await cfg.getByTestId('cfg-harga').textContent()).includes('85.000') && /Sewa 24 jam\s*55\.000\+ Antar \+ jemput Almaksum\s*30\.000/.test(await cfg.getByTestId('cfg-rincian').textContent()), 'v1.20: sewa akrilik Biasa ke Almaksum: 55.000 + antar-jemput 30.000 = Rp 85.000');
   await cfg.getByTestId('cfg-tambah').click();
-  assert((await A.getByTestId('cart-total').textContent()).includes('500.000'), 'keranjang 250.000 + 190.000 + 60.000 = Rp 500.000');
+  assert((await A.getByTestId('cart-total').textContent()).includes('525.000'), 'keranjang 250.000 + 190.000 + 85.000 = Rp 525.000');
   await A.getByTestId('btn-bayar').click();
   await A.waitForTimeout(400);
   if (await A.getByTestId('engage').isVisible().catch(() => false)) await A.getByRole('button', { name: 'Lewati' }).click();
@@ -977,12 +1049,12 @@ try {
   await A.getByTestId('pita-warna').fill('merah');
   await A.getByTestId('addon-plastik').check();
   const totAdd = Number((await A.getByTestId('total').textContent()).replace(/\D/g, ''));
-  assert(totAdd === 538000, `v1.19: total = 500.000 + plastik 5.000 + kartu 3.000 + kain tile 25.000 + pita 5.000 = 538.000 (${totAdd.toLocaleString('id-ID')})`);
+  assert(totAdd === 563000, `v1.19: total = 525.000 + plastik 5.000 + kartu 3.000 + kain tile 25.000 + pita 5.000 = 563.000 (${totAdd.toLocaleString('id-ID')})`);
   await A.getByRole('button', { name: 'Uang pas' }).click();
   await A.getByTestId('btn-simpan').click();
   const prevV = await A.getByTestId('preview').textContent();
-  assert(/Penyediaan pecahan uang/.test(prevV) && /PLASTIK\s+1 x 5\.000/i.test(prevV) && /KARTU UCAPAN\s+1 x 3\.000/i.test(prevV) && /KAIN TILE\s+1 x 25\.000/i.test(prevV) && /PITA MERAH\s+1 x 5\.000/i.test(prevV) && /Harga dasar\s*115\.000/.test(prevV),
-    'struk: baris add-on Plastik 5.000, Kartu ucapan 3.000, Kain tile 25.000, Pita merah 5.000; harga dasar buket uang 100.000 + bunga 15.000 (tersembunyi) = 115.000, cocok dengan 115.000 + 60.000 + 15.000 = 190.000');
+  assert(/Penyediaan pecahan uang/.test(prevV) && /PLASTIK\s+1 x 5\.000/i.test(prevV) && /KARTU UCAPAN\s+1 x 3\.000/i.test(prevV) && /KAIN TILE\s+1 x 25\.000/i.test(prevV) && /PITA MERAH\s+1 x 5\.000/i.test(prevV) && /Jasa\s*115\.000/.test(prevV) && !/Harga dasar\s*115\.000/.test(prevV),
+    'struk: baris add-on Plastik 5.000, Kartu ucapan 3.000, Kain tile 25.000, Pita merah 5.000; Jasa buket uang 115.000 + 60.000 + 15.000 = 190.000, tanpa komponen tersembunyi');
   const hasTile = () => (window.__KB_PRINTLOG__ || []).find((x) => x.target === 'produksi' && /KAINTILE/i.test(x.lines.join('').replace(/\s/g, '')));
   await B.waitForFunction(hasTile, null, { timeout: 20000 });
   const tik = await B.evaluate((f) => eval(f)().lines.join('').replace(/\s/g, ''), `(${hasTile})`);
@@ -1017,7 +1089,7 @@ try {
   await Pg.getByTestId('pesan-input').press('Enter');
   await Pg.getByRole('button', { name: 'Hand Bouquet · Cello', exact: true }).click();
   await Pg.getByTestId('pesan-cfg').waitFor();
-  assert((await Pg.getByTestId('pesan-harga').textContent()).includes('90.000'), 'halaman pelanggan: "buket uang 20 lembar" → pilih Hand Bouquet → Rp 90.000 (75.000 + bunga 15.000)');
+  assert((await Pg.getByTestId('pesan-harga').textContent()).includes('90.000'), 'halaman pelanggan: "buket uang 20 lembar" → pilih Hand Bouquet → Rp 90.000 (sama dengan Kasir)');
   await Pg.getByRole('button', { name: 'Tambah ke pesanan' }).click();
   await Pg.locator('[data-name]').fill('Rina');
   await Pg.locator('[data-name]').press('Tab');
@@ -1051,6 +1123,7 @@ try {
     'v1.16: tombol Item custom tidak lagi di layar utama, tampil di kepala panel Keranjang (walau keranjang kosong)');
   await A.getByTestId('btn-item-custom').click();
   const icm = A.locator('.modal').filter({ hasText: 'Item custom' });
+  assert((await icm.getByText('Potongan item').count()) === 1 && (await icm.getByText('Modal per unit (HPP)').count()) === 1, 'v1.20: owner tetap melihat Potongan item dan HPP');
   await icm.getByRole('textbox').first().fill('Buket kustom uji');
   await icm.locator('input').nth(2).fill('45000');
   await icm.getByRole('button', { name: 'Simpan' }).click();
@@ -1061,8 +1134,8 @@ try {
   await A.getByTestId('cart-side').waitFor({ state: 'hidden' });
   await A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).click();
   await cfg.getByRole('button', { name: /^Lace/ }).click();
-  assert((await cfg.getByTestId('cfg-wajib').count()) === 0 && (await cfg.getByTestId('cfg-harga').textContent()).includes('200.000') && /Harga varian\s*200\.000/.test(await cfg.getByTestId('cfg-rincian').textContent()),
-    'v1.19: varian Lace tanpa tombol add-on wajib; harga varian sudah termasuk Lace = Rp 200.000');
+  assert((await cfg.getByTestId('cfg-wajib').count()) === 0 && (await cfg.getByTestId('cfg-harga').textContent()).includes('200.000') && /Harga varian\s*180\.000\+ Lace\s*20\.000/.test(await cfg.getByTestId('cfg-rincian').textContent()) && /200\.000/.test(await cfg.getByRole('button', { name: /^Lace/ }).textContent()),
+    'v1.19.3: pembeda Lace terlihat: tombol 200.000 = 180.000 + Lace 20.000');
   await cfg.getByTestId('cfg-ganti-foto').locator('input[type=file]').setInputFiles({ name: 'jute.png', mimeType: 'image/png', buffer: await mkPng('#c98aa4') });
   await A.waitForFunction(() => /data:image\/jpeg/.test(document.querySelector('[data-testid=cfg-foto]')?.style.backgroundImage || ''));
   assert(true, 'owner mengunggah foto varian dari panel Kasir (diperkecil ke JPEG 480 px)');
@@ -1152,15 +1225,15 @@ try {
   await A.getByTestId('pf-opsional-nama-0').selectOption('__baru__');
   await A.getByTestId('pf-opsional-nama-0').fill('Kartu premium');
   await A.getByLabel('Harga Kartu premium').fill('10000');
-  assert((await A.getByTestId('pf-harga-satuan').textContent()).includes('170.000') && (await A.getByTestId('produk-nama').inputValue()) === 'Hand Bouquet Jute Mawar 12 tangkai',
-    'rincian: 150.000 + Lace 20.000 = Rp 170.000 (opsional tidak dihitung); nama otomatis "Hand Bouquet Jute Mawar 12 tangkai"');
+  assert((await A.getByTestId('pf-harga-satuan').textContent()).includes('150.000') && (await A.getByTestId('produk-nama').inputValue()) === 'Hand Bouquet Jute Mawar 12 tangkai',
+    'rincian: Rp 150.000 (Lace tanpa varian kembar tidak ditagih); nama otomatis "Hand Bouquet Jute Mawar 12 tangkai"');
   await A.screenshot({ path: path.join(SHOTS, '34-produk-varian-baru.png') });
   await A.getByTestId('btn-simpan-produk').click();
   await A.goto(BASE + '/#/kasir');
   await A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).filter({ hasText: '3 varian' }).waitFor();
   await A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).click();
   await cfg.getByTestId('cfg-level-0').getByRole('button', { name: /^Mawar/ }).click();
-  assert((await cfg.getByTestId('cfg-harga').textContent()).includes('170.000'), 'SKU baru langsung tampil di Kasir: Mawar 12 tangkai (termasuk Lace) = Rp 170.000');
+  assert((await cfg.getByTestId('cfg-harga').textContent()).includes('150.000'), 'SKU baru langsung tampil di Kasir: Mawar 12 tangkai = Rp 150.000 (harga dasar)');
   await cfg.getByTestId('cfg-level-0').getByRole('button', { name: /^Thumbelina/ }).click();
   await cfg.getByRole('button', { name: /^Lace/ }).click();
   const fb = await cfg.getByTestId('cfg-foto').boundingBox();

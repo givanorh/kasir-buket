@@ -77,7 +77,7 @@ test('tiket produksi: nama cabang besar dan label REVISI', () => {
 test('gambar rincian: pemecahan baris, tinggi mengikuti isi, sub-baris add-on', () => {
   const measure = (s: string) => s.length * 14;
   assert.deepEqual(wrap('Round Bouquet Cello Bunga 20 tangkai', 200, '', measure), ['Round Bouquet', 'Cello Bunga 20', 'tangkai']);
-  const rows = rowsFromItems([it({ name: 'Round Bouquet', qty: 2, price: 305000, parts: [{ label: 'Edelweiss + Tile', amount: 50000, kind: 'opsional' }, { label: 'Plastik', amount: 5000, kind: 'plastik', show: false }], note: 'pita pink' })]);
+  const rows = rowsFromItems([it({ name: 'Round Bouquet', qty: 2, price: 305000, parts: [{ label: 'Edelweiss + Tile', amount: 50000, kind: 'opsional' }, { label: 'Plastik', amount: 0, kind: 'plastik', show: false }], note: 'pita pink' })]);
   assert.equal(rows[0].amount, 610000);
   assert.deepEqual(rows[0].subs, ['+ Edelweiss + Tile 50.000', 'pita pink'], 'plastik bertanda show:false tidak ditulis');
   const doc: ShareDoc = { store: 'Zivdec', outlet: 'Cabang 1', contact: `WA ${prettyPhone('085161370160')}`, title: 'RINCIAN PESANAN', status: 'BELUM DIBAYAR', at: '2026-12-01T03:00:00Z', rows, summary: [{ label: 'Total', value: 'Rp 610.000', strong: true }], info: [{ label: 'Pengambilan', value: 'Diambil Rabu' }], footer: ['a', 'b'] };

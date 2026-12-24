@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseXlsxGrid } from '../src/lib/sheet.ts';
-import { buildCatalogProduct, carryOver, catalogId, catalogOptions, currentList, draftOf, parsePriceList, priceItem, productsFromRows } from '../src/lib/catalog.ts';
+import { buildCatalogProduct, carryOver, catalogId, catalogOptions, currentList, draftOf, isPembeda, parsePriceList, productsFromRows, skuPrice, type CatalogProduct } from '../src/lib/catalog.ts';
 import { cardSizeMm, cardTemplates, layoutCardText, meanLuminance, mmToPx, ptToPx, textColorFor } from '../src/lib/card.ts';
 
 const buf = fs.readFileSync(new URL('./fixtures/varian-buket.xlsx', import.meta.url));
@@ -46,7 +46,8 @@ test('produk baru dari halaman Produk: ID & nama sama dengan rumus impor, baris 
   const jute = all.filter((p) => p.catalog.group === 'Hand Bouquet · Jute');
   assert.equal(r.product.catalog.row, Math.max(...jute.map((p) => p.catalog.row!)) + 0.01);
   assert.equal(r.category.id, 'cat-pl-hand-bouquet');
-  assert.equal(priceItem(r.product.catalog, r.product.price).unit, 170000, '150.000 + Lace 20.000 (plastik gratis, opsional tidak dihitung) = 170.000');
+  assert.equal(isPembeda(r.product.catalog, all), false, 'Mawar 12 tidak punya varian kembar');
+  assert.equal(skuPrice(r.product as CatalogProduct, all), 150000, 'Lace tanpa varian kembar tidak ditagih: harga = harga dasar 150.000');
   // kombinasi yang sudah ada ditolak; Thumbelina 10 + Lace sudah ada
   const dup = buildCatalogProduct({ ...d, levels: ['Thumbelina', '', ''], jumlah: 10, wajib: [{ name: 'Lace', price: 20000 }] }, all, undefined, NOW);
   assert.match(dup.errors[0], /sudah ada: Hand Bouquet Jute Thumbelina 10 tangkai \+ Lace/);
@@ -89,7 +90,7 @@ test('pilihan dropdown bertingkat: jenis → bahan → varian › sub varian; ad
   assert.deepEqual(o2.levels[2], ['Full Bunga', 'Plus Edelweiss']);
   const lace = o2.addons.find((a) => a.name === 'Lace');
   assert.equal(lace?.price, 20000);
-  assert.equal(o2.addons.find((a) => a.name === 'Bunga 3 kuntum')?.price, 15000, 'harga tersering (5 SKU uang × 15.000)');
+  assert.equal(o2.addons.find((a) => a.name === 'Bunga 3 kuntum')?.price, 0, 'v1.20: bunga buket uang sudah termasuk harga');
 });
 
 test('warna teks otomatis dari latar unggahan: L = 0,2126 R + 0,7152 G + 0,0722 B; L ≥ 0,5 → teks gelap', () => {

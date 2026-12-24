@@ -5,7 +5,8 @@
  * Cara pakai:
  * 1. Buka https://kasirpintar.co.id/account/monitoring di Chrome komputer, pastikan sudah login.
  * 2. Tekan F12 › tab Console. Salin seluruh isi berkas ini, tempel, tekan Enter.
- * 3. Isi tanggal awal saat diminta. Tunggu sampai berkas "kasirpintar-ekspor.json" terunduh.
+ * 3. Isi tanggal awal dan akhir. Pilih "Batal" pada pertanyaan produk & pelanggan bila hanya perlu transaksi.
+ * 4. Tunggu sampai berkas "kasirpintar-ekspor.json" terunduh.
  *
  * Hanya membaca (GET) dengan sesi login Anda sendiri. Tidak mengubah data di Kasir Pintar.
  * Laporan laba rugi Kasir Pintar dibatasi ±32 hari per permintaan, jadi diambil per 30 hari.
@@ -31,22 +32,28 @@
 
   const awal = prompt('Ambil transaksi mulai tanggal (YYYY-MM-DD):', '2025-01-01');
   if (!awal || !/^\d{4}-\d{2}-\d{2}$/.test(awal)) return console.warn('Dibatalkan.');
+  const akhir = prompt('Sampai tanggal (YYYY-MM-DD):', ymd(new Date()));
+  if (!akhir || !/^\d{4}-\d{2}-\d{2}$/.test(akhir) || akhir < awal) return console.warn('Dibatalkan: tanggal akhir tidak sah.');
+  const lengkap = confirm('Ambil juga daftar PRODUK, KATEGORI, dan PELANGGAN?\n\nOK = ikut diambil\nBatal = transaksi saja (disarankan bila Kasir Buket sudah dipakai)');
 
-  console.log('Mengambil produk, kategori, pelanggan…');
   const out = { exported_at: new Date().toISOString(), source: location.origin, products: [], categories: [], customers: [], transactions: [] };
-  out.products = (await getJson('getJsonLaporanModal')).data || [];
-  out.categories = (await getJson('getJsonKategori')).data || [];
-  try { out.customers = (await getJson('getJsonPelanggan')).data || []; } catch (e) { console.warn(e.message); }
-  console.log(`Produk ${out.products.length}, kategori ${out.categories.length}, pelanggan ${out.customers.length}`);
+  if (lengkap) {
+    console.log('Mengambil produk, kategori, pelanggan…');
+    out.products = (await getJson('getJsonLaporanModal')).data || [];
+    out.categories = (await getJson('getJsonKategori')).data || [];
+    try { out.customers = (await getJson('getJsonPelanggan')).data || []; } catch (e) { console.warn(e.message); }
+    console.log(`Produk ${out.products.length}, kategori ${out.categories.length}, pelanggan ${out.customers.length}`);
+  } else console.log('Hanya transaksi.');
 
   const seen = new Set();
   let from = new Date(awal + 'T00:00:00');
-  const today = new Date();
+  const today = new Date(akhir + 'T00:00:00');
   while (from <= today) {
     const to = new Date(Math.min(today.getTime(), from.getTime() + 29 * 86400000));
     const res = await getJson(`laporan_filter_labarugi/${ymd(from)}/${ymd(to)}/false`);
     let n = 0;
     for (const row of res.data || []) {
+      if (row.jenis && row.jenis !== 'pemasukan') continue; // pengeluaran tidak dipakai Kasir Buket
       const key = `${row.jenis}|${row.kode || row.no_struk}|${row.timestamp}`;
       if (seen.has(key)) continue;
       seen.add(key);

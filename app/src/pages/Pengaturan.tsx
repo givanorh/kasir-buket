@@ -4,21 +4,22 @@ import { db } from '../lib/db';
 import { api, isNative, useSession } from '../lib/session';
 import { useLogout } from '../components/Logout';
 import { sync, useSyncStatus } from '../lib/sync';
-import { getDeviceConfig, newId, save, setDeviceConfig, type DeviceConfig, type PrinterConfig, type PrinterMode } from '../lib/store';
+import { getDeviceConfig, newId, save, saveMany, setDeviceConfig, type DeviceConfig, type PrinterConfig, type PrinterMode } from '../lib/store';
 import { sendToPrinter, ThermalPrinter } from '../lib/print';
 import { buildTest } from '../lib/print/receipts';
 import { planImport, runImport, type ImportPlan } from '../lib/kasirpintar';
+import exportScript from '../../../tools/ekspor-kasirpintar.js?raw';
 import { Badge, Empty, Field, Modal, MoneyInput, Seg, TabPanel, toast } from '../components/ui';
 import { Icon } from '../components/icons';
 import { DEFAULT_DRAWER_FLOAT, DEFAULT_PETTY_TARGET, DEFAULT_SURVEY, answerOf, storeCfg } from '../lib/settings';
 import { floristList } from '../lib/rules';
-import { DEFAULT_COSTS } from '../lib/costs';
+import { DEFAULT_COSTS, bonusRule, bonusShare, monthsWorked, nameKey as firstName, pegawaiOf, tenureText } from '../lib/costs';
 import { REVIEW_ACCEPT_RATE, budgetLeft, budgetSuggestion, monthKey, monthStartIso, reviewTiers, reviewUsage, tierAmount } from '../lib/review';
 import { parseLocalInput } from '../lib/geo';
 import { num, rp } from '../lib/format';
 import { FN_OPTIONS, KIND_OPTIONS, codeMeaning, sampleNo, splitCode, type DeviceFn, type DeviceKind } from '../lib/device';
 import { ROLE_LABEL } from '../lib/labels';
-import type { EngageCfg, Outlet, PrintTarget, ReviewTier, Role, Settings, SurveyQuestion } from '../lib/types';
+import type { CostItem, EngageCfg, Outlet, PrintTarget, ReviewTier, Role, Settings, SurveyQuestion } from '../lib/types';
 import { fmtShort, fmtDateTime } from '../lib/format';
 import { localDay } from '../lib/events';
 import { saveFile } from '../lib/share';
@@ -491,19 +492,31 @@ function PromoTab() {
 const fmtDob = (d?: string | null) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-');
 
 /** Owner: email pribadi, No HP, tanggal lahir pengguna. Dipakai sebagai verifikasi reset sandi mandiri; tidak ikut sinkron. */
-function PersonalModal({ u, onClose, onSave }: { u: UserRow; onClose: () => void; onSave: (body: { email: string; phone: string; birth_date: string }) => Promise<void> }) {
+function PersonalModal({ u, start: start0, onClose, onSave }: { u: UserRow; start: string; onClose: () => void; onSave: (body: { email: string; phone: string; birth_date: string }, start: string) => Promise<void> }) {
   const [v, setV] = useState({ email: u.email || '', phone: u.phone || '', birth_date: u.birth_date || '' });
+  const [start, setStart] = useState(start0);
   return (
     <Modal title={`Data pribadi ${u.name}`} onClose={onClose}
-      footer={<button className="btn primary grow" onClick={() => onSave(v)} data-testid="simpan-data-pribadi">Simpan</button>}>
+      footer={<button className="btn primary grow" onClick={() => onSave(v, start)} data-testid="simpan-data-pribadi">Simpan</button>}>
       <div className="stack">
         <Field label="Email pribadi"><input type="email" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} autoCapitalize="none" aria-label="Email pribadi" /></Field>
         <Field label="No HP"><input value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} inputMode="tel" placeholder="08…" aria-label="No HP" /></Field>
         <Field label="Tanggal lahir"><input type="date" value={v.birth_date} onChange={(e) => setV({ ...v, birth_date: e.target.value })} aria-label="Tanggal lahir" /></Field>
+        {u.role !== 'owner' && <StartField value={start} onChange={setStart} />}
         <p className="muted small">{u.role === 'owner' ? 'Email owner menerima kode “Lupa kata sandi?” dan kalender event.' : 'Ketiganya dipakai sebagai verifikasi saat pengguna ini memakai menu Reset Password di Pengaturan akunnya; sandi baru dikirim ke email pribadi ini.'} Data hanya tersimpan di server, tidak dikirim ke perangkat lain.</p>
       </div>
     </Modal>
   );
+}
+
+/** v1.19.4: tanggal mulai bekerja = kolom "Mulai kerja" di Laporan › Perhitungan HPP › Gaji & biaya (satu sumber data). */
+function StartField({ value, onChange, required }: { value: string; onChange: (v: string) => void; required?: boolean }) {
+  const rule = bonusRule(useLiveQuery(() => db.costs.toArray(), []) || []);
+  const today = localDay(new Date());
+  const n = value ? monthsWorked(value, today) : 0;
+  const hint = !value ? 'Dasar masa kerja untuk THR dan bonus'
+    : `Masa kerja ${tenureText(value, today)} · bonus ${bonusShare(value, today, rule) === 1 ? 'penuh' : bonusShare(value, today, rule) ? `${n}/${rule.full ?? 12}` : 'belum ada (masa training)'} · THR ${n >= 12 ? 'penuh' : n >= 1 ? `${n}/12` : 'belum dihitung'}`;
+  return <Field label={`Tanggal mulai bekerja${required ? ' *' : ''}`} hint={hint}><input type="date" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Tanggal mulai bekerja" data-testid="mulai-kerja" /></Field>;
 }
 
 /** Kasir & perangkai: reset sandi sendiri. Verifikasi email pribadi + No HP + tanggal lahir; sandi baru dikirim ke email. */
@@ -538,15 +551,34 @@ function SelfResetTab() {
 interface UserRow { id: string; username: string; name: string; email?: string | null; phone?: string | null; birth_date?: string | null; role: Role; roles?: Role[]; active: number; outlet_id?: string | null; can_view?: boolean }
 type StaffRoles = { kasir: boolean; perangkai: boolean; owner: boolean };
 const rolesFromFlags = (r: StaffRoles): Role[] => (r.owner ? ['owner'] : (['kasir', 'perangkai'] as Role[]).filter((k) => r[k as 'kasir' | 'perangkai']));
-const firstName = (n: string) => n.trim().toLowerCase().split(/\s+/)[0] || '';
 function UsersTab() {
   const [users, setUsers] = useState<UserRow[]>([]);
-  const [f, setF] = useState({ name: '', username: '', password: '', email: '', phone: '', birth_date: '', roles: { kasir: true, perangkai: false, owner: false } as StaffRoles, outlet_id: 'outlet-utama' });
+  const [f, setF] = useState({ name: '', username: '', password: '', email: '', phone: '', birth_date: '', start: '', roles: { kasir: true, perangkai: false, owner: false } as StaffRoles, outlet_id: 'outlet-utama' });
   // pegawai dari Laporan › Perhitungan HPP › Gaji & biaya yang belum punya akun (dicocokkan dengan nama depan)
   const costsQ = useLiveQuery(() => db.costs.toArray(), []);
   // daftar gaji belum pernah dibuka (koleksi kosong): pakai 7 pegawai bawaan
   const costs = costsQ && !costsQ.some((c) => c.kind === 'pegawai') ? DEFAULT_COSTS : costsQ || [];
   const [pend, setPend] = useState<Record<string, StaffRoles>>({});
+  const [pendStart, setPendStart] = useState<Record<string, string>>({});
+  /** Simpan tanggal mulai di baris gaji akun ini; akun tanpa baris gaji dibuatkan (gaji Rp 0 sampai diisi owner). */
+  async function saveStart(u: { id: string; name: string; roles: Role[] }, start: string, rowId?: string) {
+    const all = await db.costs.toArray();
+    const seed: CostItem[] = all.some((c) => c.kind === 'pegawai') ? [] : DEFAULT_COSTS;
+    const rows = [...all, ...seed];
+    const others = users.some((x) => x.id === u.id) ? users : [...users, u];
+    const row = rows.find((c) => c.id === rowId) || pegawaiOf(u, others, rows);
+    const patch = { start, user_id: u.id };
+    const fresh = row ? null : {
+      kind: 'pegawai' as const, name: u.name.trim(), role: u.roles.includes('perangkai') ? 'perangkai' as const : 'admin' as const,
+      salary: 0, bonus_year: 0, active: true, sort: Math.max(0, ...rows.filter((c) => c.kind === 'pegawai').map((c) => c.sort || 0)) + 1, ...patch,
+    };
+    await saveMany([
+      ...seed.map(({ id, ...p }) => ({ c: 'costs' as const, id, patch: { ...p, ...(id === row?.id ? patch : {}) } })),
+      ...(row && !seed.includes(row) ? [{ c: 'costs' as const, id: row.id, patch }] : []),
+      ...(fresh ? [{ c: 'costs' as const, id: newId('cost'), patch: fresh }] : []),
+    ]);
+  }
+  const startOf = (u: UserRow) => pegawaiOf(u, users, costs)?.start || '';
   const [creating, setCreating] = useState(false);
   const [personal, setPersonal] = useState<UserRow | null>(null);
   const outlets = useLiveQuery(() => db.outlets.toArray(), []) || [];
@@ -561,7 +593,11 @@ function UsersTab() {
   async function add() {
     const roles = rolesFromFlags(f.roles);
     if (!roles.length) { toast('Pilih minimal satu peran: Admin atau Perangkai', 'err'); return; }
-    try { await api('/api/users', { body: { ...f, roles } }); toast('Akun dibuat'); setF({ name: '', username: '', password: '', email: '', phone: '', birth_date: '', roles: { kasir: true, perangkai: false, owner: false }, outlet_id: f.outlet_id }); load(); } catch (e) { toast((e as Error).message, 'err'); }
+    const { start, ...body } = f;
+    try {
+      const r = await api<{ id: string }>('/api/users', { body: { ...body, roles } });
+      if (start && !roles.includes('owner')) await saveStart({ id: r.id, name: f.name, roles }, start);
+      toast('Akun dibuat'); setF({ name: '', username: '', password: '', email: '', phone: '', birth_date: '', start: '', roles: { kasir: true, perangkai: false, owner: false }, outlet_id: f.outlet_id }); load(); } catch (e) { toast((e as Error).message, 'err'); }
   }
   const uRoles = (u: UserRow): Role[] => (u.role === 'owner' ? ['owner'] : u.roles?.length ? u.roles : [u.role]);
   async function toggleRole(u: UserRow, r: 'kasir' | 'perangkai') {
@@ -571,7 +607,7 @@ function UsersTab() {
     await patch(u.id, { roles: next });
   }
   const taken = new Set(users.map((u) => firstName(u.name)));
-  const noAccount = costs.filter((c) => c.kind === 'pegawai' && c.active !== false && !c.deleted && !taken.has(firstName(c.name)))
+  const noAccount = costs.filter((c) => c.kind === 'pegawai' && c.active !== false && !c.deleted && !users.some((u) => u.id === c.user_id) && !taken.has(firstName(c.name)))
     .sort((a, b) => (a.sort || 0) - (b.sort || 0));
   const pendOf = (id: string, role?: string): StaffRoles => pend[id] || { kasir: role === 'admin', perangkai: role === 'perangkai', owner: false };
   async function createFor(list: typeof noAccount) {
@@ -581,7 +617,9 @@ function UsersTab() {
       for (const c of list) {
         const roles = rolesFromFlags(pendOf(c.id, c.role));
         if (!roles.length) { toast(`Pilih peran untuk ${c.name}`, 'err'); continue; }
-        const r = await api<{ username: string }>('/api/users', { body: { name: c.name, roles, generate: true, outlet_id: f.outlet_id } });
+        const r = await api<{ id: string; username: string }>('/api/users', { body: { name: c.name, roles, generate: true, outlet_id: f.outlet_id } });
+        const start = pendStart[c.id] ?? c.start ?? '';
+        if (start) await saveStart({ id: r.id, name: c.name, roles }, start, c.id);
         made.push(`${c.name} (@${r.username})`);
       }
       if (made.length) toast(`Akun dibuat: ${made.join(', ')}. Sandi awal dibuat acak; buka lewat tombol Lihat.`);
@@ -601,6 +639,7 @@ function UsersTab() {
               <div className="uwho">
                 <span className="avatar">{u.name.replace(/[^\p{L}\s]/gu, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span>
                 <div className="grow"><b>{u.name}</b>{!u.active && <Badge tone="red">nonaktif</Badge>}<div className="muted">@{u.username} · {u.email || <span className="red">tanpa email</span>}{u.role !== 'owner' && (u.phone && u.birth_date ? ` · HP ${u.phone} · lahir ${fmtDob(u.birth_date)}` : <span className="red"> · data reset sandi belum lengkap</span>)}</div>
+                  {u.role !== 'owner' && <div className="muted">{startOf(u) ? `mulai kerja ${fmtDob(startOf(u))} (${tenureText(startOf(u), localDay(new Date()))})` : <span className="red">tanggal mulai kerja belum diisi</span>}</div>}
                   {shown[u.id] !== undefined && (
                     <div className="pwshow" data-testid="sandi-terlihat">Sandi <code>{shown[u.id]}</code>
                       <button className="linkish small" onClick={() => { navigator.clipboard?.writeText(shown[u.id]).then(() => toast('Sandi disalin')).catch(() => toast('Salin manual dari layar', 'err')); }}>Salin</button></div>
@@ -628,13 +667,14 @@ function UsersTab() {
       {noAccount.length > 0 && (
         <section className="card" data-testid="pegawai-tanpa-akun">
           <h3>Pegawai belum punya akun · {noAccount.length}</h3>
-          <p className="muted small">Dari daftar gaji (Laporan › Perhitungan HPP › Gaji & biaya). Pilih peran, lalu buat akun. Username = nama depan; sandi awal dibuat acak oleh server dan bisa dibuka lewat tombol <b>Lihat</b> untuk diberikan ke pegawai.</p>
+          <p className="muted small">Dari daftar gaji (Laporan › Perhitungan HPP › Gaji & biaya). Isi tanggal mulai bekerja, pilih peran, lalu buat akun. Username = nama depan; sandi awal dibuat acak oleh server dan bisa dibuka lewat tombol <b>Lihat</b> untuk diberikan ke pegawai.</p>
           {noAccount.map((c) => {
             const r = pendOf(c.id, c.role);
             return (
               <div key={c.id} className="row" data-testid="calon-akun">
                 <span><b>{c.name}</b> <span className="muted small">· @{firstName(c.name).replace(/[^a-z0-9]/g, '') || 'staf'}</span></span>
                 <span className="uact">
+                  <input type="date" value={pendStart[c.id] ?? c.start ?? ''} onChange={(e) => setPendStart({ ...pendStart, [c.id]: e.target.value })} aria-label={`Tanggal mulai bekerja ${c.name}`} title="Tanggal mulai bekerja" style={{ width: 160 }} />
                   <span className="chips small" role="group" aria-label={`Peran ${c.name}`}>
                     {(['kasir', 'perangkai'] as const).map((k) => <button key={k} className={r[k] ? 'on' : ''} aria-pressed={r[k]} onClick={() => setPend({ ...pend, [c.id]: { ...r, [k]: !r[k] } })}>{ROLE_LABEL[k]}</button>)}
                   </span>
@@ -654,6 +694,7 @@ function UsersTab() {
           <Field label="Email pribadi (untuk reset kata sandi)"><input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoCapitalize="none" autoComplete="off" /></Field>
           <Field label="No HP"><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" autoComplete="off" placeholder="08…" /></Field>
           <Field label="Tanggal lahir"><input type="date" value={f.birth_date} onChange={(e) => setF({ ...f, birth_date: e.target.value })} /></Field>
+          {!f.roles.owner && <StartField required value={f.start} onChange={(start) => setF({ ...f, start })} />}
           <Field label="Kata sandi (min. 6)"><input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="new-password" name="kb-new-password" /></Field>
           <Field group label="Peran">
             <div className="chips" data-testid="peran-baru">
@@ -663,47 +704,78 @@ function UsersTab() {
           </Field>
           <Field label="Cabang"><select value={f.outlet_id} onChange={(e) => setF({ ...f, outlet_id: e.target.value })}>{outlets.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></Field>
         </div>
-        <button className="btn primary" style={{ alignSelf: 'flex-start' }} disabled={!f.name || !f.username || f.password.length < 6} onClick={add}>Tambah staff</button>
+        <button className="btn primary" style={{ alignSelf: 'flex-start' }} disabled={!f.name || !f.username || f.password.length < 6 || (!f.roles.owner && !f.start)} onClick={add}>Tambah staff</button>
       </section>
-      {personal && <PersonalModal u={personal} onClose={() => setPersonal(null)} onSave={async (body) => { if (await patch(personal.id, body)) setPersonal(null); }} />}
+      {personal && <PersonalModal u={personal} start={startOf(personal)} onClose={() => setPersonal(null)} onSave={async (body, start) => {
+        if (!(await patch(personal.id, body))) return;
+        if (start !== startOf(personal)) await saveStart({ id: personal.id, name: personal.name, roles: uRoles(personal) }, start);
+        setPersonal(null);
+      }} />}
     </div>
   );
 }
 
 function ImportTab() {
   const [plan, setPlan] = useState<ImportPlan | null>(null);
-  const [stockOpt, setStockOpt] = useState(false);
   const [raw, setRaw] = useState<any>(null);
+  const [o, setO] = useState({ products: false, customers: false, importStock: false, overwrite: false, from: '', to: '', outlet: '' });
+  const [busy, setBusy] = useState(false);
   const [prog, setProg] = useState<[number, number] | null>(null);
-  async function build(data: any, importStock: boolean) {
-    const cfg = await getDeviceConfig();
-    setPlan(await planImport(data, cfg.outletId, { importStock }));
+  const outlets = (useLiveQuery(() => db.outlets.toArray(), []) || []).filter((x) => !x.deleted);
+  async function build(data: any, opt: typeof o) {
+    const outlet = opt.outlet || (await getDeviceConfig()).outletId;
+    setO({ ...opt, outlet });
+    setProg(null);
+    setPlan(await planImport(data, outlet, { importStock: opt.products && opt.importStock, products: opt.products, customers: opt.customers, transactions: true, overwrite: opt.overwrite, from: opt.from || undefined, to: opt.to || undefined }));
+  }
+  const up = (p: Partial<typeof o>) => { const next = { ...o, ...p }; if (raw) build(raw, next); else setO(next); };
+  const count = (baru: number, ada: number) => `${num(baru)}${o.overwrite ? '' : ' baru'}${ada ? ` · ${num(ada)} sudah ada, ${o.overwrite ? 'ditimpa' : 'dilewati'}` : ''}`;
+  async function copy() {
+    try { await navigator.clipboard.writeText(exportScript); toast('Skrip disalin. Tempel di Console Kasir Pintar'); }
+    catch { await saveFile(new Blob([exportScript], { type: 'text/javascript' }), 'ekspor-kasirpintar.js'); }
   }
   return (
-    <section className="card narrow">
-      <h3>Pindahkan data dari Kasir Pintar</h3>
+    <section className="card narrow" data-testid="impor-kp">
+      <h3>Ambil data dari Kasir Pintar</h3>
+      <div className="note small">Bawaannya <b>hanya transaksi</b> yang masuk. Akun staff, gaji, shift, kas, dan pengaturan toko tidak pernah disentuh impor. Transaksi yang sudah ada dilewati.</div>
       <ol className="small">
-        <li>Buka back office Kasir Pintar di Chrome komputer dan login.</li>
-        <li>Tekan F12 › tab Console, tempel isi berkas <code>tools/ekspor-kasirpintar.js</code>, tekan Enter.</li>
-        <li>Tunggu sampai berkas <code>kasirpintar-ekspor.json</code> terunduh, lalu pilih berkas itu di bawah.</li>
+        <li>Buka <code>kasirpintar.co.id/account/monitoring</code> di Chrome komputer dan login.</li>
+        <li><button className="btn small" onClick={copy} data-testid="salin-ekspor">Salin skrip ekspor</button> lalu di halaman itu tekan F12 › tab Console, tempel, tekan Enter.</li>
+        <li>Isi tanggal awal dan akhir. Pada pertanyaan produk & pelanggan pilih <b>Batal</b> (transaksi saja).</li>
+        <li>Pilih berkas <code>kasirpintar-ekspor.json</code> yang terunduh:</li>
       </ol>
       <input type="file" accept=".json,application/json" onChange={async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        try { const data = JSON.parse(await file.text()); setRaw(data); await build(data, stockOpt); } catch (err) { toast('Berkas tidak valid: ' + (err as Error).message, 'err'); }
+        try { const data = JSON.parse(await file.text()); setRaw(data); await build(data, o); } catch (err) { toast('Berkas tidak valid: ' + (err as Error).message, 'err'); }
       }} />
-      <label className="check"><input type="checkbox" checked={stockOpt} onChange={async (e) => { setStockOpt(e.target.checked); if (raw) await build(raw, e.target.checked); }} /> Impor stok awal (aktifkan lacak stok untuk produk yang stoknya tidak nol)</label>
       {plan && (
         <div className="stack">
-          <div className="row"><span>Kategori baru</span><b>{plan.categories}</b></div>
-          <div className="row"><span>Produk</span><b>{plan.products}</b></div>
-          <div className="row"><span>Pelanggan</span><b>{plan.customers}</b></div>
-          <div className="row"><span>Transaksi</span><b>{plan.orders}</b></div>
-          <div className="row"><span>Pembayaran</span><b>{plan.payments}</b></div>
+          <div className="cols3">
+            <Field label="Dari tanggal"><input type="date" value={o.from || plan.first || ''} onChange={(e) => up({ from: e.target.value })} aria-label="Impor dari tanggal" /></Field>
+            <Field label="Sampai tanggal"><input type="date" value={o.to || plan.last || ''} onChange={(e) => up({ to: e.target.value })} aria-label="Impor sampai tanggal" /></Field>
+            <Field label="Masuk ke cabang"><select value={o.outlet} onChange={(e) => up({ outlet: e.target.value })} aria-label="Cabang tujuan">{outlets.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+          </div>
+          <details className="cash-choice">
+            <summary>Ikutkan data lain{(o.products || o.customers || o.overwrite) && <Icon name="check" />}</summary>
+            <label className="check"><input type="checkbox" checked={o.products} onChange={(e) => up({ products: e.target.checked })} /> Produk & kategori ({num(raw?.products?.length || 0)} di berkas). Produk lama akan tampil lagi di Kasir.</label>
+            {o.products && <label className="check"><input type="checkbox" checked={o.importStock} onChange={(e) => up({ importStock: e.target.checked })} /> Stok awal (aktifkan lacak stok untuk produk yang stoknya tidak nol)</label>}
+            <label className="check"><input type="checkbox" checked={o.customers} onChange={(e) => up({ customers: e.target.checked })} /> Pelanggan ({num(raw?.customers?.length || 0)} di berkas)</label>
+            <label className="check"><input type="checkbox" checked={o.overwrite} onChange={(e) => up({ overwrite: e.target.checked })} /> Timpa data yang sudah ada dengan isi berkas</label>
+          </details>
+          <div className="row"><span>Transaksi</span><b data-testid="impor-transaksi">{count(plan.orders, plan.existing.orders)}</b></div>
+          <div className="row"><span>Nilai transaksi (cocokkan dengan laporan Kasir Pintar)</span><b data-testid="impor-nilai">{rp(plan.ordersTotal)}</b></div>
+          {plan.outOfRange > 0 && <div className="row muted"><span>Di luar rentang tanggal</span><span>{num(plan.outOfRange)}</span></div>}
+          {o.products && <div className="row"><span>Produk</span><b>{count(plan.products, plan.existing.products)}</b></div>}
+          {o.customers && <div className="row"><span>Pelanggan</span><b>{count(plan.customers, plan.existing.customers)}</b></div>}
           {plan.skipped > 0 && <div className="row"><span>Baris kosong dilewati (tanpa ID, kode, dan nama)</span><b>{plan.skipped}</b></div>}
-          <button className="btn primary" disabled={!!prog && prog[0] < prog[1]} onClick={async () => { await runImport(plan, (a, b) => setProg([a, b])); toast('Impor selesai, sedang dikirim ke server'); }}>Impor sekarang</button>
+          {plan.overlap > 0 && <div className="note warn small" data-testid="impor-tumpang">Ada {num(plan.overlap)} transaksi yang dicatat langsung di Kasir Buket pada cabang dan rentang ini. Bila penjualan yang sama juga dicatat di Kasir Pintar, omzet terhitung dua kali. Persempit rentang tanggal bila perlu.</div>}
+          <button className="btn primary" disabled={busy || !plan.writes.length || !!prog} onClick={async () => {
+            setBusy(true);
+            try { await runImport(plan, (a, b) => setProg([a, b])); toast('Impor selesai, sedang dikirim ke server'); } catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); }
+          }}>Impor sekarang</button>
           {prog && <div className="progress"><i style={{ width: `${(prog[0] / prog[1]) * 100}%` }} /><span>{prog[0]} / {prog[1]}</span></div>}
-          <p className="muted small">Impor ulang aman: data dengan ID yang sama akan diperbarui, bukan digandakan. Impor tidak pernah menghapus. Untuk membuang data uji pada rentang tanggal, pakai tab <b>Hapus transaksi</b>, lalu impor ulang.</p>
+          <p className="muted small">Impor tidak pernah menghapus. Untuk membuang transaksi pada rentang tanggal, pakai tab <b>Hapus transaksi</b>.</p>
         </div>
       )}
     </section>

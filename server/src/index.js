@@ -24,7 +24,7 @@ import { createEventSync, KINDS as EV_KINDS } from './evsync.js';
 import { createLogger } from './log.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '1.19.2';
+export const VERSION = '1.20.0';
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const ROLES = ['owner', 'kasir', 'perangkai'];
@@ -804,7 +804,7 @@ export function createServer(opts = {}) {
     const key = user.deviceId || user.id;
     if (clientLogLimiter.blocked(key)) return { ok: false, limited: true };
     clientLogLimiter.fail(key);
-    const lvl = body.level === 'warn' ? 'warn' : 'error';
+    const lvl = ['warn', 'info'].includes(body.level) ? body.level : 'error';
     log[lvl]('aplikasi', clip(body.message, 500) || '(tanpa pesan)',
       `${user.username} v${clip(body.version, 20) || '?'} ${clip(body.page, 80)} ${clip(body.ua, 120)}${body.stack ? ` :: ${clip(body.stack, 2000)}` : ''}`);
     return { ok: true };

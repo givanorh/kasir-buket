@@ -6,7 +6,7 @@ import { getDeviceConfig, newId, save, saveMany, stockLevels } from '../lib/stor
 import { Empty, Field, Modal, MoneyInput, Seg, toast } from '../components/ui';
 import { Icon } from '../components/icons';
 import { fmtDate } from '../lib/format';
-import { buildCatalogProduct, carryOver, draftOf, isSellable, skuKey, type CatalogDraft, parsePriceList, photoHolder, photoOf, PLASTIK_FREE_MAX, priceItem, productsFromRows, TEMPLATE_GUIDE, templateGrid, type CatalogProduct, type PriceRow } from '../lib/catalog';
+import { buildCatalogProduct, carryOver, draftOf, isSellable, skuKey, type CatalogDraft, parsePriceList, photoHolder, photoOf, PLASTIK_FREE_MAX, isPembeda, productsFromRows, skuPrice, TEMPLATE_GUIDE, templateGrid, type CatalogProduct, type PriceRow } from '../lib/catalog';
 import { parseXlsxGrid, parseCsv, writeXlsx } from '../lib/sheet';
 import { resizePhoto, setGroupThumb, setSkuPhoto } from '../lib/photo';
 import { CompositionEditor } from '../components/CompositionEditor';
@@ -293,7 +293,7 @@ function PriceListImport({ products, onClose }: { products: Product[]; onClose: 
   const plan = rows ? productsFromRows(rows, list) : null;
   const newIds = new Set(plan?.products.map((p) => p.id) || []);
   const fromIso = new Date(`${from}T00:00:00`).toISOString();
-  const toArchive = products.filter((p) => !p.deleted && p.type !== 'bahan' && !newIds.has(p.id) && p.active !== false && !(p.valid_until && p.valid_until <= fromIso));
+  const toArchive = products.filter((p) => !p.deleted && p.type !== 'bahan' && p.type !== 'addon' && !newIds.has(p.id) && p.active !== false && !(p.valid_until && p.valid_until <= fromIso));
   async function read(file: File) {
     try {
       setFileName(file.name);
@@ -334,12 +334,12 @@ function PriceListImport({ products, onClose }: { products: Product[]; onClose: 
             </div>
             <div className="note small" data-testid="ringkasan-impor">{fileName}: {plan.products.length} SKU dalam {new Set(plan.products.map((p) => p.catalog.group)).size} grup, {plan.categories.length} kategori.</div>
             <div className="table" style={{ ['--cols' as string]: 'minmax(0,1fr) 110px 110px', ['--cols-sm' as string]: 'minmax(0,1fr) auto' }}>
-              <div className="thead"><div>Produk</div><div className="right">Dasar</div><div className="right hide-sm">Harga min.</div></div>
+              <div className="thead"><div>Produk</div><div className="right">Dasar</div><div className="right hide-sm">Harga kasir</div></div>
               {plan.products.map((p) => (
                 <div key={p.id} className="trow" data-testid="impor-baris">
-                  <div><b>{p.name}</b><div className="muted small">baris {p.catalog.row}{p.catalog.wajib.map((a) => ` · wajib ${a.name} ${a.price ? num(a.price) : 'gratis'}`).join('')}{p.catalog.opsional.map((a) => ` · opsional ${a.name} ${num(a.price)}`).join('')}{p.catalog.plastik ? ` · plastik ${p.price <= PLASTIK_FREE_MAX ? 'gratis' : num(p.catalog.plastik)}${p.catalog.plastik_opsional ? ' (opsional)' : ''}` : ''}{p.catalog.uang ? ' · uang pelanggan/toko' : ''}{p.catalog.sewa ? ' · sewa per 24 jam' : ''}</div></div>
+                  <div><b>{p.name}</b><div className="muted small">baris {p.catalog.row}{p.catalog.wajib.map((a) => ` · wajib ${a.name} ${a.price ? `${num(a.price)}${isPembeda(p.catalog, plan.products) ? '' : ' (tidak ditagih)'}` : 'gratis'}`).join('')}{p.catalog.opsional.map((a) => ` · opsional ${a.name} ${num(a.price)}`).join('')}{p.catalog.plastik ? ` · plastik ${p.price <= PLASTIK_FREE_MAX ? 'gratis' : num(p.catalog.plastik)}${p.catalog.plastik_opsional ? ' (opsional)' : ''}` : ''}{p.catalog.uang ? ' · uang pelanggan/toko' : ''}{p.catalog.sewa ? ' · sewa per 24 jam' : ''}</div></div>
                   <div className="right">{num(p.price)}</div>
-                  <div className="right hide-sm">{num(priceItem(p.catalog, p.price).unit)}</div>
+                  <div className="right hide-sm">{num(skuPrice(p, plan.products))}</div>
                 </div>
               ))}
             </div>
@@ -368,7 +368,7 @@ function AddonPriceModal({ onClose }: { onClose: () => void }) {
     <Modal title="Harga add-on" onClose={onClose}
       footer={<>{isOwner ? <button className="btn primary grow" onClick={simpan} data-testid="addon-simpan">Simpan</button> : <span className="muted small">Hanya owner yang dapat mengubah harga.</span>}</>}>
       <div className="stack">
-        <p className="muted small">Berlaku untuk semua pesanan. Harga kedua kain tile dan bunga tempel berlaku di atas Rp300.000. Isi 0 untuk gratis.</p>
+        <p className="muted small">Berlaku untuk semua pesanan. Harga kedua kain tile berlaku untuk buket di atas Rp300.000. Isi 0 untuk gratis.</p>
         <label className="check"><input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} /> Tawarkan edelweiss per ikat</label>
         <div className="cols">
           {ADDON_KEYS.filter(k => enabled || k !== 'edelweiss').map((k) => (

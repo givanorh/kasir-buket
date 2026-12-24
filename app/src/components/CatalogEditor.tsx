@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { catalogOptions, priceItem, PLASTIK_FREE_MAX, type Addon, type CatalogDraft, type CatalogInfo, type CatalogProduct } from '../lib/catalog';
+import { catalogOptions, isPembeda, priceItem, PLASTIK_FREE_MAX, RENTAL, type Addon, type CatalogDraft, type CatalogInfo, type CatalogProduct } from '../lib/catalog';
 import { num, rp } from '../lib/format';
 import { Field, MoneyInput } from './ui';
 import { Icon } from './icons';
@@ -56,7 +56,8 @@ export function CatalogEditor({ draft, setDraft, products, catalog }: { draft: C
   const setLevel = (k: number, v: string) => up({ levels: draft.levels.map((x, j) => (j === k ? v : j > k ? '' : x)) });
   const names = opt.addons.map((a) => a.name);
   const priceOf = (n: string) => opt.addons.find((a) => a.name === n)?.price;
-  const priced = draft.harga > 0 ? priceItem(catalog, draft.harga, {}, { kasir: true }) : null;
+  const pembeda = isPembeda(catalog, products);
+  const priced = draft.harga > 0 ? priceItem(catalog, draft.harga, {}, { kasir: true, pembeda }) : null;
   const [levelCount, showLevels] = useState(() => Math.max(1, draft.levels.filter(Boolean).length));
   const [showSize, setShowSize] = useState(!!draft.jumlah || draft.satuan === 'lembar');
   return (
@@ -91,7 +92,7 @@ export function CatalogEditor({ draft, setDraft, products, catalog }: { draft: C
       </div>}
       <details className="cash-choice" data-testid="pf-advanced" open={!!draft.wajib.length || !!draft.opsional.length || !!draft.plastik || !!draft.sewa}>
       <summary>Biaya tambahan, sewa & katalog pelanggan</summary>
-      <AddonRows title="Add-on wajib" kind="wajib" hint="selalu ikut dihitung" rows={draft.wajib} names={names} priceOf={priceOf} onChange={(wajib) => up({ wajib })} />
+      <AddonRows title="Add-on wajib" kind="wajib" hint={pembeda || !draft.wajib.length ? 'pembeda varian kembar, mis. tanpa/dengan Lace' : 'tidak ditagih: masukkan ke Harga dasar, atau buat varian kembar tanpa add-on ini'} rows={draft.wajib} names={names} priceOf={priceOf} onChange={(wajib) => up({ wajib })} />
       <AddonRows title="Add-on opsional" kind="opsional" hint="khusus halaman pelanggan" rows={draft.opsional} names={names} priceOf={priceOf} onChange={(opsional) => up({ opsional })} />
       <div className="cols">
         <Field label="Plastik di halaman pelanggan" hint={`Gratis & tidak ditulis bila harga dasar ≤ ${num(PLASTIK_FREE_MAX)}`}><MoneyInput value={draft.plastik} onChange={(plastik) => up({ plastik })} ariaLabel="Harga plastik" /></Field>
@@ -101,6 +102,10 @@ export function CatalogEditor({ draft, setDraft, products, catalog }: { draft: C
           <label className="check"><input type="checkbox" checked={draft.publik !== false} onChange={(e) => up({ publik: e.target.checked })} /> Tampil di halaman pelanggan /pesan</label>
         </div>
       </div>
+      {draft.sewa && <div className="cols">
+        <Field label="Tarif sewa kampus per 24 jam" hint={`Untuk ${RENTAL.kampus.join(', ')}. Tujuan lain memakai Harga dasar`}><MoneyInput value={draft.sewa_kampus ?? draft.harga} onChange={(sewa_kampus) => up({ sewa_kampus })} ariaLabel="Tarif sewa kampus" /></Field>
+        <Field label="Antar + jemput kampus" hint="Sekali per papan, masuk harga item"><MoneyInput value={draft.antar_kampus ?? RENTAL.kampusDelivery} onChange={(antar_kampus) => up({ antar_kampus })} ariaLabel="Antar jemput kampus" /></Field>
+      </div>}
       </details>
       {priced && (
         <div className="sum cfg-sum" data-testid="pf-rincian">

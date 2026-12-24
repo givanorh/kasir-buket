@@ -26,6 +26,7 @@ export const DEFAULT_COSTS: CostItem[] = [
   pegawai('putri', 'Putri', 'admin', 1_000_000, 6),
   pegawai('ririn', 'Ririn', 'admin', 1_000_000, 7),
   { id: 'cost-thr', kind: 'thr', name: 'THR', mult: 1, active: true, sort: 0, note: 'Permenaker 6/2016: masa kerja ≥ 12 bulan = 1 bulan upah; 1–12 bulan = masa kerja ÷ 12 × upah; dibayar paling lambat H-7 hari raya.' },
+  { id: 'cost-bonus-rule', kind: 'bonus', name: 'Bonus', amount: 0, train: 3, full: 12, active: true, sort: 0 },
   biaya('bonus', 'Bonus tambahan', 'tunjangan', 'tahun', 10, { note: 'Lembur hari ramai (Valentine, wisuda, Hari Guru) atau target. Pilih "sekali" + tanggal bila dibayar sekaligus.' }),
   biaya('listrik', 'Listrik', 'utilitas', 'bulan', 20),
   biaya('air', 'Air PDAM/galon', 'utilitas', 'bulan', 21),
@@ -85,11 +86,49 @@ export function monthsWorked(start: string | undefined, asOf: string): number {
   return Math.max(0, n);
 }
 
+/** "1 tahun 3 bulan", "5 bulan", "kurang dari 1 bulan". */
+export function tenureText(start: string, asOf: string): string {
+  if (start > asOf) return 'belum mulai';
+  const n = monthsWorked(start, asOf), y = Math.floor(n / 12), m = n % 12;
+  return [y ? `${y} tahun` : '', m ? `${m} bulan` : ''].filter(Boolean).join(' ') || 'kurang dari 1 bulan';
+}
+
+export const nameKey = (n: string) => n.trim().toLowerCase().split(/\s+/)[0] || '';
+/**
+ * Baris gaji milik satu akun: tautan `user_id`, lalu nama depan yang sama pada baris yang belum tertaut. Bila dua akun
+ * bernama depan sama, baris tanpa tautan menjadi milik akun yang lebih dulu dibuat (`users` urut waktu dibuat).
+ */
+export function pegawaiOf(u: { id: string; name: string }, users: { id: string; name: string }[], costs: CostItem[]): CostItem | undefined {
+  const rows = costs.filter((c) => c.kind === 'pegawai' && !c.deleted);
+  const linked = rows.find((c) => c.user_id === u.id);
+  if (linked) return linked;
+  const free = rows.find((c) => !c.user_id && nameKey(c.name) === nameKey(u.name));
+  if (!free) return undefined;
+  const claim = users.find((x) => nameKey(x.name) === nameKey(u.name) && !rows.some((c) => c.user_id === x.id));
+  return !claim || claim.id === u.id ? free : undefined;
+}
+
 /** THR setahun satu pegawai: masa kerja ≥ 12 bulan = pengali × gaji; 1–11 bulan = masa kerja ÷ 12 × pengali × gaji; < 1 bulan = 0. */
 export function thrOf(p: CostItem, asOf: string, mult = 1): number {
   const n = monthsWorked(p.start, asOf);
   if (n < 1) return 0;
   return Math.round((p.salary || 0) * mult * Math.min(1, n / 12));
+}
+
+/** Aturan bonus bawaan (owner, 24 Des 2026): training 3 bulan tanpa bonus, 12 bulan penuh, di antaranya proporsional. */
+export const BONUS_RULE_ID = 'cost-bonus-rule';
+export const bonusRule = (items: CostItem[]): CostItem =>
+  items.find((c) => c.kind === 'bonus' && !c.deleted) || DEFAULT_COSTS.find((c) => c.id === BONUS_RULE_ID)!;
+/** Bagian bonus menurut masa kerja: < training = 0; ≥ bulan penuh = 1; di antaranya masa kerja (bulan penuh) ÷ bulan penuh. */
+export function bonusShare(start: string | undefined, asOf: string, rule: CostItem): number {
+  const n = monthsWorked(start, asOf), full = Math.max(1, rule.full ?? 12);
+  return n < (rule.train ?? 3) ? 0 : Math.min(1, n / full);
+}
+/** Bonus setahun satu pegawai = budget × bagian masa kerja, atau nilai yang ditetapkan owner (`bonus_fix`). */
+export function bonusOf(p: CostItem, asOf: string, rule: CostItem): number {
+  if (rule.active === false) return 0;
+  if (p.bonus_fix != null) return Math.round(p.bonus_fix);
+  return Math.round((p.bonus_year || rule.amount || 0) * bonusShare(p.start, asOf, rule));
 }
 
 /** Nilai per bulan (untuk biaya tetap & titik impas). Biaya "sekali" dan "% penjualan" tidak termasuk. */
@@ -118,6 +157,7 @@ export function allocCosts(items: CostItem[], from: Date, to: Date, omzet = 0): 
   const live = items.filter((c) => !c.deleted && c.active !== false);
   const staff = live.filter((c) => c.kind === 'pegawai');
   const thrRule = live.find((c) => c.kind === 'thr');
+  const bRule = bonusRule(items);
   const lines: CostLine[] = [];
   let monthlyFixed = 0;
   for (const p of staff) {
@@ -130,10 +170,11 @@ export function allocCosts(items: CostItem[], from: Date, to: Date, omzet = 0): 
       if (v) lines.push({ id: `${p.id}-thr`, name: `THR ${p.name}`, cat: 'thr', amount: v, pl: true, role: p.role });
       monthlyFixed += p.end && p.end < b ? 0 : thr / 12;
     }
-    if (p.bonus_year) {
-      const v = Math.round(spread(p.bonus_year / 12, a, b, p.start, p.end));
+    const bonus = bonusOf(p, b, bRule);
+    if (bonus) {
+      const v = Math.round(spread(bonus / 12, a, b, p.start, p.end));
       if (v) lines.push({ id: `${p.id}-bonus`, name: `Bonus tahunan ${p.name}`, cat: 'bonus', amount: v, pl: true, role: p.role });
-      monthlyFixed += p.end && p.end < b ? 0 : p.bonus_year / 12;
+      monthlyFixed += p.end && p.end < b ? 0 : bonus / 12;
     }
   }
   for (const c of live.filter((x) => x.kind === 'biaya')) {

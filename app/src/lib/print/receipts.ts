@@ -2,6 +2,7 @@
 import type { Line } from './escpos';
 import type { Order, Payment, Settings } from '../types';
 import { fmtDate, fmtTime, num } from '../format';
+import { baseLabel, visibleParts } from '../catalog';
 
 const p2 = (n: number) => String(n).padStart(2, '0');
 /** 15.11.26-21:52 */
@@ -38,10 +39,10 @@ export function buildStruk(order: Order, payments: Payment[], st: Settings | und
   for (const it of order.items) {
     L.push({ t: 'item', name: it.name, qty: it.qty, price: num(it.price), total: num(it.qty * it.price) });
     // v1.12: rincian harga satuan (dasar + add-on/plastik/uang/sewa); plastik gratis (≤ Rp 300.000) tidak ditulis
-    const shown = (it.parts || []).filter((p) => p.show !== false);
+    const shown = visibleParts(it.parts);
     if (shown.length && it.base_price !== undefined) {
-      // v1.19: komponen tersembunyi (add-on wajib di Kasir) sudah termasuk harga dasar yang ditampilkan
-      L.push({ t: 'lr', left: '  Harga dasar', right: num(it.base_price + (it.parts || []).filter((p) => p.show === false).reduce((s, p) => s + p.amount, 0)) });
+      // v1.19.3: setiap rupiah di luar harga dasar tertulis, termasuk pada cetak ulang transaksi v1.19.0–1.19.2
+      L.push({ t: 'lr', left: `  ${baseLabel(it.choice)}`, right: num(it.base_price) });
       for (const p of shown) L.push({ t: 'lr', left: `  + ${p.label}`, right: p.amount ? num(p.amount) : 'gratis' });
     }
     if (it.discount) L.push({ t: 'kv', label: 'POTONGAN', value: neg(it.discount) });

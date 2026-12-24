@@ -298,12 +298,16 @@ export type StaffRole = 'perangkai' | 'admin' | 'lain';
  * - `biaya`: biaya operasional dengan frekuensi; `pl: false` = tidak mengurangi laba (mis. uang standby laci).
  */
 export interface CostItem extends Base {
-  kind: 'pegawai' | 'thr' | 'biaya';
+  kind: 'pegawai' | 'thr' | 'bonus' | 'biaya';
   name: string;
   role?: StaffRole;
   salary?: number;
-  bonus_year?: number;
-  start?: string;
+  bonus_year?: number; // budget bonus setahun pegawai ini (0/kosong = budget bawaan aturan bonus)
+  bonus_fix?: number | null; // v1.20: nilai bonus ditetapkan owner, menggantikan hitungan masa kerja (null = otomatis)
+  train?: number; // aturan bonus: masa training (bulan), belum mendapat bonus
+  full?: number; // aturan bonus: masa kerja (bulan) untuk bonus penuh
+  start?: string; // tanggal mulai bekerja: dasar masa kerja untuk THR & bonus
+  user_id?: string; // v1.19.4: akun staff pemilik baris gaji ini (tanpa isi: dicocokkan nama depan)
   end?: string;
   mult?: number;
   group?: CostGroup;

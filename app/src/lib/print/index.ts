@@ -1,9 +1,9 @@
 // Pengiriman ke printer: Bluetooth/LAN (Android), dialog cetak (web), atau relay lewat sinkron ke perangkat lain.
 import { registerPlugin } from '@capacitor/core';
 import { liveQuery, type Subscription } from 'dexie';
-import { db } from '../db';
+import { db, getMeta, setMeta } from '../db';
 import { getSession, isNative } from '../session';
-import { getDeviceConfig, newId, save, type PrinterConfig } from '../store';
+import { getDeviceConfig, newId, save, setDeviceConfig, type DeviceConfig, type PrinterConfig } from '../store';
 import type { Order, PrintJob, PrintTarget } from '../types';
 import { encode, layout, toBase64, type Line } from './escpos';
 import { buildStruk, buildTiket } from './receipts';
@@ -109,7 +109,27 @@ export async function docFor(order: Order, kind: 'struk' | 'tiket', copyLabel?: 
   return buildStruk(order, pays, st, { copyLabel, pointsBalance, memberNo });
 }
 
-export interface PrintResult { target: PrintTarget; ok: boolean; mode: string; error?: string }
+export interface PrintResult { target: PrintTarget; ok: boolean; mode: string; error?: string; copies?: number }
+
+/** Ringkasan pengaturan printer satu perangkat untuk log server (tanpa alamat printer). */
+export function printerSummary(cfg: DeviceConfig): string {
+  const a = cfg.printers.kasir, b = cfg.printers.produksi;
+  const same = a.mode === b.mode && ((a.mode === 'bluetooth' && !!a.address && a.address === b.address) || (a.mode === 'lan' && !!a.host && a.host === b.host));
+  return `struk ${a.mode} x${a.copies || 1}, tiket ${b.mode} x${b.copies || 1}, ${same ? 'printer SAMA' : 'printer berbeda'}, stasiun: ${cfg.stationTargets.join('+') || 'tidak'}`;
+}
+/**
+ * v1.20: tiket perangkai tercetak dua kali. Sekali per perangkat, jumlah salinan tiket dikembalikan ke 1 (owner tetap
+ * boleh menaikkannya lagi). Mengembalikan ringkasan pengaturan sebelum diubah, atau null bila sudah pernah dijalankan.
+ */
+export async function resetTicketCopies(): Promise<string | null> {
+  if (await getMeta<boolean>('ticket_copies_reset', false)) return null;
+  const cfg = await getDeviceConfig();
+  const before = printerSummary(cfg);
+  const p = cfg.printers.produksi;
+  if ((p.copies || 1) > 1) await setDeviceConfig({ ...cfg, printers: { ...cfg.printers, produksi: { ...p, copies: 1 } } });
+  await setMeta('ticket_copies_reset', true);
+  return `${before}${(p.copies || 1) > 1 ? ` -> salinan tiket diubah ${p.copies} menjadi 1` : ''}`;
+}
 
 /**
  * Cetak transaksi ke target yang diminta. Target bermode relay dikirim sebagai print_job
@@ -131,7 +151,7 @@ export async function printOrder(order: Order, targets: PrintTarget[] = ['kasir'
     }
     try {
       await sendToPrinter(target, pc, await docFor(order, kind, opts.copyLabel));
-      results.push({ target, ok: true, mode: pc.mode });
+      results.push({ target, ok: true, mode: pc.mode, copies: Math.max(1, pc.copies || 1) });
     } catch (e) {
       results.push({ target, ok: false, mode: pc.mode, error: (e as Error).message || String(e) });
     }

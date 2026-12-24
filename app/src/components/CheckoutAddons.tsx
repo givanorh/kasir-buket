@@ -6,9 +6,9 @@ import { Field, Modal } from './ui';
 import { Icon } from './icons';
 
 const groups = {
-  Bunga: ['bungaBiasa', 'bungaPremium', 'edelweiss', 'bunga'],
+  Bunga: ['bungaBiasa', 'bungaPremium', 'satin', 'edelweiss', 'bunga', 'bungaL'],
   Dekorasi: ['glitter', 'mahkotaK', 'mahkotaB', 'kupu', 'kupuB'],
-  Bungkus: ['pita', 'hologram', 'tile', 'celloKilat', 'celloBening'],
+  Bungkus: ['pita', 'hologram', 'tile'],
   Boneka: ['bonekaPolos', 'bonekaTentara', 'bonekaPerawat', 'bonekaWisuda'],
 } satisfies Record<string, DecorKey[]>;
 

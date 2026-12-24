@@ -5,7 +5,7 @@
 // SKU dan menjadikannya thumbnail kartu grup.
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { cascade, catalogItem, groupThumb, levelsOf, skuKey, optionLabel, PECAHAN, photoHolder, photoOf, priceItem, RENTAL, type CatalogProduct, type Choice } from '../lib/catalog';
+import { baseLabel, cascade, catalogItem, groupThumb, isPembeda, levelsOf, skuKey, optionLabel, PECAHAN, photoHolder, photoOf, priceItem, RENTAL, visibleParts, type CatalogProduct, type Choice } from '../lib/catalog';
 import { num, rp } from '../lib/format';
 import { resizePhoto, setGroupThumb, setSkuPhoto } from '../lib/photo';
 import { toast } from './ui';
@@ -31,7 +31,8 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
     ...(c?.uang ? { uang: ch.uang || { sumber: 'pelanggan' } } : {}),
     ...(c?.sewa ? { sewa: ch.sewa || { hari: 1, kampus: null } } : {}),
   };
-  const priced = product && c ? priceItem(c, product.price, choice, { kasir: true }) : null;
+  const opts = { kasir: true, pembeda: !!c && isPembeda(c, items) };
+  const priced = product && c ? priceItem(c, product.price, choice, opts) : null;
   const pick = (k: number, v: string) => setSel([...steps.slice(0, k).map((s) => s.value), v]);
   const head = items[0]?.catalog;
   const uangInvalid = c?.uang && choice.uang?.sumber === 'toko' && !choice.uang.pecahan;
@@ -90,8 +91,7 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
       {product && c && priced && (
         <div className="stack">
           <div className="cfg-name" data-testid="cfg-name">{product.name}</div>
-          {/* v1.19: add-on wajib/opsional & plastik tidak ditampilkan lagi; harga sudah termasuk. Plastik, kartu ucapan,
-              pita, kupu-kupu, tile, dan bunga kecil dipilih di checkout (add-on toko). */}
+          {/* Harga = harga dasar daftar harga. Tambahan (plastik, kartu, pita, bunga, dll) dipilih di checkout. */}
           {c.uang && (
             <div className="stack" data-testid="cfg-uang">
               <div className="chips small">
@@ -113,8 +113,8 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
                 </label>
                 <label className="field"><span>Tujuan</span>
                   <select value={choice.sewa?.kampus || ''} onChange={(e) => setCh({ ...ch, sewa: { ...choice.sewa!, kampus: e.target.value || null } })} data-testid="cfg-kampus">
-                    <option value="">Ambil sendiri / antar (ongkir pulang-pergi)</option>
-                    {RENTAL.kampus.map((k) => <option key={k} value={k}>{k} (+{num(RENTAL.kampusSurcharge)}, gratis antar-jemput)</option>)}
+                    <option value="">Tujuan lain / ambil sendiri (sewa {num(product.price)}, ongkir × 2)</option>
+                    {RENTAL.kampus.map((k) => <option key={k} value={k}>{k} (sewa {num(c.sewa_kampus ?? product.price)} + antar-jemput {num(c.antar_kampus ?? RENTAL.kampusDelivery)})</option>)}
                   </select>
                 </label>
               </div>
@@ -122,9 +122,8 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
             </div>
           )}
           <div className="sum cfg-sum" data-testid="cfg-rincian">
-            {/* v1.19: komponen wajib (show: false) sudah termasuk harga varian, tidak dirinci */}
-            <div className="row"><span>Harga varian</span><span>{num(priced.base + priced.parts.filter((p) => p.show === false).reduce((t, p) => t + p.amount, 0))}</span></div>
-            {priced.parts.filter((p) => p.show !== false).map((p, i) => (
+            <div className="row"><span>{baseLabel(c, 'Harga varian')}</span><span>{num(priced.base)}</span></div>
+            {visibleParts(priced.parts).map((p, i) => (
               <div key={i} className="row"><span>+ {p.label}</span><span>{p.amount ? num(p.amount) : 'gratis'}</span></div>
             ))}
             <div className="row total"><span>Harga satuan</span><b data-testid="cfg-harga">{rp(priced.unit)}</b></div>
@@ -139,8 +138,8 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
       <div className="btns">
         <button className="btn ghost" onClick={onCancel}>Batal</button>
         <button className="btn primary grow" disabled={!product || !!uangInvalid} data-testid="cfg-tambah"
-          onClick={() => product && onAdd({ ...catalogItem(product, choice, qty, { kasir: true }), ...(note.trim() ? { note: note.trim() } : {}) })}>
-          {initial ? 'Simpan perubahan' : `Tambah${priced ? ` · ${rp(priced.unit * qty)}` : ''}`}
+          onClick={() => product && onAdd({ ...catalogItem(product, choice, qty, opts), ...(note.trim() ? { note: note.trim() } : {}) })}>
+          {`${initial?.qty ? 'Simpan perubahan' : 'Tambah'}${priced ? ` · ${rp(priced.unit * qty)}` : ''}`}
         </button>
       </div>
     </div>

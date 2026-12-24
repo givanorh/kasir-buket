@@ -7,6 +7,7 @@ import { isNative } from './session';
 import { getDeviceConfig, activeOutletId } from './store';
 import { ThermalPrinter } from './print';
 import { cartTotals } from './calc';
+import { visibleParts } from './catalog';
 import { fmtDateTime } from './format';
 import type { OrderItem } from './types';
 import { toast } from '../components/ui';
@@ -43,7 +44,7 @@ export function rowsFromItems(items: OrderItem[]): ShareRow[] {
     price: it.price,
     amount: it.qty * it.price - (it.discount || 0),
     subs: [
-      ...(it.parts || []).filter((p) => p.show !== false).map((p) => `+ ${p.label}${p.amount ? ` ${rpN(p.amount)}` : p.kind === 'wajib' || p.kind === 'opsional' ? ' (gratis)' : ''}`),
+      ...visibleParts(it.parts).map((p) => `+ ${p.label}${p.amount ? ` ${rpN(p.amount)}` : p.kind === 'wajib' || p.kind === 'opsional' ? ' (gratis)' : ''}`),
       ...(it.discount ? [`potongan ${rpN(it.discount)}`] : []),
       ...(it.note ? [it.note] : []),
     ],

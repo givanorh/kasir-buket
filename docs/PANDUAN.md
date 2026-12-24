@@ -309,11 +309,11 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
    - Perubahan harga berikutnya: perbarui Excel, impor lagi dengan tanggal berlaku baru. Harga lama tidak ditimpa (versi `pl<TahunBulan>`).
 2. **Kasir**: kartu per grup (mis. *Round Bouquet · Cello*). Klik grup → pilih varian bertingkat di panel kanan (varian › jumlah tangkai/lembar › add-on) → rincian harga → **Tambah**. Bisa juga mengetik di kolom cari, mis. `cello uang 30`.
 3. **Aturan harga**:
-   - Harga = dasar + add-on wajib + add-on opsional yang dipilih + plastik.
+   - Harga di Kasir = harga dasar (sejak v1.19.3, lihat 8r). Tambahan dipilih terpisah di checkout.
    - Plastik Rp 5.000 hanya ditagih dan ditulis bila harga dasar **> Rp 300.000**; harga dasar ≤ Rp 300.000 plastik gratis dan tidak ditulis di struk. Jilbab: plastik opsional.
-   - Money Flower & buket Uang dihitung per **lembar**. Uang disediakan toko: + (lembar × pecahan) + Rp 15.000 per buket. Contoh Uang 30 lembar pecahan 2.000: 100.000 + bunga 15.000 + 60.000 + 15.000 = Rp 190.000.
+   - Money Flower & buket Uang dihitung per **lembar**. Uang disediakan toko: + (lembar × pecahan) + Rp 15.000 per buket. Contoh Uang 30 lembar pecahan 2.000: jasa 115.000 + 60.000 + 15.000 = Rp 190.000.
    - Buket berharga dasar ≥ Rp 300.000 wajib DP 50% (bagian 8i).
-4. **Sewa papan akrilik**: harga per 24 jam. Tujuan Almaksum/Akbid/Unipal: + Rp 5.000, gratis antar-jemput. Selain itu ambil sendiri, atau diantar dengan ongkir pulang-pergi (2 × ongkir). Checkout wajib mencatat **jaminan kartu identitas asli** (jenis + atas nama). Pengembalian: Produksi › **Sewa papan akrilik belum kembali** › **Pengembalian**: isi bunga hilang (Rp 10.000/kuntum), tripod hilang (Rp 100.000), papan rusak/hilang beserta bunga (Rp 400.000), keterlambatan dihitung otomatis per 24 jam. Denda dibuat sebagai transaksi tersendiri.
+4. **Sewa papan akrilik**: harga per 24 jam. Tujuan Almaksum/Akbid/Unipal = tarif kampus + antar-jemput Rp 30.000 (ongkir Rp 0). Tujuan lain = harga dasar + ongkir pulang-pergi (2 × ongkir menurut jarak); ambil sendiri tanpa ongkir (tarif: bagian 8t). Checkout wajib mencatat **jaminan kartu identitas asli** (jenis + atas nama). Pengembalian: Produksi › **Sewa papan akrilik belum kembali** › **Pengembalian**: isi bunga hilang (Rp 10.000/kuntum), tripod hilang (Rp 100.000), papan rusak/hilang beserta bunga (Rp 400.000), keterlambatan dihitung otomatis per 24 jam. Denda dibuat sebagai transaksi tersendiri.
 5. **Halaman pelanggan** `alamat-server/pesan`: pelanggan mengetik buket yang diinginkan (mis. "buket uang 20 lembar", "round 20 tangkai pakai edelweiss tile"), memilih bila ada beberapa kemungkinan, melihat total, lalu menekan **Kirim pesanan via WhatsApp** ke cabang pilihan. Tidak ada data yang disimpan di server.
    - Selama memakai ngrok gratis, pelanggan akan melihat halaman peringatan ngrok lebih dulu dan setiap kunjungan memakai ± 5 permintaan dari kuota. Bagikan alamat ini ke pelanggan setelah server pindah ke VPS dan memakai domain sendiri (mis. `pesan.zivdec.com`).
 
@@ -343,7 +343,7 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
    - Owner: Pengaturan › **Kartu ucapan** › tiap slot: **Unggah gambar** PNG/JPG (dipotong otomatis ke 55 × 91 mm; gambar melebar dikenali sebagai mendatar 91 × 55 mm; warna teks dipilih otomatis gelap/terang dari latar), nama, area teks (% dari atas, bawah, kiri-kanan), huruf, warna, ukuran maksimal, template **Bawaan** › **Simpan template**. **Pakai desain bawaan** mengembalikan slot.
 2. **Produk baru bervarian**: Produk › **＋ Produk** › **Varian daftar harga** (bawaan). Semua tingkat tampil sekaligus: Jenis buket (Hand Bouquet, Round Bouquet, …), Bahan, Varian, Sub varian, Sub varian 2, Jumlah, Satuan, Harga dasar. Setiap kolom berupa dropdown dari katalog yang ada + **＋ Tambah baru…**.
    - **＋ Add-on wajib / ＋ Add-on opsional**: pilih nama dari dropdown (harga terisi otomatis dari harga yang paling sering dipakai) atau tambah baru, lalu isi harga.
-   - Rincian harga tampil langsung (dasar + add-on wajib + plastik bila harga dasar > 300.000). Nama produk dibentuk otomatis, boleh diubah.
+   - Rincian harga tampil langsung. Add-on wajib hanya ditagih bila ada varian kembar tanpa add-on itu (bagian 8r). Nama produk dibentuk otomatis, boleh diubah.
    - SKU masuk ke daftar harga yang sedang berlaku dan langsung tampil di grupnya di Kasir. Kombinasi yang sudah ada ditolak. Produk biasa tanpa varian tetap bisa dibuat lewat pilihan **Produk biasa**.
    - Klik produk daftar harga yang ada untuk mengubah harga, add-on, atau tingkat variannya.
 3. **Foto di panel Kasir/pembayaran**: rasio potret Instagram 4:5, tinggi hingga 56% layar; klik foto untuk layar penuh. Baris keranjang memuat foto kecil. Foto yang diunggah dipotong tengah ke 4:5 (800 × 1000 px, ± 70–130 KB per foto).
@@ -384,12 +384,49 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 
 ## 8q. Fitur Versi 1.19 (add-on toko di checkout)
 
-- **Pemilih varian di Kasir tidak lagi menampilkan add-on** (wajib, opsional, maupun plastik). Komponen wajib seperti Lace atau Bunga 3 kuntum tetap masuk harga varian dan tetap tertulis di tiket produksi untuk perangkai, tetapi kasir hanya melihat satu harga.
+- **Pemilih varian di Kasir tidak lagi menampilkan add-on** (wajib, opsional, maupun plastik). Aturan harganya diganti di v1.19.3 (bagian 8r).
 - **Checkout** menampilkan tetap dua pilihan: **Plastik** (dengan jumlah) dan **Kartu ucapan**. Plastik tercentang otomatis sebanyak buket berharga dasar di atas Rp 300.000; kasir boleh mengubahnya. Kartu ucapan tercentang otomatis saat kolom kartu ucapan diisi.
 - Di bagian **Kartu ucapan & catatan**, kasir memilih dekorasi: **Pita** (isi warnanya), **Kupu-kupu kertas**, **Kain tile**, **Bunga kecil**. Dekorasi tidak tersedia untuk pesanan Ready.
 - Semua add-on masuk sebagai baris tersendiri di struk dan laporan, dan tercetak di tiket produksi tanpa harga.
 - **Harga add-on** diatur owner di **Produk › Harga add-on**. Bawaan: plastik Rp 5.000, lainnya Rp 0 (tampil "gratis") sampai diisi.
 - Halaman pelanggan `/pesan` belum berubah (masih memakai add-on per varian).
+
+## 8r. Fitur Versi 1.19.3 (harga Kasir = harga dasar)
+
+- **Add-on wajib tidak ditagih lagi.** Harga di kartu, tombol varian, rincian, dan struk = **Harga dasar** di daftar harga. Contoh: Hand Bouquet Cello Bunga Thumbelina 14 tangkai = Rp 200.000 (sebelumnya tertagih Rp 225.000 karena Printilan Rp 25.000 ikut dijumlahkan tanpa terlihat).
+- **Pengecualian: varian kembar.** Bila ada dua varian yang sama dan hanya berbeda add-on (Thumbelina 10 tangkai **Tanpa Lace** / **Lace**), harga add-on itu ditambahkan pada varian yang memakainya, dan tertulis di tombol, rincian, dan struk: 180.000 + Lace 20.000 = Rp 200.000.
+- **Tidak ada rupiah tersembunyi.** Setiap komponen bernilai uang di luar harga dasar tertulis di struk. Cetak ulang transaksi v1.19.0 sampai v1.19.2 juga menampilkan komponen yang dulu tersembunyi.
+- Bahan yang sudah termasuk harga ditulis di **Produk › Isi per buket** (tercetak di tiket produksi tanpa harga).
+- Halaman pelanggan `/pesan` memakai harga yang sama.
+
+## 8s. Fitur Versi 1.19.4 (impor transaksi saja, tanggal mulai bekerja)
+
+- **Impor Kasir Pintar** (Pengaturan › Impor Kasir Pintar): bawaannya hanya transaksi dan pembayarannya. Akun staff, gaji, shift, kas, dan pengaturan toko tidak pernah ditulis. Transaksi yang sudah ada dilewati.
+  1. Tekan **Salin skrip ekspor**, tempel di Console halaman `kasirpintar.co.id/account/monitoring`.
+  2. Isi tanggal awal dan akhir, lalu pilih **Batal** pada pertanyaan produk & pelanggan.
+  3. Pilih berkas hasil unduhan, tentukan rentang tanggal dan cabang, cocokkan **Nilai transaksi** dengan laporan Kasir Pintar, lalu **Impor sekarang**.
+  - Peringatan kuning muncul bila Kasir Buket sudah mencatat transaksi di cabang dan rentang yang sama (risiko omzet terhitung dua kali).
+  - Produk, stok, dan pelanggan hanya ikut bila dicentang di **Ikutkan data lain**.
+- **Tanggal mulai bekerja** wajib diisi saat menambah staff (Pengaturan › Staff). Untuk akun lama: tombol **Data**. Tanggal ini sama dengan kolom Mulai kerja di Laporan › Perhitungan HPP › Gaji & biaya, sehingga THR (Tunjangan Hari Raya) dan alokasi gaji/bonus langsung mengikuti masa kerja.
+
+## 8t. Fitur Versi 1.20 (bonus, satin, kertas cello, buket uang)
+
+- **Bonus pegawai** (Laporan › Perhitungan HPP › Gaji & biaya): bonus = budget × masa kerja (bulan penuh) ÷ 12, di bawah 3 bulan Rp 0, mulai 12 bulan penuh. Contoh budget 2.000.000: masa kerja 6 bulan = 1.000.000. Yang bisa diubah: budget umum, masa training, bulan untuk bonus penuh, budget per pegawai, dan nilai **Bonus didapat** (isi manual; **pakai otomatis** mengembalikan hitungan).
+- **Satin**: Round Bouquet Cello › Satin, 5 sampai 50 tangkai. Satin berlapis edelweiss menjadi varian **Satin Edelweiss** (10 tangkai, Rp 435.000).
+- **Selempang**: Beludru Velvet Bordir Rp 100.000, Satin Bordir Biasa Rp 130.000, Satin Bordir Premium Rp 150.000.
+- **Sewa papan akrilik**, per 24 jam:
+
+  | Varian | Almaksum, Akbid, Unipal | Tujuan lain |
+  |---|---|---|
+  | Biasa | 50.000 + antar-jemput 30.000 = **80.000** | **65.000** + 2 × ongkir |
+  | Cutting Sticker | 105.000 + antar-jemput 30.000 = **135.000** | **120.000** + 2 × ongkir |
+
+  Antar-jemput kampus ditagih sekali per papan, tarif sewa dikali jumlah hari. Ubah di Produk › pilih papan › Biaya tambahan, sewa & katalog pelanggan (Harga dasar = tujuan lain, **Tarif sewa kampus**, **Antar + jemput kampus**).
+- **Kertas Cello Kilat** (7.000) dan **Kertas Cello Transparan** (6.000) dijual sebagai produk tersendiri di Kasir, tidak lagi di add-on checkout. Impor daftar harga tidak mengarsipkannya.
+- **Bunga tempel** di add-on: S Rp 25.000 dan L Rp 50.000. **Bunga satin** Rp 10.000 per tangkai.
+- **Buket uang**: harga sudah termasuk bunga, dan struk menulis **Jasa** sebagai pengganti Harga dasar.
+- **Potongan item** dan **HPP (Harga Pokok Penjualan)** di jendela Ubah item / Item custom hanya tampil untuk owner.
+- **Tiket perangkai tercetak dua kali**: saat v1.20 pertama dibuka, jumlah salinan tiket di perangkat itu dikembalikan ke 1. Pengaturannya ada di Pengaturan › Printer › Jumlah salinan. Layar Transaksi tersimpan menulis jumlah salinan bila lebih dari 1.
 
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.

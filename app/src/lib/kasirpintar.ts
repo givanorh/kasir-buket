@@ -59,10 +59,41 @@ function parseItems(raw: unknown): any[] {
   return [];
 }
 
-export interface ImportPlan { categories: number; products: number; customers: number; orders: number; payments: number; /** baris tanpa ID, kode, dan nama */ skipped: number; writes: { c: Collection; id: string; patch: Record<string, unknown> }[] }
+export interface ImportOpts {
+  importStock: boolean;
+  /** Bagian yang ditulis (bawaan semua; layar impor memakai transaksi saja). */
+  products?: boolean; customers?: boolean; transactions?: boolean;
+  /** true = data ber-ID sama ditimpa isi berkas. Bawaan: yang sudah ada dilewati, tidak pernah diubah. */
+  overwrite?: boolean;
+  /** Rentang tanggal transaksi WIB, inklusif (YYYY-MM-DD). */
+  from?: string; to?: string;
+}
+export interface ImportPlan {
+  categories: number; products: number; customers: number; orders: number; payments: number;
+  /** baris tanpa ID, kode, dan nama */ skipped: number;
+  /** sudah ada di Kasir Buket (dilewati, atau ditimpa bila overwrite) */ existing: { products: number; customers: number; orders: number };
+  /** transaksi di luar rentang tanggal */ outOfRange: number;
+  /** Σ total transaksi yang akan ditulis, untuk dicocokkan dengan laporan Kasir Pintar */ ordersTotal: number;
+  /** tanggal WIB transaksi pertama & terakhir di berkas */ first: string | null; last: string | null;
+  /** transaksi yang dicatat langsung di Kasir Buket pada cabang & rentang yang sama (risiko tercatat dua kali) */ overlap: number;
+  writes: { c: Collection; id: string; patch: Record<string, unknown> }[];
+}
 
-export async function planImport(data: KPExport, outletId: string, opts: { importStock: boolean }): Promise<ImportPlan> {
+/** Tanggal WIB (YYYY-MM-DD) dari waktu ISO. */
+export const wibDay = (iso: string) => new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString().slice(0, 10);
+
+/**
+ * Rencana impor. Koleksi yang mungkin ditulis hanya: categories, products, stock_moves (bagian produk), customers,
+ * orders, payments. Akun staff, gaji & biaya, shift, kas, dan pengaturan toko tidak pernah disentuh.
+ */
+export async function planImport(data: KPExport, outletId: string, opts: ImportOpts): Promise<ImportPlan> {
   const writes: ImportPlan['writes'] = [];
+  const want = { products: opts.products !== false, customers: opts.customers !== false, transactions: opts.transactions !== false };
+  const existing = { products: 0, customers: 0, orders: 0 };
+  const have = async (c: 'products' | 'customers' | 'orders') => new Set((await db.table(c).toCollection().primaryKeys()) as string[]);
+  const has = { products: await have('products'), customers: await have('customers'), orders: await have('orders') };
+  /** true = lewati: sudah ada dan tidak diminta menimpa. */
+  const skipExisting = (c: keyof typeof has, id: string) => { if (!has[c].has(id)) return false; existing[c]++; return !opts.overwrite; };
   const catByName = new Map<string, string>();
   for (const c of await db.categories.toArray()) catByName.set(c.name.toLowerCase(), c.id);
   const catId = (name: string) => {
@@ -75,15 +106,19 @@ export async function planImport(data: KPExport, outletId: string, opts: { impor
     return catByName.get(key)!;
   };
   let categories = 0, products = 0, customers = 0, orders = 0, payments = 0;
-  for (const c of data.categories || []) { const before = catByName.size; catId(c.nama || c.name); if (catByName.size > before) categories++; }
+  for (const c of want.products ? data.categories || [] : []) { const before = catByName.size; catId(c.nama || c.name); if (catByName.size > before) categories++; }
 
   const prodBySku = new Map<string, string>();
+  // produk hasil impor terdahulu: item transaksi tetap tertaut walau produk tidak ikut diimpor
+  for (const p of await db.products.toArray()) if (p.sku && p.id.startsWith('kp-')) prodBySku.set(String(p.sku), p.id);
   let skipped = 0;
-  for (const p of data.products || []) {
+  for (const p of want.products ? data.products || [] : []) {
     const pname = String(p.nama_barang || p.name || '').trim();
     // baris tanpa ID, tanpa kode, dan tanpa nama bukan produk (mis. baris jumlah): dilewati
     if (!pname && !clean(p.id_barang) && !clean(p.id) && !clean(p.kode_barang)) { skipped++; continue; }
     const id = importId('kp-', [p.id_barang, p.id, p.kode_barang], `${pname}|${n(p.harga_jual)}|${String(p.kategori || '')}`);
+    if (p.kode_barang) prodBySku.set(String(p.kode_barang), id);
+    if (skipExisting('products', id)) continue;
     // harga_beli = HPP per unit. harga_modal di Kasir Pintar = nilai modal total (harga_beli × stok), bukan per unit.
     const stok = n(p.stok);
     const cost = n(p.harga_beli) || (n(p.harga_modal) && stok > 0 ? Math.round(n(p.harga_modal) / stok) : n(p.harga_modal));
@@ -96,23 +131,29 @@ export async function planImport(data: KPExport, outletId: string, opts: { impor
       },
     });
     if (track) writes.push({ c: 'stock_moves', id: safeId('kpstk-', id), patch: { product_id: id, outlet_id: outletId, qty: stok, reason: 'impor', note: 'Stok awal dari Kasir Pintar' } });
-    if (p.kode_barang) prodBySku.set(String(p.kode_barang), id);
     products++;
   }
 
-  for (const c of data.customers || []) {
+  for (const c of want.customers ? data.customers || [] : []) {
     const cname = String(c.nama || c.name || '').trim();
     if (!cname && !clean(c.id) && !clean(c.kode) && !clean(c.no_hp)) { skipped++; continue; }
     const id = importId('kpcus-', [c.id, c.kode, c.no_hp], cname);
+    if (skipExisting('customers', id)) continue;
     writes.push({ c: 'customers', id, patch: { name: String(c.nama || c.name || c.no_hp || 'Pelanggan'), phone: String(c.no_hp || c.phone || '').replace(/[^\d+]/g, ''), address: String(c.alamat || ''), note: String(c.email || '') } });
     customers++;
   }
 
-  for (const t of data.transactions || []) {
+  let outOfRange = 0, ordersTotal = 0, first: string | null = null, last: string | null = null;
+  for (const t of want.transactions ? data.transactions || [] : []) {
     if (t.jenis && t.jenis !== 'pemasukan') continue;
     const kode = t.kode ?? t.no_struk;
     if (!kode) continue;
     const id = importId('kpo-', [kode], `${t.timestamp}|${t.grand_total ?? t.total}`);
+    const day = wibDay(kpTime(t.timestamp));
+    if (!first || day < first) first = day;
+    if (!last || day > last) last = day;
+    if ((opts.from && day < opts.from) || (opts.to && day > opts.to)) { outOfRange++; continue; }
+    if (skipExisting('orders', id)) continue;
     const items: OrderItem[] = parseItems(t.data_transaksi).map((it) => ({
       product_id: prodBySku.get(String(it.kode_barang)) || undefined,
       name: String(it.nama_barang || 'Item'), sku: String(it.kode_barang || ''),
@@ -136,6 +177,7 @@ export async function planImport(data: KPExport, outletId: string, opts: { impor
       },
     });
     orders++;
+    ordersTotal += total;
     if (paid > 0) {
       writes.push({ c: 'payments', id: `kpp-${id.slice(4)}`, patch: { order_id: id, outlet_id: outletId, method: kpMethod(t.metode_pembayaran ?? t.tipe_pembayaran), amount: paid, kind: paid >= total ? 'lunas' : 'dp', created_at: created } });
       payments++;
@@ -144,7 +186,11 @@ export async function planImport(data: KPExport, outletId: string, opts: { impor
   // jaring pengaman: tidak boleh ada ID yang akan ditolak server
   const bad = writes.find((w) => !/^[A-Za-z0-9_-]{4,64}$/.test(w.id));
   if (bad) throw new Error(`ID impor tidak sah pada ${bad.c}: "${bad.id}"`);
-  return { categories, products, customers, orders, payments, skipped, writes };
+  const a = opts.from || first, b = opts.to || last;
+  const overlap = want.transactions && a && b
+    ? (await db.orders.toArray()).filter((o) => o.source !== 'kasirpintar' && !o.void && !o.deleted && o.outlet_id === outletId && wibDay(o.created_at || '1970-01-01T00:00:00Z') >= a && wibDay(o.created_at || '1970-01-01T00:00:00Z') <= b).length
+    : 0;
+  return { categories, products, customers, orders, payments, skipped, existing, outOfRange, ordersTotal, first, last, overlap, writes };
 }
 
 export async function runImport(plan: ImportPlan, onProgress?: (done: number, total: number) => void) {
