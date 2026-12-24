@@ -54,7 +54,7 @@ function AddonRows({ title, kind, rows, names, priceOf, onChange, hint }: {
   );
 }
 
-export function CatalogEditor({ draft, setDraft, products, catalog }: { draft: CatalogDraft; setDraft: (d: CatalogDraft) => void; products: CatalogProduct[]; catalog: CatalogInfo }) {
+export function CatalogEditor({ draft, setDraft, products, catalog, sizeOnly }: { sizeOnly?: boolean; draft: CatalogDraft; setDraft: (d: CatalogDraft) => void; products: CatalogProduct[]; catalog: CatalogInfo }) {
   const opt = catalogOptions(products, draft);
   const up = (p: Partial<CatalogDraft>) => setDraft({ ...draft, ...p });
   const setLevel = (k: number, v: string) => up({ levels: draft.levels.map((x, j) => (j === k ? v : j > k ? '' : x)) });
@@ -66,6 +66,15 @@ export function CatalogEditor({ draft, setDraft, products, catalog }: { draft: C
   const [showSize, setShowSize] = useState(!!draft.jumlah || draft.satuan === 'lembar');
   return (
     <div className="stack cat-editor" data-testid="pf-varian">
+      {sizeOnly ? <>
+        <div className="cols">
+          <Field label={'Jumlah '+draft.satuan} hint="Isi dalam satu buket">
+            <input type="number" min={1} step={1} inputMode="numeric" placeholder="Mis. 15" value={draft.jumlah || ''} onChange={e=>up({jumlah:Number(e.target.value)})} data-testid="pf-jumlah"/>
+          </Field>
+          <Field label="Harga dasar per buket"><MoneyInput value={draft.harga} onChange={harga=>up({harga})} ariaLabel="Harga dasar"/></Field>
+        </div>
+        <span className="muted small">Atur tambahan seperti edelweiss sesuai ukuran baru jika diperlukan.</span>
+      </> : <>
       <div className="section-title">Jenis & varian</div>
       <div className="cols">
         <Combo label="Jenis buket" required value={draft.jenis} options={opt.jenis} placeholder="mis. Hand Bouquet" onChange={(jenis) => up({ jenis, bahan: '', levels: draft.levels.map(() => '') })} testid="pf-jenis" />
@@ -94,8 +103,9 @@ export function CatalogEditor({ draft, setDraft, products, catalog }: { draft: C
         </Field>
         <button className="btn ghost" onClick={() => { setShowSize(false); up({ jumlah: 0, satuan: 'tangkai' }); }}>Hapus ukuran</button>
       </div>}
-      <details className="cash-choice" data-testid="pf-advanced" open={!!draft.wajib.length || !!draft.opsional.length || !!draft.plastik || !!draft.sewa}>
-      <summary>Biaya tambahan, sewa & katalog pelanggan</summary>
+      </>}
+      <details className="cash-choice" data-testid="pf-advanced">
+      <summary>Add-on, sewa & katalog pelanggan</summary>
       <AddonRows title="Add-on wajib" kind="wajib" hint={pembeda || !draft.wajib.length ? 'pembeda varian kembar, mis. tanpa/dengan Lace' : 'tidak ditagih: masukkan ke Harga dasar, atau buat varian kembar tanpa add-on ini'} rows={draft.wajib} names={names} priceOf={priceOf} onChange={(wajib) => up({ wajib })} />
       <AddonRows title="Add-on opsional" kind="opsional" hint="halaman pelanggan; centang bila juga dipilih di Kasir" rows={draft.opsional} names={names} priceOf={priceOf} onChange={(opsional) => up({ opsional })} />
       <div className="cols">

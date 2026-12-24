@@ -93,6 +93,7 @@ try {
     await A.getByTestId('btn-produk-baru').click();
     await A.getByTestId('produk-nama').fill(nama);
     await A.getByLabel('Harga jual').fill(harga);
+    await A.getByTestId('product-extra').locator('summary').click();
     await A.getByLabel('HPP').fill(hpp);
     await A.getByTestId('btn-simpan-produk').click();
   }
@@ -355,6 +356,7 @@ try {
   await B.goto(BASE + '/#/riwayat');
   await B.getByTestId('order-row').first().waitFor();
   assert(!/Rp/.test(await B.locator('.table').textContent()) && (await B.getByRole('radio', { name: 'Belum lunas' }).count()) === 0, 'Riwayat perangkai tanpa nominal dan tanpa filter Belum lunas');
+  assert(await B.getByTestId('history-action').count() === 0, 'Perangkai tidak dapat menghapus riwayat');
   await B.getByTestId('order-row').first().click();
   const tiketRiw = await B.getByTestId('riw-tiket').textContent();
   assert(/TIKET PRODUKSI/.test(tiketRiw) && !/Rp|TOTAL/.test(await B.getByTestId('riwayat-produksi').textContent()), 'detail Riwayat perangkai: tiket produksi + status, tanpa harga');
@@ -456,6 +458,16 @@ try {
   await A.screenshot({ path: path.join(SHOTS, '20-riwayat-detail.png') });
   await A.keyboard.press('Escape');
 
+  const oldRow = A.getByTestId('order-row').filter({hasText:no1});
+  await oldRow.getByTestId('history-action').click();
+  await A.getByTestId('history-confirm').click();
+  await oldRow.waitFor({state:'hidden'});
+  await A.getByRole('radio',{name:'Dihapus'}).click();
+  await oldRow.getByTestId('history-action').click();
+  await A.getByTestId('history-confirm').click();
+  await A.getByRole('radio',{name:'Hari ini'}).click();
+  await oldRow.waitFor();
+  assert(true,'Owner bisa memulihkan riwayat');
   // laporan
   await A.goto(BASE + '/#/laporan');
   await A.getByTestId('kpis').getByText('Rp 540.000').waitFor({ timeout: 10000 });
@@ -973,13 +985,25 @@ try {
 
   // ---------- v1.12: daftar harga varian dari Excel, pemilih varian, uang dari toko, sewa akrilik, halaman pelanggan ----------
   await A.goto(BASE + '/#/produk');
+  await A.getByTestId('product-manage').click();
   await A.getByTestId('btn-impor-harga').click();
   await A.getByTestId('file-harga').setInputFiles(path.join(ROOT, 'app/test/fixtures/varian-buket.xlsx'));
   await A.getByTestId('ringkasan-impor').filter({ hasText: '69 SKU' }).waitFor();
   assert((await A.getByTestId('impor-baris').count()) === 69, 'impor Excel daftar harga: 69 SKU dalam 12 grup, pratinjau per baris');
   await A.getByTestId('impor-harga').screenshot({ path: path.join(SHOTS, '28-impor-daftar-harga.png') });
   await A.getByTestId('terbitkan-harga').click();
+  const family = A.getByTestId('family').filter({hasText:'Round Bouquet · Cello'});
+  await family.waitFor();
+  assert(await A.getByTestId('family').count() === 12, '69 varian dikelompokkan menjadi 12 keluarga');
+  await family.click();
+  await A.getByTestId('add-size').click();
+  await A.getByTestId('pf-jumlah').fill('20');
+  await A.getByLabel('Harga dasar',{exact:true}).fill('200000');
+  assert(await A.getByTestId('btn-simpan-produk').isDisabled(),'Ukuran ganda ditolak');
+  await A.keyboard.press('Escape');
+  await A.screenshot({path:path.join(SHOTS,'produk-grup.png')});
   // v1.19: harga add-on toko diatur di halaman Produk
+  await A.getByTestId('product-manage').click();
   await A.getByTestId('btn-harga-addon').click();
   for (const [lbl, v] of [['Kartu ucapan', '3000'], ['Pita (warna)', '5000'], ['Kain tile', '25000']]) await A.getByLabel(`Harga ${lbl}`, { exact: true }).fill(v);
   await A.getByTestId('addon-simpan').click();
@@ -1008,9 +1032,14 @@ try {
   const th14 = A.getByTestId('product-card').filter({ hasText: 'Hand Bouquet Cello Bunga Thumbelina 14 tangkai' });
   const kartu14 = await th14.textContent();
   await th14.click();
+  assert(await A.getByTestId('cart-side').getByTestId('configurator').count() === 0 && await cfg.isVisible(), 'Pilihan kedua terpisah dari keranjang');
   assert(/200\.000/.test(kartu14) && (await cfg.getByTestId('cfg-harga').textContent()).includes('200.000') && /Rp\s?200\.000/.test(await cfg.getByTestId('cfg-tambah').textContent()),
     'v1.19.3: Hand Bouquet Cello Bunga Thumbelina 14 tangkai: kartu, harga satuan, dan tombol Tambah = Rp 200.000');
   await cfg.getByRole('button', { name: 'Batal' }).click();
+  assert((await A.getByTestId('cart-total').innerText()).includes('250.000'), 'Batal tidak mengubah total');
+  await A.getByTestId('cart-line').locator('.cs-main').click();
+  await cfg.getByRole('button',{name:/Simpan perubahan/}).click();
+  assert(await A.getByTestId('cart-line').count()===1,'Sunting tidak menggandakan pesanan');
   // cari langsung: "uang 30" → Hand Bouquet Uang 30 lembar, uang dari toko pecahan 2.000
   await A.getByPlaceholder('Cari buket atau kode').fill('cello uang 30');
   await A.getByTestId('product-card').filter({ hasText: 'Hand Bouquet Cello Uang 30 lembar' }).click();
@@ -1140,6 +1169,7 @@ try {
   await cfg.getByTestId('cfg-ganti-foto').locator('input[type=file]').setInputFiles({ name: 'jute.png', mimeType: 'image/png', buffer: await mkPng('#c98aa4') });
   await A.waitForFunction(() => /data:image\/jpeg/.test(document.querySelector('[data-testid=cfg-foto]')?.style.backgroundImage || ''));
   assert(true, 'owner mengunggah foto varian dari panel Kasir (diperkecil ke JPEG 480 px)');
+  await cfg.locator('.photo-tools summary').click();
   await cfg.getByTestId('cfg-jadikan-thumb').click();
   await cfg.getByTestId('cfg-thumb-aktif').waitFor();
   const juteImg = A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).locator('.pimg');
@@ -1181,6 +1211,7 @@ try {
   await A.getByRole('button', { name: 'Semua', exact: true }).click();
   // contoh template daftar harga
   await A.goto(BASE + '/#/produk');
+  await A.getByTestId('product-manage').click();
   const [dl] = await Promise.all([A.waitForEvent('download'), A.getByTestId('btn-template-harga').click()]);
   const tpl = fs.readFileSync(await dl.path());
   assert(tpl.subarray(0, 2).toString() === 'PK' && dl.suggestedFilename().endsWith('.xlsx') && tpl.includes('Harga Dasar') && tpl.includes('Petunjuk') && tpl.includes('Lace=20000'),

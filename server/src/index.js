@@ -24,7 +24,7 @@ import { createEventSync, KINDS as EV_KINDS } from './evsync.js';
 import { createLogger } from './log.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '1.21.0';
+export const VERSION = '1.22.0';
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const ROLES = ['owner', 'kasir', 'perangkai'];
@@ -836,6 +836,12 @@ export function createServer(opts = {}) {
         }
         if (!ch.patch || typeof ch.patch !== 'object' || Array.isArray(ch.patch)) { results.push({ c, id, error: 'Patch tidak valid' }); continue; }
         let patch = Object.fromEntries(Object.entries(ch.patch).filter(([k]) => !SERVER_FIELDS.has(k)));
+        if (c === 'orders' && Object.hasOwn(patch, 'history_hidden')) {
+          if (user.role !== 'owner') { results.push({ c, id, error: 'Hanya owner yang boleh menghapus atau memulihkan riwayat' }); continue; }
+          if (typeof patch.history_hidden !== 'boolean' || !q.getRec.get(c,id)) {
+            results.push({ c, id, error: 'Riwayat tidak valid' }); continue;
+          }
+        }
         const allowed = rule.fields?.[user.role];
         if (allowed) {
           if (!q.getRec.get(c, id)) { results.push({ c, id, error: 'Tidak punya izin membuat data ini' }); continue; }

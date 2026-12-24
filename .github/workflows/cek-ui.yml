@@ -1,0 +1,37 @@
+name: Uji tampilan tablet
+on:
+  push:
+    branches: [ui/kasir-produk-122]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [tablet, e2e]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: cd app && npm ci && npm run build
+      - run: npm install --no-save playwright && npx playwright install chromium
+      - run: node e2e/${{ matrix.suite }}.mjs
+      - if: always()
+        run: |
+          python3 -m pip install --quiet pillow --break-system-packages
+          python3 - <<'PY'
+          import pathlib,base64,io
+          from PIL import Image
+          for f in pathlib.Path("e2e/shots").rglob("*.png"):
+            if f.stem not in ("gagal","produk-grup","07-pay","29-pemilih-varian","06-buket","02-keyboard","36-panel-foto-4x5","error","ui-fail"): continue
+            img=Image.open(f).convert('RGB')
+            img.thumbnail((940,650))
+            b=io.BytesIO()
+            img.save(b,format='JPEG',quality=78)
+            s=base64.b64encode(b.getvalue()).decode()
+            for i in range(0,len(s),4000): print("PREVIEW_"+f.stem,s[i:i+4000])
+          PY

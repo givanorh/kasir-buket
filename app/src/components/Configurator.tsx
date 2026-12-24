@@ -1,4 +1,4 @@
-// v1.12: pemilih varian bertingkat untuk produk daftar harga (ditampilkan di panel keranjang Kasir).
+// v1.12: pemilih varian bertingkat untuk produk daftar harga (dialog tersendiri).
 // Tingkat = bagian varian (dipisah " · ", mis. 25 cm › Cutting Sticker XL › Full Bunga) › jumlah tangkai/lembar › pembeda add-on wajib
 // (mis. Thumbelina 10 tangkai tanpa/dengan Lace). Tingkat dengan satu pilihan dilewati otomatis.
 // v1.13: foto & deskripsi varian di atas pilihan; add-on wajib tampil abu-abu (selalu ikut); owner bisa ganti foto
@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 import { baseLabel, cascade, catalogItem, groupThumb, isPembeda, kasirAddons, levelsOf, skuKey, optionLabel, PECAHAN, photoHolder, photoOf, priceItem, RENTAL, visibleParts, type CatalogProduct, type Choice } from '../lib/catalog';
 import { num, rp } from '../lib/format';
 import { resizePhoto, setGroupThumb, setSkuPhoto } from '../lib/photo';
+import { Icon } from './icons';
 import { toast } from './ui';
 import type { OrderItem, Product } from '../lib/types';
 
@@ -46,6 +47,25 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
   const desc = (product as (CatalogProduct & { description?: string }) | null)?.description || c?.deskripsi || head?.deskripsi || '';
   const [busyPhoto, setBusyPhoto] = useState(false);
   const [zoom, setZoom] = useState<string | null>(null);
+  useEffect(() => {
+    const prev = document.activeElement;
+    const dialog = document.querySelector<HTMLElement>('.variant-window');
+    dialog?.focus({preventScroll: true});
+    return () => { if (prev instanceof HTMLElement) prev.focus({preventScroll: true}); };
+  }, []);
+  useEffect(() => {
+    const handle = (e: KeyboardEvent) => {
+      if (zoom) return;
+      if (e.key === 'Escape') onCancel();
+      if (e.key !== 'Tab') return;
+      const buttons = [...document.querySelectorAll<HTMLElement>('.variant-window :is(button,input,select,textarea,summary):not(:disabled)')].filter(el => el.getClientRects().length);
+      const first = buttons[0], last = buttons[buttons.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement?.classList.contains('variant-window'))) { e.preventDefault(); last?.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+    };
+    window.addEventListener('keydown', handle);
+    return () => window.removeEventListener('keydown', handle);
+  }, [zoom, onCancel]);
   async function upload(file?: File) {
     if (!file || !product) return;
     setBusyPhoto(true);
@@ -55,7 +75,12 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
     } catch (e) { toast((e as Error).message, 'err'); } finally { setBusyPhoto(false); }
   }
   return (
-    <div className="cfg" data-testid="configurator">
+    <div className="modal-bg variant-bg" onMouseDown={e => { if (e.target === e.currentTarget) onCancel(); }}>
+    <div className="modal variant-window cfg" role="dialog" aria-modal="true" aria-label={initial?.qty ? 'Ubah item' : 'Pilih varian'} tabIndex={-1} data-testid="configurator">
+      <div className="modal-head"><h2>{initial?.qty ? 'Ubah item' : 'Pilih varian'}</h2>
+        <button className="icon-btn" onClick={onCancel} aria-label="Tutup pilihan"><Icon name="close" /></button>
+      </div>
+      <div className="modal-body variant-body">
       <div className="cfg-media">
         <button type="button" className={`cfg-photo ${photo ? '' : 'ph'} ${photo && !own ? 'borrowed' : ''}`} style={photo ? { backgroundImage: `url(${photo})` } : undefined} data-testid="cfg-foto"
           onClick={() => photo && setZoom(photo)} aria-label={photo ? 'Perbesar foto' : 'Belum ada foto'} disabled={!photo}>
@@ -66,17 +91,18 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
           <b>{head?.group}</b>
           {desc && <span className="muted small" data-testid="cfg-deskripsi">{desc}</span>}
           {owner && product && (
-            <div className="cfg-owner">
+            <details className="photo-tools"><summary>Kelola foto</summary><div className="cfg-owner">
               <label className={`btn small ghost ${busyPhoto ? 'disabled' : ''}`} data-testid="cfg-ganti-foto">{own ? 'Ganti foto' : 'Tambah foto'}
                 <input type="file" accept="image/*" hidden onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
               </label>
               {own && (isThumb
                 ? <span className="muted small" data-testid="cfg-thumb-aktif">Thumbnail grup</span>
                 : <button className="btn small ghost" onClick={async () => { await setGroupThumb(head!.group, holder!.id); toast('Foto ini menjadi thumbnail kartu grup'); }} data-testid="cfg-jadikan-thumb">Jadikan foto thumbnail</button>)}
-            </div>
+            </div></details>
           )}
         </div>
       </div>
+      <div className="variant-options stack">
       {steps.map((s) => (s.show ? (
         <div key={s.level} className="cfg-step">
           <div className="cfg-step-title">{s.title}</div>
@@ -134,27 +160,28 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
             </div>
           )}
           <div className="sum cfg-sum" data-testid="cfg-rincian">
-            <div className="row"><span>{baseLabel(c, 'Harga varian')}</span><span>{num(priced.base)}</span></div>
+            {(c.uang || c.sewa || visibleParts(priced.parts).length > 0) && <div className="row"><span>{baseLabel(c, 'Harga varian')}</span><span>{num(priced.base)}</span></div>}
             {visibleParts(priced.parts).map((p, i) => (
               <div key={i} className="row"><span>+ {p.label}</span><span>{p.amount ? num(p.amount) : 'gratis'}</span></div>
             ))}
             <div className="row total"><span>Harga satuan</span><b data-testid="cfg-harga">{rp(priced.unit)}</b></div>
           </div>
           <div className="cols">
-            <label className="field"><span>Jumlah</span><input type="number" min={1} value={qty} onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))} data-testid="cfg-qty" /></label>
+            <label className="field"><span>Jumlah</span><input type="number" min={1} value={qty} onChange={(e) => setQty(Math.max(1, Math.floor(Number(e.target.value) || 1)))} data-testid="cfg-qty" /></label>
             <label className="field"><span>Catatan item</span><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="warna, pita, dll" /></label>
           </div>
         </div>
       )}
+      </div></div>
       {zoom && <PhotoZoom src={zoom} title={product?.name || head?.group || ''} onClose={() => setZoom(null)} />}
-      <div className="btns">
+      <div className="modal-foot btns">
         <button className="btn ghost" onClick={onCancel}>Batal</button>
         <button className="btn primary grow" disabled={!product || !!uangInvalid} data-testid="cfg-tambah"
           onClick={() => product && onAdd({ ...catalogItem(product, choice, qty, opts), ...(note.trim() ? { note: note.trim() } : {}) })}>
           {`${initial?.qty ? 'Simpan perubahan' : 'Tambah'}${priced ? ` · ${rp(priced.unit * qty)}` : ''}`}
         </button>
       </div>
-    </div>
+    </div></div>
   );
 }
 

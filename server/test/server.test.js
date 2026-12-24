@@ -102,6 +102,24 @@ test('push/pull: merge per kolom, nomor urut naik, izin per peran', async () => 
   assert.deepEqual(seqs, [...seqs].sort((a, b) => a - b));
 });
 
+test('Riwayat: hanya owner bisa menyembunyikan dan memulihkan, tanpa mengubah penjualan', async () => {
+  const change = async (user, value) => (await json('POST', '/api/sync/push', {changes:[
+    {c:'orders',id:'o-001',patch:{ history_hidden:value }}
+  ]}, user)).body.results[0];
+  for (const hidden of [true, false]) {
+    for (const user of [kasir, perangkai]) assert.match((await change(user,hidden)).error, /owner/);
+    const {seq} = await change(owner,hidden);
+    assert.ok(seq);
+    const updates = (await json('GET', '/api/sync/pull?since='+(seq-1), null, kasir)).body.changes;
+    const order = updates.find(r=>r.id==='o-001').data;
+    assert.equal(order.history_hidden, hidden);
+    assert.equal(order.total, 150000);
+    assert.equal(order.production_status, 'dirangkai');
+    assert.ok(!order.void);
+    assert.ok(!updates.some(r=>r.c==='payments'||r.c==='stock_moves'));
+  }
+});
+
 test('SSE memberi tahu perubahan baru', async () => {
   const ac = new AbortController();
   const res = await fetch(`${base}/api/events?token=${encodeURIComponent(kasir)}`, { signal: ac.signal });
