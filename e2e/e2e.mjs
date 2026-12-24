@@ -464,6 +464,10 @@ try {
   await oldRow.getByTestId('history-action').click();
   await A.getByTestId('history-confirm').click();
   await oldRow.waitFor({state:'hidden'});
+  await A.goto(BASE + '/#/laporan');
+  await A.getByTestId('kpis').getByText('Rp 540.000').waitFor({ timeout: 10000 });
+  assert(true, 'Penjualan tetap Rp 540.000 saat transaksi disembunyikan');
+  await A.goto(BASE + '/#/riwayat');
   await A.getByRole('radio',{name:'Dihapus'}).click();
   await oldRow.getByTestId('history-action').click();
   await A.getByTestId('history-confirm').click();

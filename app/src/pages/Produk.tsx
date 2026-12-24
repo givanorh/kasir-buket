@@ -19,7 +19,7 @@ import type { Category, Product, ProductType, StockMove } from '../lib/types';
 const TYPE_LABEL: Record<ProductType, string> = { buket: 'Buket', addon: 'Add-on', jasa: 'Jasa', bahan: 'Bahan baku' };
 
 function listLabel(code: string) {
-  if (!/^\d{2}(0[1-9]|1[0-2])$/.test(code)) return 'Daftar harga lama';
+  if (!/^\d{2}(0[1-9]|1[0-2])$/.test(code)) return 'sebelumnya';
   return new Date(2000+Number(code.slice(0,2)), Number(code.slice(2))-1, 1).toLocaleDateString('id-ID', {month:'long',year:'numeric'});
 }
 
@@ -403,7 +403,7 @@ function PriceListImport({ products, onClose }: { products: Product[]; onClose: 
         ...(archive ? toArchive.map((p) => ({ c: 'products' as const, id: p.id, patch: { valid_until: fromIso } })) : []),
       ];
       await saveMany(writes);
-      toast(`${plan.products.length} produk daftar harga ${listLabel(list)} diterbitkan${archive ? `; ${toArchive.length} produk lama diarsipkan mulai ${fmtDate(fromIso)}` : ''}`);
+      toast(`${plan.products.length} produk daftar harga ${listLabel(list)} diterbitkan${archive ? ` dan ${toArchive.length} produk lama diarsipkan mulai ${fmtDate(fromIso)}` : ''}`);
       onClose();
     } finally { setBusy(false); }
   }

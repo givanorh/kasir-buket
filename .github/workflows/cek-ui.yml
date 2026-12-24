@@ -18,6 +18,49 @@ jobs:
         with:
           node-version: 22
       - run: cd app && npm ci && npm run build
+      - name: Uji pemasangan dan pemulihan pada salinan lokal
+        if: matrix.suite == 'tablet'
+        run: |
+          bash -n deploy/update-vps.sh
+          tar czf "$RUNNER_TEMP/bundle.tgz" app/dist server/src server/package.json
+          sha=$(sha256sum "$RUNNER_TEMP/bundle.tgz" | cut -d' ' -f1)
+          sed -e "s|/opt/|$RUNNER_TEMP/|g" -e "s|/run/lock/|$RUNNER_TEMP/|g" deploy/update-vps.sh > "$RUNNER_TEMP/install"
+          systemctl() {
+            if [[ "$1" = show ]]; then echo "$RUNNER_TEMP/kasir-buket/server"; fi
+          }
+          curl() {
+            local path
+            path=$(pwd)
+            case "$*" in
+              *web-v1.22.0.tar.gz*) cp "$RUNNER_TEMP/bundle.tgz" "${!#}" ;;
+              *before.json*) echo '{"ok":true,"instanceId":"example","version":"1.21.0"}' > "${!#}" ;;
+              *after.json*) echo '{"ok":true,"instanceId":"example","version":"1.22.0"}' > "${!#}" ;;
+              *8080/*) if [[ "$SIM" = fail ]]; then return 1; fi; cat app/dist/index.html ;;
+              *kasir.zivdec.io*) cat app/dist/index.html ;;
+              *) return 1 ;;
+            esac
+          }
+          export -f systemctl curl
+          git init -q "$RUNNER_TEMP/kasir-buket"
+          cd "$RUNNER_TEMP/kasir-buket"
+          git config user.name Tester
+          git config user.email test@localhost
+          cp -a "$GITHUB_WORKSPACE/server" .
+          echo '// old' >> server/src/index.js
+          git add server
+          git commit -qm base
+          old=$(git rev-parse HEAD)
+          cp "$GITHUB_WORKSPACE/server/src/index.js" server/src/
+          git commit -qam updated
+          git fetch -q . HEAD
+          git switch -q --detach "$old"
+          mkdir -p app/dist/assets
+          echo 'Old' > app/dist/index.html
+          if SIM=fail bash "$RUNNER_TEMP/install" "$sha"; then exit 1; fi
+          test "$(git rev-parse HEAD)" = "$old"
+          grep Old app/dist/index.html
+          SIM=pass bash "$RUNNER_TEMP/install" "$sha"
+          cmp app/dist/index.html "$GITHUB_WORKSPACE/app/dist/index.html"
       - run: npm install --no-save playwright && npx playwright install chromium
       - run: node e2e/${{ matrix.suite }}.mjs
       - if: always()
