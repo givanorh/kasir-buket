@@ -149,6 +149,9 @@ try {
   const save = await id('btn-simpan').boundingBox();
   console.log('Tinggi saat mengetik', { input, body, save });
   assert.ok(input.y >= body.y - 1 && input.y + input.height <= body.y + body.height + 1 && save.y + save.height <= 383);
+  const totalBox = await p.locator('.pay-actions .row.total').boundingBox();
+  const toolsBox = await p.locator('.pay-actions .btns').boundingBox();
+  assert.ok(totalBox.x + totalBox.width <= toolsBox.x && toolsBox.x + toolsBox.width <= save.x, 'Tombol tidak menutupi total saat mengetik');
   await shot('02-keyboard');
   await p.setViewportSize({ width: 1100, height: 622 });
   await frames();

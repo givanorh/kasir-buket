@@ -226,7 +226,9 @@ body { background-image: none; background-color: #f7f6f7 }
   .cart-side.paying .cs-foot .big {grid-column:3;grid-row:1}
   .cart-side.paying .pay-issue {text-align:right;grid-column:1/-1}
   .low-screen .cart-side.paying.open {top:var(--visible-y);height:var(--visible-h);border-radius:10px}
-  .low-screen .cart-side.paying .cs-foot {padding:4px 16px;gap:4px}
+  .low-screen .cart-side.paying .cs-foot {grid-template-columns:minmax(125px,1fr) auto minmax(200px,38%);padding:4px 16px;gap:4px}
+  .low-screen .cart-side.paying .cs-foot .row.total {grid-column:1}
+  .low-screen .cart-side.paying .pay-issue {grid-row:2}
 }
 @media(max-width:719px), (max-height:500px) {
   .variant-body {display:flex;flex-direction:column;gap:14px;align-items:stretch}

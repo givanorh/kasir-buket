@@ -231,12 +231,14 @@ try {
   await A.setViewportSize({width:1100,height:622});
   const columns = await A.locator('.pos .grid').evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length);
   assert(columns >= 3 && !(await A.locator('nav.side').isVisible()), 'Tablet 1100 × 622 menampilkan setidaknya tiga kolom dan menu tertutup');
+  await A.getByRole('button', { name: 'Tutup keranjang' }).click();
   await A.getByRole('button', { name: 'Buka menu' }).click();
   await A.locator('nav.side a[href="#/riwayat"]').click();
   await A.getByRole('heading', { name: 'Riwayat', exact: true }).waitFor();
   assert(!(await A.getByTestId('cart-side').isVisible()), 'Keranjang tidak menutupi halaman lain');
   await A.getByRole('button', { name: 'Buka menu' }).click();
   await A.locator('nav.side a[href="#/kasir"]').click();
+  await A.getByTestId('cart-open-wide').click();
   await A.getByTestId('cust-name').waitFor();
   assert(await A.getByTestId('cust-name').inputValue() === 'Rina', 'Draf checkout terjaga saat membuka Riwayat');
   await A.setViewportSize({width:1100,height:382});
