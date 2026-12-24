@@ -119,11 +119,19 @@ try {
   await p.getByRole('radio', { name: 'Ready' }).tap();
   assert.match(await id('total').innerText(), /520\.000/);
   await id('cust-name').fill('Simulasi');
+  assert.equal(await id('cart-line').count(),0);
+  await id('kembali-keranjang').tap();
+  await id('cart-line').waitFor();
+  await id('btn-bayar').tap();
+  await id('pay-overview').waitFor();
+  assert.equal(await id('cust-name').inputValue(), 'Simulasi');
+  await shot('07-pay');
   await tap('Tutup keranjang');
   await id('cart-side').waitFor({ state: 'hidden' });
   await id('cart-open-wide').tap();
   assert.equal(await id('cust-name').inputValue(), 'Simulasi');
   await p.getByRole('radio', { name: 'Ambil nanti' }).tap();
+  await tap('Tutup keranjang');
   await p.locator('.due-open').tap();
   assert.equal(await p.locator('.due-order').count(), 4);
   await id('due-hari').getByRole('link').tap();
@@ -131,6 +139,7 @@ try {
   await id('cart-side').waitFor({ state: 'hidden' });
   await tap('Buka menu');
   await p.locator('nav.side a[href="#/kasir"]').tap();
+  await id('cart-open-wide').tap();
   await id('cust-name').waitFor();
   assert.equal(await id('cust-name').inputValue(), 'Simulasi');
   await id('cust-phone').focus();
@@ -140,6 +149,9 @@ try {
   const save = await id('btn-simpan').boundingBox();
   console.log('Tinggi saat mengetik', { input, body, save });
   assert.ok(input.y >= body.y - 1 && input.y + input.height <= body.y + body.height + 1 && save.y + save.height <= 383);
+  const totalBox = await p.locator('.pay-actions .row.total').boundingBox();
+  const toolsBox = await p.locator('.pay-actions .btns').boundingBox();
+  assert.ok(totalBox.x + totalBox.width <= toolsBox.x && toolsBox.x + toolsBox.width <= save.x, 'Tombol tidak menutupi total saat mengetik');
   await shot('02-keyboard');
   await p.setViewportSize({ width: 1100, height: 622 });
   await frames();
@@ -174,6 +186,7 @@ try {
   await id('cart-side').waitFor({ state: 'hidden' });
   console.log('OK Hari ini, draf, DP, metode lain, uang pas, dua ketukan offline menghasilkan satu pesanan');
   await p.goto(base + '/#/produk');
+  await id('product-manage').tap();
   await id('btn-harga-addon').tap();
   await p.getByLabel('Tawarkan edelweiss per ikat').check();
   await p.getByLabel('Harga Edelweiss').fill('20000');
@@ -187,6 +200,7 @@ try {
   await id('btn-produk-baru').tap();
   await id('produk-nama').fill('Buket Mawar dan Lily');
   await p.getByLabel('Harga jual', {exact: true}).fill('250000');
+  await id('composition-options').locator('summary').tap();
   for (const [i, name, qty] of [[1, 'Mawar biasa', '10'], [2, 'Lily premium', '1']]) {
     await tap('Bahan');
     await p.getByLabel('Bahan ' + i, {exact:true}).fill(name);

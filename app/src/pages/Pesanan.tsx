@@ -3,6 +3,7 @@
 // Akun perangkai (v1.9) melihat riwayat tanpa nominal uang: tiket produksi + status produksi.
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { save } from '../lib/store';
 import { db } from '../lib/db';
 import { paymentStatus } from '../lib/calc';
 import { addDays, fmtDateTime, fmtShort, rp, startOfDay } from '../lib/format';
@@ -14,12 +15,27 @@ import { ReceiptPreview } from '../components/ReceiptPreview';
 import { livePays, paidSum, payBadge, prodBadge } from '../components/Order';
 import type { Order } from '../lib/types';
 
-type Filter = 'hari' | 'jadwal' | 'piutang' | '30';
+type Filter = 'hari' | 'jadwal' | 'piutang' | '30' | 'hidden';
 
 export default function Riwayat() {
   const [filter, setFilter] = useState<Filter>('hari');
   const [q, setQ] = useState('');
-  const money = useSession().user?.role !== 'perangkai';
+  const { user } = useSession();
+  const money = user?.role !== 'perangkai';
+  const owner = user?.role === 'owner';
+  const [confirming, confirmOrder] = useState<Order | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function changeHistory() {
+    if (!owner || !confirming || busy) return;
+    setBusy(true);
+    try {
+      const hidden = !confirming.history_hidden;
+      await save<Order>('orders', confirming.id, { history_hidden: hidden });
+      toast(hidden ? 'Dipindahkan ke Dihapus' : 'Riwayat dipulihkan');
+      confirmOrder(null);
+    } catch { toast('Perubahan gagal disimpan', 'err'); }
+    finally { setBusy(false); }
+  }
   const [open, setOpen] = useState<string | null>(null);
   const orders = useLiveQuery(() => db.orders.toArray(), []) || [];
   const payments = useLiveQuery(() => db.payments.toArray(), []) || [];
@@ -32,27 +48,28 @@ export default function Riwayat() {
   const list = useMemo(() => {
     const now = new Date();
     const s = q.trim().toLowerCase();
-    let xs = orders.filter((o) => !s || o.no.toLowerCase().includes(s) || (o.customer_name || '').toLowerCase().includes(s) || (o.customer_phone || '').includes(s));
+    let xs = orders.filter(o => filter === 'hidden' ? owner && o.history_hidden : !o.history_hidden)
+      .filter((o) => !s || o.no.toLowerCase().includes(s) || (o.customer_name || '').toLowerCase().includes(s) || (o.customer_phone || '').includes(s));
     if (filter === 'hari') xs = xs.filter((o) => (o.created_at || '') >= startOfDay(now).toISOString());
     if (filter === 'jadwal') xs = xs.filter((o) => !o.void && o.fulfillment !== 'sekarang' && !['selesai', 'batal'].includes(o.production_status)).sort((a, b) => (a.due_at || '').localeCompare(b.due_at || ''));
     if (filter === 'piutang') xs = xs.filter((o) => !o.void && (paid.get(o.id) || 0) < o.total);
     if (filter === '30') xs = xs.filter((o) => (o.created_at || '') >= addDays(startOfDay(now), -30).toISOString());
     if (filter !== 'jadwal') xs.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
     return xs.slice(0, 300);
-  }, [orders, filter, q, paid]);
+  }, [orders, filter, q, paid, owner]);
   const sel = orders.find((o) => o.id === open);
 
   return (
     <div className="page">
       <div className="toolbar">
-        <Seg value={filter} onChange={setFilter} options={[{ value: 'hari', label: 'Hari ini' }, { value: '30', label: '30 hari' }, { value: 'jadwal', label: 'Deadline' }, ...(money ? [{ value: 'piutang' as Filter, label: 'Belum lunas' }] : [])]} />
+        <Seg value={filter} onChange={setFilter} options={[{ value: 'hari', label: 'Hari ini' }, { value: '30', label: '30 hari' }, { value: 'jadwal', label: 'Deadline' }, ...(money ? [{ value: 'piutang' as Filter, label: 'Belum lunas' }] : []), ...(owner ? [{ value: 'hidden' as Filter, label: 'Dihapus' }] : [])]} />
         <input className="grow" placeholder="Cari no / nama / HP" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
-      <div className="table" style={{ ['--cols' as string]: '150px minmax(0,1fr) 170px 150px 110px 44px', ['--cols-sm' as string]: 'minmax(96px,auto) minmax(0,1fr) auto 40px' }}>
+      <div className="table" style={{ ['--cols' as string]: 'minmax(110px, .8fr) minmax(0,2fr) 135px 125px 104px ' + (owner ? '94px' : '44px'), ['--cols-sm' as string]: 'minmax(96px,auto) minmax(0,1fr) auto 40px' }}>
         {list.map((o) => {
           const pd = paid.get(o.id) || 0;
           return (
-            <div key={o.id} role="button" tabIndex={0} className={`trow click ${o.void ? 'void' : ''}`} onClick={() => setOpen(o.id)} onKeyDown={(e) => e.key === 'Enter' && setOpen(o.id)} data-testid="order-row">
+            <div key={o.id} role="button" tabIndex={0} className={`trow click ${o.void ? 'void' : ''}`} onClick={() => setOpen(o.id)} onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && setOpen(o.id)} data-testid="order-row">
               <div><b>{o.no}</b><div className="muted">{fmtShort(o.created_at)}</div></div>
               <div className="grow">{o.customer_name || 'Umum'}<div className="muted">{o.items.map((i) => `${i.qty}× ${i.name}`).join(', ')}</div></div>
               <div className="hide-sm">{o.fulfillment === 'sekarang' ? <span className="muted">ready</span> : <span>{o.fulfillment === 'antar' ? 'Antar' : 'Ambil'} {fmtShort(o.due_at)}</span>}</div>
@@ -60,15 +77,33 @@ export default function Riwayat() {
                 ? <div className="right"><b>{rp(o.total)}</b><div>{o.void ? <Badge tone="red">Batal</Badge> : payBadge(paymentStatus(o.total, pd))}</div></div>
                 : <div className="right">{o.void ? <Badge tone="red">Batal</Badge> : prodBadge(o.production_status)}<div className="muted small">{o.florist || 'belum ditunjuk'}</div></div>}
               <div className="hide-sm">{prodBadge(o.production_status)}</div>
+              <div className="history-tools">
               <button className="icon-btn" title={money ? 'Cetak ulang struk' : 'Cetak ulang tiket produksi'} aria-label={`${money ? 'Cetak ulang struk' : 'Cetak ulang tiket produksi'} ${o.no}`} data-testid="reprint"
                 onClick={async (e) => { e.stopPropagation(); const r = await printOrder(o, [money ? 'kasir' : 'produksi'], { copyLabel: money ? 'CETAK ULANG' : undefined }); toast(r[0].ok ? `${money ? 'Struk' : 'Tiket'} ${o.no} dikirim ke printer` : `Gagal: ${r[0].error}`, r[0].ok ? 'ok' : 'err'); }}>
                 <Icon name="print" />
               </button>
+              {owner && <button className={`icon-btn ${o.history_hidden ? 'ok' : 'red'}`} data-testid="history-action"
+                title={o.history_hidden ? 'Pulihkan' : 'Hapus dari riwayat'}
+                aria-label={(o.history_hidden ? 'Pulihkan ' : 'Hapus dari riwayat ') + o.no}
+                onClick={e => { e.stopPropagation(); confirmOrder(o); }}>
+                <Icon name={o.history_hidden ? 'riwayat' : 'trash'} />
+              </button>}
+              </div>
             </div>
           );
         })}
         {!list.length && <Empty>Tidak ada transaksi.</Empty>}
       </div>
+      {owner && confirming && <Modal title={confirming.history_hidden ? 'Pulihkan riwayat?' : 'Hapus dari riwayat?'}
+        onClose={() => !busy && confirmOrder(null)}
+        footer={<><button className="btn" disabled={busy} onClick={() => confirmOrder(null)}>Batal</button>
+          <button disabled={busy} data-testid="history-confirm" className={`btn grow ${confirming.history_hidden ? 'primary' : 'danger'}`} onClick={changeHistory}>{confirming.history_hidden ? 'Pulihkan' : 'Hapus dari riwayat'}</button></>}>
+        <div className="stack">
+          <b>{confirming.no} · {confirming.customer_name || 'Umum'} · {rp(confirming.total)}</b>
+          <span>{confirming.history_hidden ? 'Transaksi akan muncul kembali sesuai tanggal aslinya.' : 'Transaksi disembunyikan dari Riwayat di semua perangkat. Owner bisa memulihkannya di tab Dihapus.'}</span>
+          <span className="muted">Pembayaran, laporan, stok, dan produksi tetap sama.</span>
+        </div>
+      </Modal>}
       {sel && (money ? <RiwayatDetail order={sel} onClose={() => setOpen(null)} /> : <RiwayatProduksi order={sel} onClose={() => setOpen(null)} />)}
     </div>
   );

@@ -126,6 +126,7 @@ export type Fulfillment = 'sekarang' | 'ambil' | 'antar';
 export type ProductionStatus = 'antri' | 'dirangkai' | 'siap' | 'selesai' | 'batal';
 
 export interface Order extends Base {
+  history_hidden?: boolean; // Hanya visibilitas Riwayat, tidak membatalkan penjualan
   no: string;
   outlet_id: string;
   device_id?: string;
