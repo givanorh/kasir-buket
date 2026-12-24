@@ -5,7 +5,7 @@
 // SKU dan menjadikannya thumbnail kartu grup.
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { baseLabel, cascade, catalogItem, groupThumb, isPembeda, levelsOf, skuKey, optionLabel, PECAHAN, photoHolder, photoOf, priceItem, RENTAL, visibleParts, type CatalogProduct, type Choice } from '../lib/catalog';
+import { baseLabel, cascade, catalogItem, groupThumb, isPembeda, kasirAddons, levelsOf, skuKey, optionLabel, PECAHAN, photoHolder, photoOf, priceItem, RENTAL, visibleParts, type CatalogProduct, type Choice } from '../lib/catalog';
 import { num, rp } from '../lib/format';
 import { resizePhoto, setGroupThumb, setSkuPhoto } from '../lib/photo';
 import { toast } from './ui';
@@ -77,9 +77,10 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
           )}
         </div>
       </div>
-      {steps.map((s) => (s.options.length > 1 ? (
+      {steps.map((s) => (s.show ? (
         <div key={s.level} className="cfg-step">
-          <div className="chips small" role="group" aria-label={`Pilihan ${s.level + 1}`} data-testid={`cfg-level-${s.level}`}>
+          <div className="cfg-step-title">{s.title}</div>
+          <div className="chips small" role="group" aria-label={s.title} data-testid={`cfg-level-${s.level}`}>
             {s.options.map((o) => (
               <button key={o.value} className={s.value === o.value ? 'on' : ''} onClick={() => pick(s.level, o.value)}>
                 {optionLabel(o.value, s.options)}<i>{num(o.min)}</i>
@@ -88,8 +89,19 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
           </div>
         </div>
       ) : null))}
+      {c && kasirAddons(c).length > 0 && (
+        <div className="cfg-step">
+          <div className="cfg-step-title">Tambahan (opsional)</div>
+          <div className="chips small" role="group" aria-label="Tambahan" data-testid="cfg-opsional">
+            {kasirAddons(c).map((a) => {
+              const on = !!ch.opsional?.includes(a.name);
+              return <button key={a.name} className={on ? 'on' : ''} aria-pressed={on} onClick={() => setCh({ ...ch, opsional: on ? ch.opsional!.filter((x) => x !== a.name) : [...(ch.opsional || []), a.name] })}>{on ? '✓' : '+'} {a.name}<i>{num(a.price)}</i></button>;
+            })}
+          </div>
+        </div>
+      )}
       {product && c && priced && (
-        <div className="stack">
+        <div className="stack cfg-step">
           <div className="cfg-name" data-testid="cfg-name">{product.name}</div>
           {/* Harga = harga dasar daftar harga. Tambahan (plastik, kartu, pita, bunga, dll) dipilih di checkout. */}
           {c.uang && (

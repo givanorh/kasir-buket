@@ -428,6 +428,13 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 - **Potongan item** dan **HPP (Harga Pokok Penjualan)** di jendela Ubah item / Item custom hanya tampil untuk owner.
 - **Tiket perangkai tercetak dua kali**: saat v1.20 pertama dibuka, jumlah salinan tiket di perangkat itu dikembalikan ke 1. Pengaturannya ada di Pengaturan › Printer › Jumlah salinan. Layar Transaksi tersimpan menulis jumlah salinan bila lebih dari 1.
 
+## 8u. Fitur Versi 1.21 (bentuk Biasa/Kriwil, edelweiss per ukuran)
+
+- **Pemilih varian** di Kasir kini berjudul dan dipisah garis: Bentuk buket › Jenis buket › Jumlah tangkai (atau Jumlah lembar uang) › Tambahan.
+- **Round Bouquet Cello** punya dua bentuk: **Biasa** dan **Kriwil**. Harga Kriwil baru tersedia untuk Satin (5 sampai 50 tangkai). Menambah jenis lain: Produk › ＋ Produk › Varian = Kriwil, Pilihan lanjutan = jenisnya (mis. Bunga).
+- **Edelweiss** adalah tambahan opsional khusus Satin di Round Bouquet Cello, harganya mengikuti ukuran buket: ketuk **+ Edelweiss** di pemilih varian. Mengubah harga atau modalnya: Produk › pilih varian › Biaya tambahan, sewa & katalog pelanggan › Add-on opsional. Centang **Bisa dipilih di Kasir** agar add-on lain ikut tampil.
+- Di template Excel, bentuk ditulis pada kolom Varian (`Kriwil > Satin`) dan penanda add-on ditulis `Edelweiss=50000 [kasir, modal 15000]`. HPP (Harga Pokok Penjualan) yang sudah diisi ikut pindah saat impor versi baru.
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.

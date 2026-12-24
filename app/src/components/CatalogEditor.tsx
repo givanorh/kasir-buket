@@ -43,6 +43,10 @@ function AddonRows({ title, kind, rows, names, priceOf, onChange, hint }: {
             onChange={(name) => set(i, { name, ...(priceOf(name) !== undefined && !r.price ? { price: priceOf(name)! } : {}) })} />
           <Field label="Harga"><MoneyInput value={r.price} onChange={(price) => set(i, { price })} ariaLabel={`Harga ${r.name || 'add-on'}`} /></Field>
           <button type="button" className="icon-btn" onClick={() => onChange(rows.filter((_, j) => j !== i))} aria-label={`Hapus add-on ${r.name}`}><Icon name="close" size={16} /></button>
+          {kind === 'opsional' && <div className="addon-kasir">
+            <label className="check"><input type="checkbox" checked={!!r.kasir} onChange={(e) => set(i, { kasir: e.target.checked })} data-testid={`pf-opsional-kasir-${i}`} /> Bisa dipilih di Kasir</label>
+            {r.kasir && <label className="check">Modal <MoneyInput value={r.cost || 0} onChange={(cost) => set(i, { cost })} ariaLabel={`Modal ${r.name || 'add-on'}`} /></label>}
+          </div>}
         </div>
       ))}
       <button type="button" className="btn small ghost" style={{ alignSelf: 'flex-start' }} onClick={() => onChange([...rows, { name: '', price: 0 }])} data-testid={`pf-${kind}-tambah`}>＋ Add-on {kind}</button>
@@ -93,7 +97,7 @@ export function CatalogEditor({ draft, setDraft, products, catalog }: { draft: C
       <details className="cash-choice" data-testid="pf-advanced" open={!!draft.wajib.length || !!draft.opsional.length || !!draft.plastik || !!draft.sewa}>
       <summary>Biaya tambahan, sewa & katalog pelanggan</summary>
       <AddonRows title="Add-on wajib" kind="wajib" hint={pembeda || !draft.wajib.length ? 'pembeda varian kembar, mis. tanpa/dengan Lace' : 'tidak ditagih: masukkan ke Harga dasar, atau buat varian kembar tanpa add-on ini'} rows={draft.wajib} names={names} priceOf={priceOf} onChange={(wajib) => up({ wajib })} />
-      <AddonRows title="Add-on opsional" kind="opsional" hint="khusus halaman pelanggan" rows={draft.opsional} names={names} priceOf={priceOf} onChange={(opsional) => up({ opsional })} />
+      <AddonRows title="Add-on opsional" kind="opsional" hint="halaman pelanggan; centang bila juga dipilih di Kasir" rows={draft.opsional} names={names} priceOf={priceOf} onChange={(opsional) => up({ opsional })} />
       <div className="cols">
         <Field label="Plastik di halaman pelanggan" hint={`Gratis & tidak ditulis bila harga dasar ≤ ${num(PLASTIK_FREE_MAX)}`}><MoneyInput value={draft.plastik} onChange={(plastik) => up({ plastik })} ariaLabel="Harga plastik" /></Field>
         <div className="stack" style={{ gap: 6, justifyContent: 'center' }}>

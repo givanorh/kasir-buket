@@ -27,6 +27,7 @@ const SYN: [RegExp, string][] = [
   [/\b(selempang|sash)\b/g, 'selempang'],
   [/\b(cutting|cuting)\b/g, 'cutting'],
   [/\bal maksum\b/g, 'almaksum'],
+  [/\b(kriwil|keriwil|kriwel|keriting|kriting)\b/g, 'kriwil'],
 ];
 
 const STOP = new Set(['buket', 'bouquet', 'bucket', 'mau', 'pesan', 'ingin', 'saya', 'yang', 'pakai', 'dengan', 'dan', 'plus', 'tambah', 'isi', 'ya', 'kak', 'min', 'satu', 'buah', 'bunga', 'tolong', 'bisa', 'kah', 'harga', 'berapa', 'untuk']);
@@ -62,6 +63,7 @@ export interface Parsed {
 /** Pilihan pembeda pertama di antara kandidat (urut tingkat). */
 export function nextQuestion(cands: CatalogProduct[]): { level: number; options: string[] } | undefined {
   if (cands.length < 2) return undefined;
+  cands = [...cands].sort((a, b) => (a.catalog!.row ?? 0) - (b.catalog!.row ?? 0)); // urutan pilihan = urutan daftar harga
   const groups = [...new Set(cands.map((p) => p.catalog!.group))];
   if (groups.length > 1) return { level: -1, options: groups };
   const depth = Math.max(...cands.map((p) => levelsOf(p).length));

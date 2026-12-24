@@ -24,7 +24,7 @@ import { createEventSync, KINDS as EV_KINDS } from './evsync.js';
 import { createLogger } from './log.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '1.20.0';
+export const VERSION = '1.21.0';
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const ROLES = ['owner', 'kasir', 'perangkai'];
@@ -1024,7 +1024,8 @@ export function createServer(opts = {}) {
     const nowIso = now();
     const products = q.listRec.all('products').map((r) => ({ id: r.id, ...JSON.parse(r.data) }))
       .filter((p) => p.catalog && p.public !== false && p.active !== false && !p.deleted && (!p.valid_from || nowIso >= p.valid_from) && (!p.valid_until || nowIso < p.valid_until))
-      .map((p) => ({ id: p.id, name: p.name, price: p.price, catalog: p.catalog }));
+      // modal add-on (v1.21) tidak boleh ikut ke halaman publik
+      .map((p) => ({ id: p.id, name: p.name, price: p.price, catalog: { ...p.catalog, opsional: (p.catalog.opsional || []).map(({ cost, ...a }) => a) } }));
     const outlets = q.listRec.all('outlets').map((r) => ({ id: r.id, ...JSON.parse(r.data) }))
       .filter((o) => o.active !== false && !o.deleted)
       .map((o) => ({ id: o.id, name: o.name, address: o.address || '', wa: o.wa || o.phone || '' }));

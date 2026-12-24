@@ -998,6 +998,7 @@ try {
   const cfg = A.getByTestId('configurator');
   await cfg.getByTestId('cfg-level-0').getByRole('button', { name: /^Bunga/ }).click();
   await cfg.getByTestId('cfg-level-1').getByRole('button', { name: /^20 tangkai/ }).click();
+  assert((await cfg.locator('.cfg-step-title').allTextContents()).join('|') === 'Jenis buket|Jumlah tangkai', 'v1.21: pemilih varian berjudul Jenis buket dan Jumlah tangkai, dipisah garis');
   assert((await cfg.getByTestId('cfg-opsional').count()) === 0 && (await cfg.getByTestId('cfg-wajib').count()) === 0 && (await cfg.getByTestId('cfg-harga').textContent()).includes('250.000') && !/Plastik|Edelweiss/.test(await cfg.getByTestId('cfg-rincian').textContent()),
     'v1.19: pemilih varian tanpa tombol add-on wajib/opsional/plastik; Round Bouquet Bunga 20 tangkai = Rp 250.000');
   await A.screenshot({ path: path.join(SHOTS, '29-pemilih-varian.png') });

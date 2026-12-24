@@ -755,6 +755,8 @@ button.trow:hover, .trow.click:hover { background: #faf9fa }
 .cfg { display: flex; flex-direction: column; gap: 10px }
 .cfg-head { display: flex; flex-direction: column; gap: 2px }
 .cfg .chips button i { font-style: normal; font-weight: 500; opacity: .65; margin-left: 6px; font-size: .92em }
+.cfg-step + .cfg-step { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 2px }
+.cfg-step-title { font-size: 12.5px; font-weight: 700; color: var(--ink-2); margin-bottom: 7px }
 .cfg-name { font-weight: 700 }
 .cfg-sum { margin: 0 }
 .cfg .btns { display: flex; gap: 8px }
@@ -811,6 +813,9 @@ button.trow:hover, .trow.click:hover { background: #faf9fa }
 .combo input { flex: 1; min-width: 0 }
 .addon-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 8px; align-items: end }
 .addon-row .icon-btn { margin-bottom: 6px }
+.addon-kasir { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center }
+.addon-kasir .check:nth-child(2) { flex: 1; min-width: 190px; max-width: 280px }
+.addon-kasir .check > :last-child:not(input[type=checkbox]) { flex: 1; min-width: 0 }
 .cat-editor { gap: 12px }
 .photo.ig { width: 112px; height: 140px }
 @media (max-width: 760px) { .cat-editor .cols3 { grid-template-columns: 1fr 1fr } }
