@@ -25,7 +25,7 @@ import { createEventSync, KINDS as EV_KINDS } from './evsync.js';
 import { createLogger } from './log.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '1.24.0';
+export const VERSION = '1.24.1';
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const ROLES = ['owner', 'kasir', 'perangkai'];
@@ -131,6 +131,7 @@ export function createServer(opts = {}) {
       ON CONFLICT(c, id) DO UPDATE SET data = excluded.data, seq = excluded.seq, del = excluded.del,
       updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
     pull: db.prepare('SELECT c, id, data, seq, del FROM records WHERE seq > ? ORDER BY seq LIMIT ?'),
+    pullOnly: db.prepare('SELECT c, id, data, seq, del FROM records WHERE seq > ? AND c IN (SELECT value FROM json_each(?)) ORDER BY seq LIMIT ?'),
     countUsers: db.prepare('SELECT COUNT(*) AS n FROM users'),
     userByName: db.prepare('SELECT * FROM users WHERE username = ?'),
     userById: db.prepare('SELECT * FROM users WHERE id = ?'),
@@ -706,11 +707,13 @@ export function createServer(opts = {}) {
   function handlePull(url, user) {
     const since = Math.max(0, Number(url.searchParams.get('since') || 0));
     const limit = Math.min(2000, Math.max(1, Number(url.searchParams.get('limit') || 500)));
-    const rows = q.pull.all(since, limit);
+    // v1.24.1: ?c=products,settings,... = hanya koleksi itu (sinkron pertama menarik katalog sebelum riwayat transaksi)
+    const only = (url.searchParams.get('c') || '').split(',').filter((c) => /^[a-z_]{2,30}$/.test(c));
+    const rows = only.length ? q.pullOnly.all(since, JSON.stringify(only), limit) : q.pull.all(since, limit);
     const canRead = (c) => !RULES[c]?.read || RULES[c].read.includes(user.role);
     const changes = rows.filter((r) => canRead(r.c)).map((r) => ({ c: r.c, id: r.id, seq: r.seq, del: !!r.del, data: JSON.parse(r.data) }));
     const cursor = rows.length ? rows[rows.length - 1].seq : since; // kursor tetap maju walau baris disaring
-    return { changes, cursor, more: rows.length === limit, head: store.state.seq, instanceId: store.instanceId, serverTime: now() };
+    return { changes, cursor, more: rows.length === limit, head: store.state.seq, instanceId: store.instanceId, serverTime: now(), ...(only.length ? { only } : {}) };
   }
 
   /** Pesanan lunas: Σ pembayaran sah ≥ total dan belum dibatalkan. */

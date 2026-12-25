@@ -449,6 +449,12 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 - Foto dipotong otomatis ke rasio 4:5 dan disimpan di aplikasi, jadi tetap tampil walau postingannya dihapus.
 - Akun Instagram harus publik. Bila Instagram menolak permintaan server, simpan fotonya lalu pakai Upload file. Pakai foto milik toko atau yang sudah diizinkan pemiliknya.
 
+## 8x. Perbaikan Versi 1.24.1 (sinkron pertama, varian yang ditambahkan ulang)
+- Perangkat baru menarik katalog, pengaturan, pelanggan, dan shift lebih dulu, jadi kasir bisa mulai berjualan dalam hitungan detik. Riwayat transaksi menyusul di latar belakang.
+- Tanda di kanan atas menampilkan persentase selama riwayat ditarik, misalnya **Menyinkron 45%**.
+- Bila internet mati di tengah unduhan, aplikasi mencoba lagi sendiri dan melanjutkan dari halaman terakhir. Tidak perlu memuat ulang halaman.
+- Varian yang pernah dihapus tampil lagi bila ditambahkan ulang dengan isi yang sama.
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.

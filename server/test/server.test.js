@@ -78,6 +78,16 @@ test('owner membuat staf; staf tersalin ke koleksi staff', async () => {
   assert.equal(pull.body.changes.filter((c) => c.c === 'staff').length, 3);
 });
 
+test('pull per koleksi (v1.24.1): hanya koleksi yang diminta, izin baca tetap berlaku', async () => {
+  const r = (await json('GET', '/api/sync/pull?since=0&c=outlets,staff,costs,..%2Fx', null, kasir)).body;
+  assert.deepEqual([...new Set(r.changes.map((x) => x.c))].sort(), ['outlets', 'staff']);
+  assert.deepEqual(r.only, ['outlets', 'staff', 'costs']);
+  assert.equal(r.more, false);
+  const all = (await json('GET', '/api/sync/pull?since=0', null, kasir)).body;
+  assert.equal(all.only, undefined);
+  assert.ok(all.changes.some((x) => x.c === 'settings'));
+});
+
 test('push/pull: merge per kolom, nomor urut naik, izin per peran', async () => {
   const head0 = (await json('GET', '/api/sync/pull?since=0&limit=1', null, owner)).body.head;
   let r = await json('POST', '/api/sync/push', { changes: [{ c: 'products', id: 'p-001', patch: { name: 'Buket Mawar', price: 150000 } }] }, kasir);

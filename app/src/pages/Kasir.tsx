@@ -25,6 +25,7 @@ import { bestSellers, DEFAULT_FILTERS, filterHit, groupThumb, groupsOf, isSellab
 import { cashIssue, cashOptions } from '../lib/tender';
 import { FloristPicker, PaymentMethods } from '../components/CashierChoices';
 import { Configurator } from '../components/Configurator';
+import { useSyncStatus } from '../lib/sync';
 
 // v1.17: asal titik antar (pin tepat / perkiraan dari alamat) dan alasan ORS gagal, ditampilkan ke kasir
 type GeoMeta = { pointSource?: PointSource; label?: string; orsError?: string };
@@ -32,6 +33,13 @@ type GeoState = GeoMeta & { point: LatLng | null; km: number; source: 'ors' | 'o
 const g2 = (km: number) => km.toLocaleString('id-ID', { maximumFractionDigits: 1 });
 
 const TINTS = ['#f3dfe6', '#e3ece5', '#efe6dc', '#e2e6f1', '#ece3f0', '#f2ecd8'];
+
+/** Katalog kosong: bedakan "data toko masih dimuat" (perangkat baru) dari "memang belum ada produk". */
+function NoProducts() {
+  const st = useSyncStatus();
+  if (st.lastSync) return <>Belum ada produk. Tambahkan di menu Produk, atau pakai Item custom di panel Keranjang.</>;
+  return <>{st.online && !st.error ? 'Memuat data toko dari server…' : 'Data toko belum termuat. Periksa koneksi internet, aplikasi mencoba lagi otomatis.'}</>;
+}
 
 export interface EngageResult { reviewDiscount: number; reviewTier?: string; survey: Record<string, string> }
 
@@ -301,7 +309,7 @@ export default function Kasir() {
               </div>
             );
           })}
-          {!list.length && !groupCards.length && <div className="empty">{activeF ? (activeF.kind === 'terlaris' ? 'Belum ada penjualan pada periode ini.' : 'Tidak ada produk yang cocok dengan filter ini.') : 'Belum ada produk. Tambahkan di menu Produk, atau pakai Item custom di panel Keranjang.'}</div>}
+          {!list.length && !groupCards.length && <div className="empty">{activeF ? (activeF.kind === 'terlaris' ? 'Belum ada penjualan pada periode ini.' : 'Tidak ada produk yang cocok dengan filter ini.') : <NoProducts />}</div>}
         </div>
       </div>
 

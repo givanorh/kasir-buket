@@ -245,11 +245,12 @@ function ProductForm({ p, seed, variantOf, products, categories, onClose }: { p:
       const { photo } = f;
       const photoChanged = photo !== p.photo;
       const writes: { c: 'products' | 'categories'; id: string; patch: Record<string, unknown> }[] = [];
-      if (!categories.some((c) => c.id === built.category.id && !c.deleted)) writes.push({ c: 'categories', id: built.category.id, patch: { name: built.category.name, sort: 100 + categories.length } });
+      if (!categories.some((c) => c.id === built.category.id && !c.deleted)) writes.push({ c: 'categories', id: built.category.id, patch: { name: built.category.name, sort: 100 + categories.length, deleted: false } });
       writes.push({ c: 'products', id: built.id, patch: {
         ...built.product, composition, name: shownName.trim() || built.product.name, sku: f.sku || undefined, cost: f.cost || 0, active: f.active !== false, category_id: built.category.id,
         track_stock: !!f.track_stock, min_stock: f.min_stock || 0,
-        ...(built.isNew ? { valid_from: null, valid_until: null, created_at: now } : {}),
+        // ID varian dibentuk dari isinya: menambah lagi varian yang pernah dihapus harus mencabut tanda hapus lama
+        ...(built.isNew ? { deleted: false, valid_from: null, valid_until: null, created_at: now } : {}),
         ...(!cat?.uang && photoChanged && photo ? { photo } : {}),
       } });
       await saveMany(writes);
@@ -419,8 +420,8 @@ function PriceListImport({ products, onClose }: { products: Product[]; onClose: 
     try {
       const now = new Date().toISOString();
       const writes = [
-        ...plan.categories.map((c) => ({ c: 'categories' as const, id: c.id, patch: { name: c.name, sort: c.sort } })),
-        ...carryOver(plan.products as (typeof plan.products[number] & { photo?: string; description?: string })[], products as CatalogProduct[]).map(({ id, ...p }) => ({ c: 'products' as const, id, patch: { ...p, valid_from: fromIso > now ? fromIso : null, valid_until: null } })),
+        ...plan.categories.map((c) => ({ c: 'categories' as const, id: c.id, patch: { name: c.name, sort: c.sort, deleted: false } })),
+        ...carryOver(plan.products as (typeof plan.products[number] & { photo?: string; description?: string })[], products as CatalogProduct[]).map(({ id, ...p }) => ({ c: 'products' as const, id, patch: { ...p, deleted: false, valid_from: fromIso > now ? fromIso : null, valid_until: null } })),
         ...(archive ? toArchive.map((p) => ({ c: 'products' as const, id: p.id, patch: { valid_until: fromIso } })) : []),
       ];
       await saveMany(writes);

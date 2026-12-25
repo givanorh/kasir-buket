@@ -67,13 +67,33 @@ export class ApiError extends Error {
 }
 
 
-/** Panggil API server. Melempar ApiError (status 0 = jaringan/server tidak terjangkau). */
+/** Baca isi balasan sambil memperpanjang batas waktu setiap ada data masuk. */
+async function readText(res: Response, alive: () => void): Promise<string> {
+  const reader = res.body?.getReader?.();
+  if (!reader) return res.text();
+  const dec = new TextDecoder();
+  let out = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return out + dec.decode();
+    alive();
+    out += dec.decode(value, { stream: true });
+  }
+}
+
+/**
+ * Panggil API server. Melempar ApiError (status 0 = jaringan/server tidak terjangkau).
+ * v1.24.1: `timeout` = lama tanpa data masuk, berlaku sampai isi balasan selesai dibaca. Sebelumnya batas waktu berhenti
+ * saat kepala balasan tiba, sehingga sambungan yang mati di tengah unduhan membuat sinkron menggantung selamanya.
+ */
 export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; timeout?: number } = {}): Promise<T> {
   const base = session.serverUrl.replace(/\/+$/, '');
   if (!base) throw new ApiError(0, 'Alamat server belum diisi');
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), opts.timeout ?? 20000);
-  let res: Response;
+  let t: ReturnType<typeof setTimeout>;
+  const alive = () => { clearTimeout(t); t = setTimeout(() => ctrl.abort(), opts.timeout ?? 20000); };
+  alive();
+  let res: Response, text: string;
   try {
     res = await fetch(base + path, {
       method: opts.method || (opts.body ? 'POST' : 'GET'),
@@ -83,12 +103,13 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
       body: opts.body ? JSON.stringify(opts.body) : undefined,
       signal: ctrl.signal,
     });
+    alive();
+    text = await readText(res, alive);
   } catch {
     throw new ApiError(0, 'Server tidak terjangkau. Periksa koneksi internet.');
   } finally {
-    clearTimeout(t);
+    clearTimeout(t!);
   }
-  const text = await res.text().catch(() => '');
   let data: any = null;
   try { data = text ? JSON.parse(text) : null; } catch { /* bukan JSON: balasan perantara */ }
   if (!res.ok) {

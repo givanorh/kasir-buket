@@ -7,24 +7,31 @@
 // Perubahan lokal yang belum terkirim (outbox) selalu diterapkan ulang di atas data server,
 // sehingga edit offline tidak tertimpa. Penggabungan per kolom (patch), bukan per rekaman.
 import { useSyncExternalStore } from 'react';
-import { db, getMeta, setMeta } from './db';
+import { db, getMeta, setMeta, type OutboxEntry } from './db';
 import { api, ApiError, applyDeviceRecord, applyStaffRecord, getSession, logout, updateSession } from './session';
-import { COLLECTIONS } from './types';
+import { COLLECTIONS, type Collection } from './types';
 import { fetchEvents } from './sse';
 
 export interface SyncStatus {
   online: boolean; syncing: boolean; pending: number; lastSync: number | null; error: string | null; authError: boolean; cursor: number;
+  /** persen data yang sudah ditarik saat sinkron besar (perangkat baru), null = tidak sedang menarik banyak data */ progress: number | null;
 }
+
+interface Change { c: string; id: string; seq: number; del: boolean; data: any }
+interface PullResult { changes: Change[]; cursor: number; more: boolean; head?: number; instanceId?: string; only?: string[] }
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const PUSH_BATCH = 200;
 const PULL_LIMIT = 1000;
+/** Riwayat (ribuan rekaman) dan antrean cetak (merujuk pesanan) ditarik terakhir; sisanya dibutuhkan layar Kasir untuk mulai berjualan. */
+const LATER: Collection[] = ['orders', 'payments', 'purchases', 'print_jobs'];
+const CORE = COLLECTIONS.filter((c) => !LATER.includes(c)).join(',');
 const POLL_MS = 30000;
 const SSE_ALIVE_MS = 70000; // dua denyut server terlewat = saluran SSE dianggap putus
 const IDLE_POLL_MS = 5 * 60 * 1000;
 
 class SyncEngine {
-  status: SyncStatus = { online: true, syncing: false, pending: 0, lastSync: null, error: null, authError: false, cursor: 0 };
+  status: SyncStatus = { online: true, syncing: false, pending: 0, lastSync: null, error: null, authError: false, cursor: 0, progress: null };
   private listeners = new Set<() => void>();
   private running = false;
   private again = false;
@@ -153,7 +160,7 @@ class SyncEngine {
       }
     } finally {
       this.running = false;
-      this.set({ syncing: false });
+      this.set({ syncing: false, progress: null });
     }
   }
 
@@ -184,10 +191,10 @@ class SyncEngine {
     const role = getSession().user?.role || '';
     if ((await getMeta<string>('pull_role', role)) !== role && cursor > 0) cursor = 0;
     await setMeta('pull_role', role);
+    if (cursor === 0) await this.pullCore();
+    const from = cursor;
     for (;;) {
-      const res = await api<{ changes: { c: string; id: string; seq: number; del: boolean; data: any }[]; cursor: number; more: boolean; head?: number; instanceId?: string }>(
-        `/api/sync/pull?since=${cursor}&limit=${PULL_LIMIT}`, { timeout: 60000 },
-      );
+      const res = await api<PullResult>(`/api/sync/pull?since=${cursor}&limit=${PULL_LIMIT}`, { timeout: 60000 });
       // basis data server dipulihkan dari cadangan lama (nomor urut mundur): tarik ulang dari awal
       if (typeof res.head === 'number' && res.head < cursor) {
         cursor = 0;
@@ -199,31 +206,57 @@ class SyncEngine {
         await updateSession({ serverInstance: res.instanceId });
         if (cursor > 0) { cursor = 0; await setMeta('cursor', 0); continue; }
       }
-      if (res.changes.length) {
-        const tables = [db.outbox, db.meta, ...COLLECTIONS.map((c) => db.table(c))];
-        await db.transaction('rw', tables, async () => {
-          for (const ch of res.changes) {
-            if (!(COLLECTIONS as string[]).includes(ch.c)) continue;
-            const table = db.table(ch.c);
-            const pending = await db.outbox.where('[c+id]').equals([ch.c, ch.id]).sortBy('seq');
-            if (ch.del && !pending.length) { await table.delete(ch.id); continue; }
-            let data = ch.data;
-            for (const p of pending) data = { ...data, ...p.patch };
-            await table.put(data);
-          }
-          await setMeta('cursor', res.cursor);
-        });
-        // owner mengganti nama/kategori perangkat ini: kode nomor struk langsung ikut berubah
-        const mine = res.changes.filter((ch) => ch.c === 'devices' && !ch.del && ch.id === getSession().deviceId).pop();
-        if (mine) await applyDeviceRecord(mine.data);
-        // owner mengubah peran akun ini (mis. Perangkai → Admin + Perangkai): menu ikut berubah tanpa masuk ulang
-        const meRec = res.changes.filter((ch) => ch.c === 'staff' && !ch.del && ch.id === getSession().user?.id).pop();
-        if (meRec) await applyStaffRecord(meRec.data);
-      }
+      if (res.changes.length) await this.apply(res.changes, res.cursor);
       cursor = res.cursor;
-      this.set({ cursor });
+      const head = res.head || 0;
+      this.set({ cursor, progress: res.more && head > from ? Math.max(0, Math.min(99, Math.floor(((cursor - from) / (head - from)) * 100))) : null });
       if (!res.more) return;
     }
+  }
+
+  /**
+   * v1.24.1: perangkat baru menarik katalog, pengaturan, dan shift lebih dulu. Nomor urut produk biasanya paling akhir,
+   * jadi tanpa langkah ini layar Kasir kosong sampai seluruh riwayat transaksi selesai ditarik.
+   * Kursor tidak dimajukan: tarikan biasa sesudahnya tetap membaca semua rekaman dari awal.
+   */
+  private async pullCore() {
+    let since = 0;
+    for (;;) {
+      const res = await api<PullResult>(`/api/sync/pull?since=${since}&limit=${PULL_LIMIT}&c=${CORE}`, { timeout: 60000 });
+      if (!res.only) return; // server versi lama belum mengenal parameter c
+      if (res.changes.length) await this.apply(res.changes);
+      since = res.cursor;
+      if (!res.more) return;
+    }
+  }
+
+  /** Terapkan satu halaman perubahan server sekaligus (bulkPut), dengan perubahan lokal yang belum terkirim di atasnya. */
+  private async apply(changes: Change[], cursor?: number) {
+    const known = changes.filter((ch) => (COLLECTIONS as string[]).includes(ch.c));
+    const tables = [db.outbox, db.meta, ...COLLECTIONS.map((c) => db.table(c))];
+    await db.transaction('rw', tables, async () => {
+      const pending = new Map<string, OutboxEntry[]>();
+      for (const p of await db.outbox.orderBy('seq').toArray()) {
+        const k = `${p.c}/${p.id}`;
+        pending.set(k, [...(pending.get(k) || []), p]);
+      }
+      const puts = new Map<string, any[]>(), dels = new Map<string, string[]>();
+      const add = <T,>(m: Map<string, T[]>, c: string, v: T) => { const xs = m.get(c); if (xs) xs.push(v); else m.set(c, [v]); };
+      for (const ch of known) {
+        const mine = pending.get(`${ch.c}/${ch.id}`);
+        if (ch.del && !mine) add(dels, ch.c, ch.id);
+        else add(puts, ch.c, (mine || []).reduce((data, p) => ({ ...data, ...p.patch }), ch.data));
+      }
+      for (const [c, ids] of dels) await db.table(c).bulkDelete(ids);
+      for (const [c, rows] of puts) await db.table(c).bulkPut(rows);
+      if (cursor !== undefined) await setMeta('cursor', cursor);
+    });
+    // owner mengganti nama/kategori perangkat ini: kode nomor struk langsung ikut berubah
+    const mine = changes.filter((ch) => ch.c === 'devices' && !ch.del && ch.id === getSession().deviceId).pop();
+    if (mine) await applyDeviceRecord(mine.data);
+    // owner mengubah peran akun ini (mis. Perangkai → Admin + Perangkai): menu ikut berubah tanpa masuk ulang
+    const meRec = changes.filter((ch) => ch.c === 'staff' && !ch.del && ch.id === getSession().user?.id).pop();
+    if (meRec) await applyStaffRecord(meRec.data);
   }
 
   /**

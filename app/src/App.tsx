@@ -81,7 +81,7 @@ function SyncBadge() {
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 15000); return () => clearInterval(t); }, []);
   let cls = 'ok', text = 'Tersinkron';
   if (!st.online) { cls = 'off'; text = st.pending ? `Offline · ${st.pending} menunggu` : 'Offline'; }
-  else if (st.syncing || st.pending) { cls = 'busy'; text = st.pending ? `Menyinkron · ${st.pending}` : 'Menyinkron…'; }
+  else if (st.syncing || st.pending) { cls = 'busy'; text = st.pending ? `Menyinkron · ${st.pending}` : st.progress !== null ? `Menyinkron ${st.progress}%` : 'Menyinkron…'; }
   const ago = st.lastSync ? Math.round((Date.now() - st.lastSync) / 1000) : null;
   return (
     <button className={`sync ${cls}`} aria-label={text} title={st.error && cls !== 'ok' ? st.error : ago !== null ? `Sinkron terakhir ${ago} detik lalu` : 'Belum sinkron'} onClick={() => sync.run()} data-testid="sync-badge">

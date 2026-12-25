@@ -1026,6 +1026,18 @@ try {
   await A.getByTestId('btn-simpan-produk').click();
   await A.locator('.family.expanded .family-item').filter({hasText:'20 tangkai'}).filter({hasText:'90.000'}).waitFor();
   assert((await A.locator('.family.expanded .family-item').count()) === 2, 'v1.23: varian Jasa Rangkai 10 & 20 tangkai tampil di Hand Bouquet · Cello dan langsung terbuka');
+  // v1.24.1: varian yang dihapus lalu ditambahkan lagi dengan isi sama (ID sama) harus tampil kembali
+  const jr20 = A.locator('.family.expanded .family-item').filter({hasText:'20 tangkai'});
+  await jr20.click();
+  A.once('dialog', (d) => d.accept());
+  await A.getByRole('dialog', {name:'Ubah produk'}).getByRole('button', {name:'Hapus', exact:true}).click();
+  await jr20.waitFor({state:'detached'});
+  await A.getByTestId('add-size').click();
+  await A.getByTestId('pf-jumlah').fill('20');
+  await A.getByLabel('Harga dasar',{exact:true}).fill('95000');
+  await A.getByTestId('btn-simpan-produk').click();
+  await jr20.filter({hasText:'95.000'}).waitFor({timeout:8000}).catch(() => {});
+  assert(await jr20.filter({hasText:'95.000'}).count() === 1, 'v1.24.1: varian yang pernah dihapus tampil lagi setelah ditambahkan ulang');
   // v1.19: harga add-on toko diatur di halaman Produk
   await A.getByTestId('product-manage').click();
   await A.getByTestId('btn-harga-addon').click();
