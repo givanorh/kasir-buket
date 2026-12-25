@@ -7,7 +7,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { baseLabel, cascade, catalogItem, groupThumb, isPembeda, kasirAddons, levelsOf, skuKey, optionLabel, PECAHAN, photoHolder, photoOf, priceItem, RENTAL, visibleParts, type CatalogProduct, type Choice } from '../lib/catalog';
 import { num, rp } from '../lib/format';
-import { resizePhoto, setGroupThumb, setSkuPhoto } from '../lib/photo';
+import { setGroupThumb, setSkuPhoto } from '../lib/photo';
+import { PhotoSource } from './PhotoSource';
 import { Icon } from './icons';
 import { toast } from './ui';
 import type { OrderItem, Product } from '../lib/types';
@@ -47,6 +48,7 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
   const desc = (product as (CatalogProduct & { description?: string }) | null)?.description || c?.deskripsi || head?.deskripsi || '';
   const [busyPhoto, setBusyPhoto] = useState(false);
   const [zoom, setZoom] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false); // jendela Foto dari Instagram terbuka di atas pemilih varian
   useEffect(() => {
     const prev = document.activeElement;
     const dialog = document.querySelector<HTMLElement>('.variant-window');
@@ -55,7 +57,7 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
   }, []);
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
-      if (zoom) return;
+      if (zoom || picking) return;
       if (e.key === 'Escape') onCancel();
       if (e.key !== 'Tab') return;
       const buttons = [...document.querySelectorAll<HTMLElement>('.variant-window :is(button,input,select,textarea,summary):not(:disabled)')].filter(el => el.getClientRects().length);
@@ -65,12 +67,12 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
     };
     window.addEventListener('keydown', handle);
     return () => window.removeEventListener('keydown', handle);
-  }, [zoom, onCancel]);
-  async function upload(file?: File) {
-    if (!file || !product) return;
+  }, [zoom, picking, onCancel]);
+  async function savePhoto(data: string) {
+    if (!product) return;
     setBusyPhoto(true);
     try {
-      await setSkuPhoto(product as Product & CatalogProduct, items as (Product & CatalogProduct)[], await resizePhoto(file));
+      await setSkuPhoto(product as Product & CatalogProduct, items as (Product & CatalogProduct)[], data);
       toast(c?.uang ? `Foto disimpan untuk semua SKU ${c.varian}` : 'Foto varian disimpan');
     } catch (e) { toast((e as Error).message, 'err'); } finally { setBusyPhoto(false); }
   }
@@ -92,9 +94,7 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
           {desc && <span className="muted small" data-testid="cfg-deskripsi">{desc}</span>}
           {owner && product && (
             <details className="photo-tools"><summary>Kelola foto</summary><div className="cfg-owner">
-              <label className={`btn small ghost ${busyPhoto ? 'disabled' : ''}`} data-testid="cfg-ganti-foto">{own ? 'Ganti foto' : 'Tambah foto'}
-                <input type="file" accept="image/*" hidden onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
-              </label>
+              <div data-testid="cfg-ganti-foto"><PhotoSource has={!!own} disabled={busyPhoto} onPhoto={savePhoto} onOpen={setPicking} /></div>
               {own && (isThumb
                 ? <span className="muted small" data-testid="cfg-thumb-aktif">Thumbnail grup</span>
                 : <button className="btn small ghost" onClick={async () => { await setGroupThumb(head!.group, holder!.id); toast('Foto ini menjadi thumbnail kartu grup'); }} data-testid="cfg-jadikan-thumb">Jadikan foto thumbnail</button>)}

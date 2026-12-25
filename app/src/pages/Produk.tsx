@@ -8,7 +8,8 @@ import { Icon } from '../components/icons';
 import { fmtDate } from '../lib/format';
 import { buildCatalogProduct, carryOver, draftOf, isSellable, skuKey, type CatalogDraft, type CatalogInfo, parsePriceList, photoHolder, photoOf, groupThumb, unitLabel, PLASTIK_FREE_MAX, isPembeda, productsFromRows, skuPrice, TEMPLATE_GUIDE, templateGrid, type CatalogProduct, type PriceRow } from '../lib/catalog';
 import { parseXlsxGrid, parseCsv, writeXlsx } from '../lib/sheet';
-import { resizePhoto, setGroupThumb, setSkuPhoto } from '../lib/photo';
+import { setGroupThumb, setSkuPhoto } from '../lib/photo';
+import { PhotoSource } from '../components/PhotoSource';
 import { CompositionEditor } from '../components/CompositionEditor';
 import { CatalogEditor } from '../components/CatalogEditor';
 import { saveFile } from '../lib/share';
@@ -280,10 +281,10 @@ function ProductForm({ p, seed, variantOf, products, categories, onClose }: { p:
         </Field>}
         {!seed && !variantOf && <div className="photo-row product-photo">
           <div className="stack" style={{ gap: 6 }}>
-            <label className="photo ig" style={{ backgroundImage: shown ? `url(${shown})` : undefined }} data-testid="produk-foto">
+            <label htmlFor="produk-foto-file" className="photo ig" style={{ backgroundImage: shown ? `url(${shown})` : undefined }} data-testid="produk-foto">
               {!shown && 'Foto 4:5'}
-              <input type="file" accept="image/*" hidden onChange={async (e) => { const file = e.target.files?.[0]; if (file) setF({ ...f, photo: await resizePhoto(file) }); e.target.value = ''; }} />
             </label>
+            <PhotoSource inputId="produk-foto-file" has={!!shown} onPhoto={photo => setF(prev => ({ ...prev, photo }))} />
             {owner && cat && shown && p.id && (isThumb
               ? <span className="muted small" data-testid="thumb-aktif">Thumbnail grup</span>
               : <button type="button" className="btn small ghost" onClick={async () => { await setGroupThumb(cat.group, holder!.id); toast(`Foto ini menjadi thumbnail ${cat.group}`); }} data-testid="jadikan-thumb">Jadikan foto thumbnail</button>)}

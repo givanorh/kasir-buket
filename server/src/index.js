@@ -18,13 +18,14 @@ import { fileURLToPath } from 'node:url';
 import { openDb, backup, snapshot } from './db.js';
 import { hashPassword, verifyPassword, signToken, verifyToken, createLimiter, sealPassword, openPassword } from './auth.js';
 import { sendMail } from './smtp.js';
+import { createInstagram } from './instagram.js';
 import { expandMapsUrl, roadDistanceKm, orsDistanceKm, geocodeNear } from './geo.js';
 import { createNotifier } from './notify.js';
 import { createEventSync, KINDS as EV_KINDS } from './evsync.js';
 import { createLogger } from './log.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '1.23.0';
+export const VERSION = '1.24.0';
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const ROLES = ['owner', 'kasir', 'perangkai'];
@@ -875,6 +876,8 @@ export function createServer(opts = {}) {
   }
 
   // ---------- v1.15: hapus transaksi massal (owner + sandi) ----------
+  const instagramPhoto = createInstagram(fetchFn);
+  const igLimiter = createLimiter(60, 10 * 60 * 1000); // per akun: 60 foto per 10 menit
   const purgeLimiter = createLimiter(5, 15 * 60 * 1000); // per akun: 5 sandi salah → kunci 15 menit
   const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
   const wibStart = (day) => new Date(`${day}T00:00:00+07:00`);
@@ -1101,6 +1104,13 @@ export function createServer(opts = {}) {
         return;
       }
       if (route === 'GET /api/app-update') return send(res, 200, { server: VERSION, ...(await latestRelease()) });
+      if (route === 'POST /api/photo/instagram') {
+        if (user.role === 'perangkai') throw new HttpError(403, 'Khusus owner dan kasir');
+        if (igLimiter.blocked(user.id)) throw new HttpError(429, 'Terlalu banyak permintaan foto. Coba lagi beberapa menit lagi.');
+        igLimiter.fail(user.id);
+        const b = await readJson(req, 16 * 1024);
+        try { return send(res, 200, await instagramPhoto(b.url, b.index)); } catch (e) { throw new HttpError(e.status || 502, e.status ? e.message : 'Foto Instagram gagal diambil'); }
+      }
       if (route === 'POST /api/geo/expand') {
         const b = await readJson(req);
         let r;

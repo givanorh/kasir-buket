@@ -265,6 +265,10 @@ body { background-image: none; background-color: #f7f6f7 }
 .product-edit>span:first-child {font-size:14px}
 .product-list .product-single .btn {margin-right:12px}
 .size-add {margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+.photo-source {display:flex;flex-direction:column;gap:6px}
+.photo-source .btn {justify-content:center}
+.cfg-owner .photo-source {flex-direction:row;flex-wrap:wrap}
+.ig-preview {width:min(100%,260px);aspect-ratio:4/5;object-fit:cover;border-radius:14px;justify-self:center;align-self:center;background:var(--line-2)}
 .addon-own {justify-content:space-between;text-align:left;font-weight:600}
 .size-context {background:var(--peony-soft);color:var(--plum);border-radius:14px;padding:14px}
 .product-extra>.stack {padding:10px 0 2px}

@@ -442,6 +442,13 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 - **Menambah varian**: Produk › ketuk jenisnya (mis. Hand Bouquet · Cello) › **Tambah varian** › isi nama varian, harga, isi per buket, dan satuan. Ukuran berikutnya: pilih varian itu › **Tambah ukuran**.
 - Di formulir varian, istilah add-on diganti: **Pembeda varian** (mis. tanpa/dengan Lace) dan **Tambahan khusus varian ini** (mis. edelweiss per ukuran). Kolom Excel tetap bernama Add-On Wajib dan Add-On Opsional.
 
+## 8w. Fitur Versi 1.24 (foto produk dari berkas atau Instagram)
+
+- Di Produk › pilih produk, di bawah kotak foto ada dua sumber: **Upload file** dan **Link Instagram**. Di Kasir, owner menemukannya di jendela Pilih varian › **Kelola foto**.
+- **Link Instagram**: di Instagram ketuk Bagikan › Salin tautan, tempel di aplikasi, ketuk **Ambil foto**, pilih fotonya bila postingan berisi beberapa foto, lalu **Pakai foto ini**. Di halaman Produk, ketuk **Simpan** setelahnya.
+- Foto dipotong otomatis ke rasio 4:5 dan disimpan di aplikasi, jadi tetap tampil walau postingannya dihapus.
+- Akun Instagram harus publik. Bila Instagram menolak permintaan server, simpan fotonya lalu pakai Upload file. Pakai foto milik toko atau yang sudah diizinkan pemiliknya.
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.

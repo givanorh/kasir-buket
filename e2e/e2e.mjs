@@ -1208,6 +1208,33 @@ try {
   await A.waitForFunction(() => /data:image\/jpeg/.test(document.querySelector('[data-testid=cfg-foto]')?.style.backgroundImage || ''));
   assert(true, 'owner mengunggah foto varian dari panel Kasir (diperkecil ke JPEG 480 px)');
   await cfg.locator('.photo-tools summary').click();
+  // v1.24: foto dari tautan Instagram (jawaban server ditiru: carousel 2 foto, lalu galat akun privat)
+  const igPng = [await mkPng('#3b6ea5'), await mkPng('#a53b6e')];
+  await A.route('**/api/photo/instagram', async (r) => {
+    const b = r.request().postDataJSON();
+    if (/privat/i.test(b.url)) return r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'Foto tidak terbaca. Pastikan tautannya benar dan akunnya publik.' }) });
+    const i = b.index ?? 0;
+    return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ count: 2, index: i, data: 'data:image/png;base64,' + igPng[i].toString('base64') }) });
+  });
+  const fotoLama = await A.getByTestId('cfg-foto').evaluate((e) => e.style.backgroundImage);
+  await cfg.getByTestId('foto-instagram').click();
+  const igD = A.getByRole('dialog', { name: 'Foto dari Instagram' });
+  await igD.getByTestId('ig-url').fill('https://www.instagram.com/p/privat1/');
+  await igD.getByTestId('ig-ambil').click();
+  await igD.getByTestId('ig-galat').filter({ hasText: 'publik' }).waitFor();
+  assert(await igD.getByTestId('ig-pakai').isDisabled(), 'v1.24: akun privat → pesan jelas, tombol pakai nonaktif');
+  await igD.getByTestId('ig-url').fill('https://www.instagram.com/p/AbC123x/');
+  await igD.getByTestId('ig-ambil').click();
+  await igD.getByRole('button', { name: 'Foto 2' }).click();
+  await igD.locator('button.on', { hasText: 'Foto 2' }).waitFor();
+  const dim = await igD.getByTestId('ig-preview').evaluate((e) => [e.naturalWidth, e.naturalHeight]);
+  assert(Math.abs(dim[0] / dim[1] - 0.8) < 0.01, `v1.24: pratinjau Instagram dipotong 4:5 (${dim.join(' × ')})`);
+  await A.screenshot({ path: path.join(SHOTS, 'foto-instagram.png') });
+  await igD.getByTestId('ig-pakai').click();
+  await igD.waitFor({ state: 'detached' });
+  await A.waitForFunction((lama) => { const x = document.querySelector('[data-testid=cfg-foto]')?.style.backgroundImage || ''; return /data:image\/jpeg/.test(x) && x !== lama; }, fotoLama);
+  assert(await cfg.isVisible(), 'v1.24: foto Instagram tersimpan sebagai foto varian, jendela pilih varian tetap terbuka');
+  await A.unroute('**/api/photo/instagram');
   await cfg.getByTestId('cfg-jadikan-thumb').click();
   await cfg.getByTestId('cfg-thumb-aktif').waitFor();
   const juteImg = A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).locator('.pimg');

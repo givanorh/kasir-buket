@@ -9,7 +9,7 @@ export const PHOTO_RATIO = 4 / 5;
 export const PHOTO_SIZE = { w: 800, h: 1000 };
 
 /** Potong tengah ke 4:5 lalu perkecil (tidak diperbesar) ke maks. 800 × 1000 px, JPEG. */
-export async function resizePhoto(file: File, quality = 0.8): Promise<string> {
+export async function resizePhoto(file: Blob, quality = 0.8): Promise<string> {
   const img = await createImageBitmap(file);
   const r = img.width / img.height;
   // area sumber 4:5 di tengah gambar
