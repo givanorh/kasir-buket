@@ -96,6 +96,8 @@ export interface Product extends Base {
   active?: boolean;
   catalog?: import('./catalog').CatalogInfo; // v1.12: produk dari daftar harga varian
   public?: boolean; // v1.12: tampil di halaman pemesanan pelanggan
+  tampil?: 'checkout' | 'katalog' | 'keduanya'; // v1.23: tempat add-on ditawarkan; kosong = katalog
+  unit?: string; // v1.23: satuan add-on, mis. lembar
   valid_from?: string | null; // v1.12: daftar harga berlaku mulai (ISO)
   valid_until?: string | null; // v1.12: diarsipkan mulai (ISO); histori transaksi tetap
 }

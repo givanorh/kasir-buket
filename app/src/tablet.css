@@ -264,7 +264,8 @@ body { background-image: none; background-color: #f7f6f7 }
 .product-edit {flex:1}
 .product-edit>span:first-child {font-size:14px}
 .product-list .product-single .btn {margin-right:12px}
-.size-add {margin-top:10px}
+.size-add {margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+.addon-own {justify-content:space-between;text-align:left;font-weight:600}
 .size-context {background:var(--peony-soft);color:var(--plum);border-radius:14px;padding:14px}
 .product-extra>.stack {padding:10px 0 2px}
 .history-tools {display:flex;gap:2px;justify-content:flex-end}

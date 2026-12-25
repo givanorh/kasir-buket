@@ -1,5 +1,5 @@
 // Add-on toko berlaku untuk semua cara pengambilan dan dihitung sekali per pesanan.
-import type { OrderItem } from './types';
+import type { OrderItem, Product } from './types';
 
 export type AddonKey =
   | 'edelweiss' | 'plastik' | 'kartu' | 'pita' | 'hologram' | 'mahkotaK' | 'mahkotaB' | 'glitter'
@@ -27,7 +27,7 @@ export const ADDON_FREE: Partial<Record<AddonKey, number>> = { kupu: 2 };
 /** Add-on bertingkat: harga lain bila harga dasar buket > batas (300.000; sama dengan aturan plastik). */
 export const ADDON_TIER_LIMIT = 300000;
 export const ADDON_TIER: Partial<Record<AddonKey, AddonKey>> = { tile: 'tileAtas' };
-/** Harga bawaan sesuai daftar toko; owner dapat mengubahnya di Produk › Harga add-on. */
+/** Harga bawaan sesuai daftar toko; owner dapat mengubahnya di Produk › Kelola › Add-on checkout. */
 export const DEFAULT_ADDONS: AddonPrices = {
   edelweiss: 0, plastik: 5000, kartu: 5000, pita: 0, hologram: 10000, mahkotaK: 30000, mahkotaB: 50000, glitter: 1000,
   tile: 25000, tileAtas: 50000, bunga: 25000, bungaL: 50000, bungaPremium: 15000, bungaBiasa: 10000, satin: 10000,
@@ -48,9 +48,17 @@ export function addonPrices(raw?: Partial<AddonPrices> | null): AddonPrices {
   return out;
 }
 
-export type AddonPick = { plastik: number; kartu: boolean; pitaWarna: string } & Record<DecorKey, number>;
+/** v1.23: add-on buatan owner = produk `type: 'addon'` dengan `tampil` checkout/keduanya (ID, HPP, stok, laporan mengikuti produk). */
+export type ExtraAddon = Pick<Product, 'id' | 'name' | 'price' | 'cost' | 'unit'>;
+export const inCheckout = (p: Pick<Product, 'type' | 'tampil'>) => p.type === 'addon' && (p.tampil === 'checkout' || p.tampil === 'keduanya');
+/** Tampil di katalog Kasir: semua produk selain add-on yang khusus checkout. */
+export const inKatalog = (p: Pick<Product, 'type' | 'tampil'>) => p.type !== 'addon' || p.tampil !== 'checkout';
+export const TAMPIL_LABEL = { checkout: 'Checkout', katalog: 'Katalog', keduanya: 'Keduanya' } as const;
+
+/** `lain`: jumlah add-on buatan owner per ID produk. */
+export type AddonPick = { plastik: number; kartu: boolean; pitaWarna: string; lain: Record<string, number> } & Record<DecorKey, number>;
 export const EMPTY_PICK: AddonPick = {
-  edelweiss: 0, plastik: 0, kartu: false, pitaWarna: '', pita: 0, hologram: 0, mahkotaK: 0, mahkotaB: 0, glitter: 0, tile: 0, bunga: 0, bungaL: 0,
+  edelweiss: 0, plastik: 0, kartu: false, pitaWarna: '', lain: {}, pita: 0, hologram: 0, mahkotaK: 0, mahkotaB: 0, glitter: 0, tile: 0, bunga: 0, bungaL: 0,
   bungaPremium: 0, bungaBiasa: 0, satin: 0, kupu: 0, kupuB: 0,
   bonekaPolos: 0, bonekaTentara: 0, bonekaPerawat: 0, bonekaWisuda: 0,
 };
@@ -70,7 +78,7 @@ export function defaultPlastikQty(items: Pick<OrderItem, 'qty' | 'price' | 'base
 }
 
 /** Baris add-on yang ikut ke keranjang transaksi (struk, laporan, tiket produksi tanpa harga). */
-export function addonLines(p: AddonPick, prices: AddonPrices, high = false): OrderItem[] {
+export function addonLines(p: AddonPick, prices: AddonPrices, high = false, extras: ExtraAddon[] = []): OrderItem[] {
   const line = (key: AddonKey, qty: number, price: number, name = ADDON_LABEL[key]): OrderItem =>
     ({ product_id: `addon-${key}`, name, qty, price, cost: 0, discount: 0, type: 'addon' });
   const out: OrderItem[] = [];
@@ -83,6 +91,10 @@ export function addonLines(p: AddonPick, prices: AddonPrices, high = false): Ord
     const free = Math.min(n, ADDON_FREE[k] || 0);
     if (free > 0) out.push(line(k, free, 0, `${name} (gratis)`));
     if (n - free > 0) out.push(line(k, n - free, addonUnitPrice(k, prices, high), name));
+  }
+  for (const x of extras) {
+    const n = p.lain[x.id] || 0;
+    if (n > 0) out.push({ product_id: x.id, name: x.name, qty: n, price: x.price, cost: x.cost || 0, discount: 0, type: 'addon' });
   }
   return out;
 }

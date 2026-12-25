@@ -1008,9 +1008,36 @@ try {
   assert(await A.getByTestId('btn-simpan-produk').isDisabled(),'Ukuran ganda ditolak');
   await A.keyboard.press('Escape');
   await A.screenshot({path:path.join(SHOTS,'produk-grup.png')});
+  // v1.23: tambah varian baru pada jenis yang sudah ada, lalu ukuran berikutnya
+  await A.getByTestId('family').filter({hasText:'Hand Bouquet · Cello'}).click();
+  await A.getByTestId('add-variant').click();
+  const vf = A.getByRole('dialog', {name:'Tambah varian'});
+  assert(await vf.getByTestId('btn-simpan-produk').isDisabled() && await vf.getByTestId('pf-jenis').count() === 0, 'v1.23: Tambah varian: jenis & bahan sudah terisi, nama varian wajib diisi');
+  await vf.getByTestId('pf-varian-0').fill('Jasa Rangkai');
+  await vf.getByLabel('Harga dasar',{exact:true}).fill('70000');
+  await vf.getByTestId('pf-jumlah').fill('10');
+  await A.screenshot({path:path.join(SHOTS,'tambah-varian.png')});
+  await vf.getByTestId('btn-simpan-produk').click();
+  await vf.waitFor({state:'detached'});
+  await A.locator('.family.expanded .chips button.on').filter({hasText:'Jasa Rangkai'}).waitFor();
+  await A.getByTestId('add-size').click();
+  await A.getByTestId('pf-jumlah').fill('20');
+  await A.getByLabel('Harga dasar',{exact:true}).fill('90000');
+  await A.getByTestId('btn-simpan-produk').click();
+  await A.locator('.family.expanded .family-item').filter({hasText:'20 tangkai'}).filter({hasText:'90.000'}).waitFor();
+  assert((await A.locator('.family.expanded .family-item').count()) === 2, 'v1.23: varian Jasa Rangkai 10 & 20 tangkai tampil di Hand Bouquet · Cello dan langsung terbuka');
   // v1.19: harga add-on toko diatur di halaman Produk
   await A.getByTestId('product-manage').click();
   await A.getByTestId('btn-harga-addon').click();
+  await A.getByTestId('addon-baru').click();
+  const af = A.getByRole('dialog', {name:'Tambah add-on'});
+  await af.getByTestId('produk-nama').fill('Selip Uang');
+  await af.getByLabel('Harga jual',{exact:true}).fill('1000');
+  await af.getByTestId('addon-satuan').fill('lembar');
+  await A.screenshot({path:path.join(SHOTS,'tambah-addon.png')});
+  await af.getByTestId('btn-simpan-produk').click();
+  await A.getByTestId('addon-own').filter({hasText:'Selip Uang'}).filter({hasText:'/ lembar'}).waitFor();
+  await A.screenshot({path:path.join(SHOTS,'addon-checkout.png')});
   for (const [lbl, v] of [['Kartu ucapan', '3000'], ['Pita (warna)', '5000'], ['Kain tile', '25000']]) await A.getByLabel(`Harga ${lbl}`, { exact: true }).fill(v);
   await A.getByTestId('addon-simpan').click();
   await A.waitForFunction(async () => {
@@ -1023,6 +1050,7 @@ try {
   await A.goto(BASE + '/#/kasir');
   await A.getByTestId('group-card').first().waitFor();
   assert((await A.getByTestId('group-card').count()) === 12 && (await A.getByTestId('product-card').filter({ hasText: 'Buket Mawar Merah' }).count()) === 0, 'Kasir: 12 kartu grup varian; produk lama diarsipkan (histori tetap)');
+  assert((await A.getByTestId('product-card').filter({ hasText: 'Selip Uang' }).count()) === 0, 'v1.23: add-on checkout tidak menjadi kartu di katalog Kasir');
   // v1.19: Round Bouquet Bunga 20 tangkai = 250.000; pemilih varian tanpa add-on (wajib/opsional/plastik pindah ke checkout)
   await A.getByTestId('group-card').filter({ hasText: 'Round Bouquet · Cello' }).click();
   const cfg = A.getByTestId('configurator');
@@ -1081,15 +1109,19 @@ try {
   await A.getByTestId('addon-open').click();
   await A.getByTestId('dekor-tile').click();
   await A.getByTestId('dekor-pita').click();
+  await A.getByRole('dialog', {name:'Pilih add-on'}).getByRole('button', {name:'Lainnya'}).click();
+  await A.getByTestId('addon-lain').filter({hasText:'Selip Uang'}).click();
+  await A.screenshot({path:path.join(SHOTS,'pilih-addon.png')});
   await A.getByRole('dialog', {name:'Pilih add-on'}).getByRole('button', {name:'Selesai'}).click();
+  await A.getByTestId('lain-row').getByRole('button', {name:'Tambah Selip Uang'}).click();
   await A.getByTestId('pita-warna').fill('merah');
   await A.getByTestId('addon-plastik').check();
   const totAdd = Number((await A.getByTestId('total').textContent()).replace(/\D/g, ''));
-  assert(totAdd === 563000, `v1.19: total = 525.000 + plastik 5.000 + kartu 3.000 + kain tile 25.000 + pita 5.000 = 563.000 (${totAdd.toLocaleString('id-ID')})`);
+  assert(totAdd === 565000, `v1.23: total = 525.000 + plastik 5.000 + kartu 3.000 + kain tile 25.000 + pita 5.000 + 2 selip uang 2.000 = 565.000 (${totAdd.toLocaleString('id-ID')})`);
   await A.getByRole('button', { name: 'Uang pas' }).click();
   await A.getByTestId('btn-simpan').click();
   const prevV = await A.getByTestId('preview').textContent();
-  assert(/Penyediaan pecahan uang/.test(prevV) && /PLASTIK\s+1 x 5\.000/i.test(prevV) && /KARTU UCAPAN\s+1 x 3\.000/i.test(prevV) && /KAIN TILE\s+1 x 25\.000/i.test(prevV) && /PITA MERAH\s+1 x 5\.000/i.test(prevV) && /Jasa\s*115\.000/.test(prevV) && !/Harga dasar\s*115\.000/.test(prevV),
+  assert(/Penyediaan pecahan uang/.test(prevV) && /PLASTIK\s+1 x 5\.000/i.test(prevV) && /KARTU UCAPAN\s+1 x 3\.000/i.test(prevV) && /KAIN TILE\s+1 x 25\.000/i.test(prevV) && /PITA MERAH\s+1 x 5\.000/i.test(prevV) && /SELIP UANG\s+2 x 1\.000/i.test(prevV) && /Jasa\s*115\.000/.test(prevV) && !/Harga dasar\s*115\.000/.test(prevV),
     'struk: baris add-on Plastik 5.000, Kartu ucapan 3.000, Kain tile 25.000, Pita merah 5.000; Jasa buket uang 115.000 + 60.000 + 15.000 = 190.000, tanpa komponen tersembunyi');
   const hasTile = () => (window.__KB_PRINTLOG__ || []).find((x) => x.target === 'produksi' && /KAINTILE/i.test(x.lines.join('').replace(/\s/g, '')));
   await B.waitForFunction(hasTile, null, { timeout: 20000 });
@@ -1116,7 +1148,7 @@ try {
   assert(rent.rental.id_type === 'KTP' && rent.rental.kampus === 'Almaksum' && rent.rental.returned_at && rent.fine?.total === 120000, `sewa ${noV}: jaminan KTP, kampus Almaksum, dikembalikan; denda Rp 120.000 jadi transaksi tersendiri (${rent.fine?.items.join('; ')})`);
   // halaman pelanggan /pesan
   const pub = await (await fetch(BASE + '/api/public/catalog')).json();
-  assert(pub.products.length === 69 && !JSON.stringify(pub).includes('"cost"') && /^08\d{8,13}$/.test(pub.outlets[0].wa), 'katalog publik berisi produk tanpa HPP dan nomor cabang yang valid');
+  assert(pub.products.length === 71 && !JSON.stringify(pub).includes('"cost"') && /^08\d{8,13}$/.test(pub.outlets[0].wa), 'katalog publik berisi produk tanpa HPP dan nomor cabang yang valid');
   const ctxP = await browser.newContext({ ...devices['Pixel 7'] });
   const Pg = await ctxP.newPage();
   Pg.on('pageerror', (e) => console.error('pageerror P', e));

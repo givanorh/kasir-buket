@@ -388,7 +388,7 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 - **Checkout** menampilkan tetap dua pilihan: **Plastik** (dengan jumlah) dan **Kartu ucapan**. Plastik tercentang otomatis sebanyak buket berharga dasar di atas Rp 300.000; kasir boleh mengubahnya. Kartu ucapan tercentang otomatis saat kolom kartu ucapan diisi.
 - Di bagian **Kartu ucapan & catatan**, kasir memilih dekorasi: **Pita** (isi warnanya), **Kupu-kupu kertas**, **Kain tile**, **Bunga kecil**. Dekorasi tidak tersedia untuk pesanan Ready.
 - Semua add-on masuk sebagai baris tersendiri di struk dan laporan, dan tercetak di tiket produksi tanpa harga.
-- **Harga add-on** diatur owner di **Produk › Harga add-on**. Bawaan: plastik Rp 5.000, lainnya Rp 0 (tampil "gratis") sampai diisi.
+- **Harga add-on** diatur owner di **Produk › Kelola › Add-on checkout**. Bawaan: plastik Rp 5.000, lainnya Rp 0 (tampil "gratis") sampai diisi.
 - Halaman pelanggan `/pesan` belum berubah (masih memakai add-on per varian).
 
 ## 8r. Fitur Versi 1.19.3 (harga Kasir = harga dasar)
@@ -434,6 +434,13 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 - **Round Bouquet Cello** punya dua bentuk: **Biasa** dan **Kriwil**. Harga Kriwil baru tersedia untuk Satin (5 sampai 50 tangkai). Menambah jenis lain: Produk › ＋ Produk › Varian = Kriwil, Pilihan lanjutan = jenisnya (mis. Bunga).
 - **Edelweiss** adalah tambahan opsional khusus Satin di Round Bouquet Cello, harganya mengikuti ukuran buket: ketuk **+ Edelweiss** di pemilih varian. Mengubah harga atau modalnya: Produk › pilih varian › Biaya tambahan, sewa & katalog pelanggan › Add-on opsional. Centang **Bisa dipilih di Kasir** agar add-on lain ikut tampil.
 - Di template Excel, bentuk ditulis pada kolom Varian (`Kriwil > Satin`) dan penanda add-on ditulis `Edelweiss=50000 [kasir, modal 15000]`. HPP (Harga Pokok Penjualan) yang sudah diisi ikut pindah saat impor versi baru.
+
+## 8v. Fitur Versi 1.23 (add-on buatan sendiri, tambah varian)
+
+- **Menambah add-on checkout**: Produk › **Kelola** › **Add-on checkout** › **Tambah add-on**, isi nama, harga, dan satuan (opsional), lalu Simpan. Kasir memilihnya di Pembayaran › Add-on › **Tambah** (kelompok **Lainnya**). Jalan lain dengan hasil sama: **＋ Produk** › **Add-on** › Tampil di **Checkout**.
+- **Tampil di**: Checkout (hanya saat pembayaran), Katalog (kartu tersendiri di Kasir, mis. kertas cello), atau Keduanya. Add-on lama tanpa pilihan ini tetap di Katalog. HPP (Harga Pokok Penjualan) dan stok diisi di detail produk seperti biasa.
+- **Menambah varian**: Produk › ketuk jenisnya (mis. Hand Bouquet · Cello) › **Tambah varian** › isi nama varian, harga, isi per buket, dan satuan. Ukuran berikutnya: pilih varian itu › **Tambah ukuran**.
+- Di formulir varian, istilah add-on diganti: **Pembeda varian** (mis. tanpa/dengan Lace) dan **Tambahan khusus varian ini** (mis. edelweiss per ukuran). Kolom Excel tetap bernama Add-On Wajib dan Add-On Opsional.
 
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.

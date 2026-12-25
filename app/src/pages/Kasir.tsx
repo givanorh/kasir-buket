@@ -10,7 +10,7 @@ import { printOrder, stationHealth, ThermalPrinter, type PrintResult } from '../
 import { notify, rowsFromItems, rpS, shareCart, shareDoc, SHARE_FOOTER, storeHeader } from '../lib/share';
 import { buildStruk, buildTiket } from '../lib/print/receipts';
 import { pickSurvey, storeCfg } from '../lib/settings';
-import { addonHigh, addonLines, defaultPlastikQty, EMPTY_PICK, type AddonPick } from '../lib/addons';
+import { addonHigh, addonLines, defaultPlastikQty, EMPTY_PICK, inCheckout, inKatalog, type AddonPick } from '../lib/addons';
 import { CheckoutAddons } from '../components/CheckoutAddons';
 import { compositionSpec } from '../lib/composition';
 import { budgetLeft, monthKey, monthStartIso, reviewTiers, reviewUsage, tierOffer } from '../lib/review';
@@ -77,7 +77,7 @@ export default function Kasir() {
   }, [drawer, gated, shift === undefined]); // eslint-disable-line
 
   const nowIso = new Date().toISOString().slice(0, 13); // dihitung ulang per jam (daftar harga berlaku mulai tanggal)
-  const sellable = useMemo(() => products.filter((p) => p.type !== 'bahan' && isSellable(p)), [products, nowIso]); // eslint-disable-line
+  const sellable = useMemo(() => products.filter((p) => p.type !== 'bahan' && isSellable(p) && inKatalog(p)), [products, nowIso]); // eslint-disable-line
   const catalogItems = useMemo(() => sellable.filter((p) => p.catalog) as (Product & CatalogProduct)[], [sellable]);
   const groups = useMemo(() => groupsOf(catalogItems), [catalogItems]);
   const groupItems = useMemo(() => new Map(groups.map((g) => [g.group, g.items])), [groups]);
@@ -543,7 +543,9 @@ function Checkout({ items, engage, onClose, onDone, onSaving }: { onSaving: (bus
   useEffect(() => { if (!touched.current.plastik) setPick((x) => ({ ...x, plastik: defaultPlastikQty(items) })); }, [itemsKey]); // eslint-disable-line
   const setP = (patch: Partial<AddonPick>) => setPick((x) => ({ ...x, ...patch }));
   const high = addonHigh(items);
-  const extras = useMemo(() => addonLines(pick, prices, high), [pick, prices, high]);
+  const lain = useLiveQuery(() => db.products.filter((p) => inCheckout(p) && isSellable(p)).toArray(), []);
+  const lainUrut = useMemo(() => [...(lain || [])].sort((a, b) => a.name.localeCompare(b.name)), [lain]);
+  const extras = useMemo(() => addonLines(pick, prices, high, lainUrut), [pick, prices, high, lainUrut]);
   const allItems = useMemo(() => [...items, ...extras], [items, extras]);
   // v1.12: sewa papan akrilik (jaminan identitas, batas kembali, ongkir pulang-pergi / gratis ke kampus)
   const kampus = rentalKampus(items);
@@ -875,7 +877,7 @@ function Checkout({ items, engage, onClose, onDone, onSaving }: { onSaving: (bus
               <Field label="Atas nama"><input value={f.idName} placeholder={f.name || 'Nama di kartu identitas'} onChange={(e) => setF({ ...f, idName: e.target.value })} data-testid="sewa-atas-nama" /></Field>
             </div>
           )}
-          <CheckoutAddons pick={pick} prices={prices} high={high} subtotal={cartTotals(extras).subtotal}
+          <CheckoutAddons pick={pick} prices={prices} high={high} extras={lainUrut} subtotal={cartTotals(extras).subtotal}
             edelweissEnabled={settings?.addons?.edelweiss != null}
             plasticQty={defaultPlastikQty(items)} onChange={patch => {
               if ('plastik' in patch) touched.current.plastik = true;

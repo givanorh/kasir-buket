@@ -7,10 +7,10 @@ import { Icon } from './icons';
 const NEW = '__baru__';
 
 /** Dropdown dari pilihan yang ada; "＋ Tambah baru…" berubah menjadi kolom ketik (tombol ▾ kembali ke daftar). */
-export function Combo({ label, value, options, onChange, placeholder, required, testid, hint }: {
-  label: string; value: string; options: string[]; onChange: (v: string) => void; placeholder?: string; required?: boolean; testid?: string; hint?: string;
+export function Combo({ label, value, options, onChange, placeholder, required, testid, hint, fresh }: {
+  label: string; value: string; options: string[]; onChange: (v: string) => void; placeholder?: string; required?: boolean; testid?: string; hint?: string; fresh?: boolean;
 }) {
-  const [typing, setTyping] = useState(false);
+  const [typing, setTyping] = useState(!!fresh);
   const custom = typing || !options.length || (!!value && !options.includes(value));
   return (
     <Field label={label} hint={hint}>
@@ -49,12 +49,12 @@ function AddonRows({ title, kind, rows, names, priceOf, onChange, hint }: {
           </div>}
         </div>
       ))}
-      <button type="button" className="btn small ghost" style={{ alignSelf: 'flex-start' }} onClick={() => onChange([...rows, { name: '', price: 0 }])} data-testid={`pf-${kind}-tambah`}>＋ Add-on {kind}</button>
+      <button type="button" className="btn small ghost" style={{ alignSelf: 'flex-start' }} onClick={() => onChange([...rows, { name: '', price: 0 }])} data-testid={`pf-${kind}-tambah`}>＋ {kind === 'wajib' ? 'Pembeda varian' : 'Tambahan varian'}</button>
     </div>
   );
 }
 
-export function CatalogEditor({ draft, setDraft, products, catalog, sizeOnly }: { sizeOnly?: boolean; draft: CatalogDraft; setDraft: (d: CatalogDraft) => void; products: CatalogProduct[]; catalog: CatalogInfo }) {
+export function CatalogEditor({ draft, setDraft, products, catalog, sizeOnly, variantOnly }: { sizeOnly?: boolean; variantOnly?: boolean; draft: CatalogDraft; setDraft: (d: CatalogDraft) => void; products: CatalogProduct[]; catalog: CatalogInfo }) {
   const opt = catalogOptions(products, draft);
   const up = (p: Partial<CatalogDraft>) => setDraft({ ...draft, ...p });
   const setLevel = (k: number, v: string) => up({ levels: draft.levels.map((x, j) => (j === k ? v : j > k ? '' : x)) });
@@ -62,8 +62,9 @@ export function CatalogEditor({ draft, setDraft, products, catalog, sizeOnly }: 
   const priceOf = (n: string) => opt.addons.find((a) => a.name === n)?.price;
   const pembeda = isPembeda(catalog, products);
   const priced = draft.harga > 0 ? priceItem(catalog, draft.harga, {}, { kasir: true, pembeda }) : null;
-  const [levelCount, showLevels] = useState(() => Math.max(1, draft.levels.filter(Boolean).length));
-  const [showSize, setShowSize] = useState(!!draft.jumlah || draft.satuan === 'lembar');
+  const [levelCount, showLevels] = useState(() => Math.max(1, draft.levels.filter(Boolean).length + (variantOnly && draft.levels[0] ? 1 : 0)));
+  const [freshLevel] = useState(() => (variantOnly ? draft.levels.findIndex((x) => !x) : -1)); // kolom nama varian baru langsung bisa diketik
+  const [showSize, setShowSize] = useState(!!draft.jumlah || draft.satuan === 'lembar' || !!variantOnly);
   return (
     <div className="stack cat-editor" data-testid="pf-varian">
       {sizeOnly ? <>
@@ -75,14 +76,14 @@ export function CatalogEditor({ draft, setDraft, products, catalog, sizeOnly }: 
         </div>
         <span className="muted small">Atur tambahan seperti edelweiss sesuai ukuran baru jika diperlukan.</span>
       </> : <>
-      <div className="section-title">Jenis & varian</div>
+      {!variantOnly && <><div className="section-title">Jenis & varian</div>
       <div className="cols">
         <Combo label="Jenis buket" required value={draft.jenis} options={opt.jenis} placeholder="mis. Hand Bouquet" onChange={(jenis) => up({ jenis, bahan: '', levels: draft.levels.map(() => '') })} testid="pf-jenis" />
         <Combo label="Bahan / wrapping" value={draft.bahan} options={opt.bahan} placeholder="mis. Cello, Jute" onChange={(bahan) => up({ bahan, levels: draft.levels.map(() => '') })} testid="pf-bahan" />
-      </div>
+      </div></>}
       <div className="cols">
         {draft.levels.slice(0, levelCount).map((v, k) => (
-          <Combo key={k} label={k ? 'Pilihan lanjutan ' + k : 'Varian'} value={v} options={opt.levels[k] || []}
+          <Combo key={k} fresh={k === freshLevel} label={k ? 'Pilihan lanjutan ' + k : variantOnly ? 'Nama varian' : 'Varian'} value={v} options={opt.levels[k] || []}
             placeholder={k ? 'Mis. Medium' : 'Mis. Mawar & Lily'} onChange={x => setLevel(k, x)} testid={'pf-varian-' + k} />
         ))}
         <Field label="Harga dasar per buket" hint="Harga untuk 1 buket lengkap">
@@ -105,9 +106,9 @@ export function CatalogEditor({ draft, setDraft, products, catalog, sizeOnly }: 
       </div>}
       </>}
       <details className="cash-choice" data-testid="pf-advanced">
-      <summary>Add-on, sewa & katalog pelanggan</summary>
-      <AddonRows title="Add-on wajib" kind="wajib" hint={pembeda || !draft.wajib.length ? 'pembeda varian kembar, mis. tanpa/dengan Lace' : 'tidak ditagih: masukkan ke Harga dasar, atau buat varian kembar tanpa add-on ini'} rows={draft.wajib} names={names} priceOf={priceOf} onChange={(wajib) => up({ wajib })} />
-      <AddonRows title="Add-on opsional" kind="opsional" hint="halaman pelanggan; centang bila juga dipilih di Kasir" rows={draft.opsional} names={names} priceOf={priceOf} onChange={(opsional) => up({ opsional })} />
+      <summary>Pembeda harga, sewa & katalog pelanggan</summary>
+      <AddonRows title="Pembeda varian" kind="wajib" hint={pembeda || !draft.wajib.length ? 'untuk varian kembar, mis. tanpa/dengan Lace' : 'tidak ditagih: masukkan ke Harga dasar, atau buat varian kembar tanpa add-on ini'} rows={draft.wajib} names={names} priceOf={priceOf} onChange={(wajib) => up({ wajib })} />
+      <AddonRows title="Tambahan khusus varian ini" kind="opsional" hint="mis. edelweiss per ukuran. Untuk semua pesanan pakai Kelola › Add-on checkout" rows={draft.opsional} names={names} priceOf={priceOf} onChange={(opsional) => up({ opsional })} />
       <div className="cols">
         <Field label="Plastik di halaman pelanggan" hint={`Gratis & tidak ditulis bila harga dasar ≤ ${num(PLASTIK_FREE_MAX)}`}><MoneyInput value={draft.plastik} onChange={(plastik) => up({ plastik })} ariaLabel="Harga plastik" /></Field>
         <div className="stack" style={{ gap: 6, justifyContent: 'center' }}>
