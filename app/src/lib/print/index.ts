@@ -1,5 +1,6 @@
 // Pengiriman ke printer: Bluetooth/LAN (Android), dialog cetak (web), atau relay lewat sinkron ke perangkat lain.
 import { registerPlugin } from '@capacitor/core';
+import { setStationMode } from '../tab';
 import { liveQuery, type Subscription } from 'dexie';
 import { db, getMeta, setMeta } from '../db';
 import { getSession, isNative } from '../session';
@@ -179,6 +180,7 @@ export async function startPrintStation() {
   const cfg = await getDeviceConfig();
   const targets = cfg.stationTargets.filter((t) => cfg.printers[t].mode !== 'relay' && cfg.printers[t].mode !== 'none');
   if (!targets.length) return;
+  setStationMode(true);
   const since = Date.now() - 24 * 3600 * 1000; // job lebih tua dari 24 jam tidak dicetak otomatis
   const run = async (job: PrintJob) => {
     if (!targets.includes(job.target) || inFlight.has(job.id)) return;
@@ -210,6 +212,7 @@ export async function startPrintStation() {
 }
 
 export function stopPrintStation() {
+  setStationMode(false);
   stationSub?.unsubscribe();
   stationSub = null;
   if (retryTimer) clearInterval(retryTimer);

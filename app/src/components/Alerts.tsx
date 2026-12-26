@@ -1,6 +1,6 @@
 // Peringatan lintas halaman: pesanan H-1 / hari ini yang belum selesai dirangkai, dan pengajuan pembatalan untuk owner.
 import { useEffect, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '../lib/live';
 import { db } from '../lib/db';
 import { addDays, dayKey, fmtDate, fmtTime, rp } from '../lib/format';
 import { decideCancel } from '../lib/store';

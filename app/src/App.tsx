@@ -1,5 +1,6 @@
 import { Activity, useEffect, useRef, useState, type ReactElement } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from './lib/live';
+import { LockBanner } from './components/LockBanner';
 import { db, getMeta, setMeta } from './lib/db';
 import { activeShift, saveMany } from './lib/store';
 import { waSeeds } from './lib/settings';
@@ -211,6 +212,7 @@ function Shell() {
           </div>
         </header>
         <div className="content">
+          <LockBanner />
           <UpdateBanner />
           {page.key !== 'pengaturan' && <DueAlert />}
           {(cashier || visited) && shiftId !== undefined && (

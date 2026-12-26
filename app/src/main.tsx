@@ -14,6 +14,6 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 installErrorReporter();
 createRoot(document.getElementById('root')!).render(<ErrorBoundary><App /></ErrorBoundary>);
 
-if (!isNative() && 'serviceWorker' in navigator && location.protocol === 'https:') {
+if (!isNative() && 'serviceWorker' in navigator && (location.protocol === 'https:' || (window as any).__KB_SW__)) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }

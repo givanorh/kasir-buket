@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '../lib/live';
 import { db } from '../lib/db';
 import { customerStats } from '../lib/calc';
 import { fmtDate, fmtShort, memberNo, num, rp } from '../lib/format';

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '../lib/live';
 import { db } from '../lib/db';
 import { buildAnalysis, buildReport, scheduledQtyOn } from '../lib/calc';
 import { addDays, dayKey, endOfDay, fmtDate, num, rp, startOfDay } from '../lib/format';

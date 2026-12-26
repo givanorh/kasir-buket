@@ -1,6 +1,6 @@
 // v1.14: cetak kartu ucapan 55 × 91 mm dari Produksi (kolom Siap diambil/antar) dan pengaturan 3 template latar (owner).
 import { useEffect, useRef, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '../lib/live';
 import { db } from '../lib/db';
 import { save } from '../lib/store';
 import { cardSizeMm, cardTemplates, cropToCard, FONT_LABEL, guessOrientation, printCard, renderCard, saveCardImage, type CardFont, type CardSettings, type CardTemplate } from '../lib/card';

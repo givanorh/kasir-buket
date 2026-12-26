@@ -1,5 +1,5 @@
 // Akun pegawai di perangkat (koleksi `staff`, cermin dari server) dan daftar perangkai yang bisa ditunjuk.
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from './live';
 import { db } from './db';
 import { storeCfg } from './settings';
 import { floristList, type Florist } from './rules';

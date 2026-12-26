@@ -2,7 +2,7 @@
 // Satu stasiun melayani semua cabang. Layar dibuat tetap menyala (Android: FLAG_KEEP_SCREEN_ON lewat plugin native;
 // browser: Screen Wake Lock bila didukung) karena Android menghentikan aplikasi saat layar mati.
 import { useEffect, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '../lib/live';
 import { db } from '../lib/db';
 import { isNative } from '../lib/session';
 import { getDeviceConfig, type DeviceConfig } from '../lib/store';

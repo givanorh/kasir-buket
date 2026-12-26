@@ -16,3 +16,13 @@ self.addEventListener('fetch', (e) => {
     }
   })());
 });
+// v1.24.2: hitung tab Kasir lain di browser ini (dipakai saat basis data lokal tertahan oleh tab lain).
+self.addEventListener('message', (e) => {
+  if (!e.data || e.data.type !== 'tab-lain') return;
+  e.waitUntil((async () => {
+    const home = new URL(self.registration.scope).pathname;
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const lain = all.filter((c) => c.id !== e.source.id && new URL(c.url).pathname.replace(/index\.html$/, '') === home);
+    if (e.ports[0]) e.ports[0].postMessage({ lain: lain.length });
+  })());
+});

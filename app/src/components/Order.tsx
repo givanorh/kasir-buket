@@ -1,7 +1,7 @@
 // Komponen pesanan bersama: label status, detail operasional (Produksi), jendela pelunasan, dan pembatalan.
 // Riwayat (pages/Pesanan.tsx) hanya menampilkan catatan; semua aksi ada di sini dan dipakai halaman Produksi.
 import { useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '../lib/live';
 import { db } from '../lib/db';
 import { addPayment, checkout, decideCancel, editOrderText, markRentalReturned, requestCancel, setProductionStatus, voidOrder, withdrawCancel } from '../lib/store';
 import { RENTAL, rentalFines } from '../lib/catalog';

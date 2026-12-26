@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '../lib/live';
 import qrcode from 'qrcode-generator';
 import { db, getMeta, setMeta } from '../lib/db';
 import { cartTotals, minDownPayment, pointsEarned, scheduledQtyOn } from '../lib/calc';
@@ -35,8 +35,9 @@ const g2 = (km: number) => km.toLocaleString('id-ID', { maximumFractionDigits: 1
 const TINTS = ['#f3dfe6', '#e3ece5', '#efe6dc', '#e2e6f1', '#ece3f0', '#f2ecd8'];
 
 /** Katalog kosong: bedakan "data toko masih dimuat" (perangkat baru) dari "memang belum ada produk". */
-function NoProducts() {
+function NoProducts({ loaded }: { loaded: boolean }) {
   const st = useSyncStatus();
+  if (!loaded) return <>Memuat produk…</>;
   if (st.lastSync) return <>Belum ada produk. Tambahkan di menu Produk, atau pakai Item custom di panel Keranjang.</>;
   return <>{st.online && !st.error ? 'Memuat data toko dari server…' : 'Data toko belum termuat. Periksa koneksi internet, aplikasi mencoba lagi otomatis.'}</>;
 }
@@ -44,7 +45,8 @@ function NoProducts() {
 export interface EngageResult { reviewDiscount: number; reviewTier?: string; survey: Record<string, string> }
 
 export default function Kasir() {
-  const products = useLiveQuery(() => db.products.toArray(), []) || [];
+  const loaded = useLiveQuery(() => db.products.toArray(), []);
+  const products = loaded || [];
   const categories = useLiveQuery(() => db.categories.toArray(), []) || [];
   const stock = useLiveQuery(() => stockLevels(), []) || new Map<string, number>();
   const shift = useLiveQuery(async () => (await activeShift()) ?? null, []); // undefined = memuat, null = belum dibuka
@@ -309,7 +311,7 @@ export default function Kasir() {
               </div>
             );
           })}
-          {!list.length && !groupCards.length && <div className="empty">{activeF ? (activeF.kind === 'terlaris' ? 'Belum ada penjualan pada periode ini.' : 'Tidak ada produk yang cocok dengan filter ini.') : <NoProducts />}</div>}
+          {!list.length && !groupCards.length && <div className="empty">{activeF ? (activeF.kind === 'terlaris' ? 'Belum ada penjualan pada periode ini.' : 'Tidak ada produk yang cocok dengan filter ini.') : <NoProducts loaded={!!loaded} />}</div>}
         </div>
       </div>
 

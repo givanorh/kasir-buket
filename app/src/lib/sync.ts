@@ -11,6 +11,7 @@ import { db, getMeta, setMeta, type OutboxEntry } from './db';
 import { api, ApiError, applyDeviceRecord, applyStaffRecord, getSession, logout, updateSession } from './session';
 import { COLLECTIONS, type Collection } from './types';
 import { fetchEvents } from './sse';
+import { asleep } from './tab';
 
 export interface SyncStatus {
   online: boolean; syncing: boolean; pending: number; lastSync: number | null; error: string | null; authError: boolean; cursor: number;
@@ -47,9 +48,13 @@ class SyncEngine {
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
   private set(p: Partial<SyncStatus>) { this.status = { ...this.status, ...p }; this.listeners.forEach((l) => l()); }
 
-  private onOnline = () => this.run();
+  private onOnline = () => { if (!asleep()) this.run(); };
   private onVisible = () => {
-    if (document.visibilityState !== 'visible') return;
+    if (document.visibilityState !== 'visible') {
+      // tab latar berhenti menerima kabar perubahan (lihat tab.ts); disambung lagi saat terlihat
+      if (asleep()) { this.closeEvents?.(); this.closeEvents = null; this.sseAt = 0; }
+      return;
+    }
     // HP sering memutus sambungan saat aplikasi di latar belakang: sambung ulang SSE bila denyutnya sudah hilang
     if (this.started && Date.now() - this.sseAt > SSE_ALIVE_MS) this.connectEvents();
     this.run();
@@ -83,7 +88,7 @@ class SyncEngine {
     const s = getSession();
     this.closeEvents?.();
     this.closeEvents = null;
-    if (!s.token || !s.serverUrl) return;
+    if (!s.token || !s.serverUrl || asleep()) return;
     const base = s.serverUrl.replace(/\/+$/, '');
     const url = `${base}/api/events?token=${encodeURIComponent(s.token)}`;
     const onSeq = (data: string) => {
@@ -118,6 +123,7 @@ class SyncEngine {
    * 20.000 permintaan/bulan) dan menghemat baterai serta data di HP.
    */
   private poll() {
+    if (asleep()) return;
     const now = Date.now();
     const sseAlive = now - this.sseAt < SSE_ALIVE_MS;
     if (sseAlive && this.status.online && !this.status.pending && now - this.pullAt < IDLE_POLL_MS) return;
@@ -134,17 +140,19 @@ class SyncEngine {
   async run(): Promise<void> {
     if (!this.started || !getSession().token) return;
     if (this.running) { this.again = true; return; }
+    if (asleep() && !this.status.pending) return;
     this.running = true;
     this.set({ syncing: true });
     try {
+      let full = false;
       do {
         this.again = false;
-        await this.push();
-        await this.pull();
-      } while (this.again);
+        await this.push(); // perubahan yang baru disimpan tetap dikirim walau tab sudah tersembunyi
+        full = !asleep() && await this.pull();
+      } while (this.again && !asleep());
       this.backoff = 2000;
-      this.pullAt = Date.now();
-      this.set({ online: true, error: null, lastSync: Date.now(), pending: await db.outbox.count() });
+      if (full) this.pullAt = Date.now();
+      this.set({ online: true, error: null, ...(full ? { lastSync: Date.now() } : {}), pending: await db.outbox.count() });
     } catch (e) {
       const err = e as ApiError;
       if (err.status === 401) {
@@ -184,7 +192,8 @@ class SyncEngine {
     }
   }
 
-  private async pull() {
+  /** true = seluruh perubahan sudah ditarik; false = dihentikan karena tab tersembunyi (dilanjutkan saat terlihat). */
+  private async pull(): Promise<boolean> {
     let cursor = await getMeta<number>('cursor', 0);
     // server menyaring koleksi khusus peran tertentu (mis. gaji = owner). Bila peran akun di perangkat ini berubah,
     // tarik ulang dari awal agar data yang dulu disaring ikut masuk.
@@ -192,6 +201,7 @@ class SyncEngine {
     if ((await getMeta<string>('pull_role', role)) !== role && cursor > 0) cursor = 0;
     await setMeta('pull_role', role);
     if (cursor === 0) await this.pullCore();
+    if (asleep()) return false;
     const from = cursor;
     for (;;) {
       const res = await api<PullResult>(`/api/sync/pull?since=${cursor}&limit=${PULL_LIMIT}`, { timeout: 60000 });
@@ -210,7 +220,8 @@ class SyncEngine {
       cursor = res.cursor;
       const head = res.head || 0;
       this.set({ cursor, progress: res.more && head > from ? Math.max(0, Math.min(99, Math.floor(((cursor - from) / (head - from)) * 100))) : null });
-      if (!res.more) return;
+      if (!res.more) return true;
+      if (asleep()) return false;
     }
   }
 
@@ -226,7 +237,7 @@ class SyncEngine {
       if (!res.only) return; // server versi lama belum mengenal parameter c
       if (res.changes.length) await this.apply(res.changes);
       since = res.cursor;
-      if (!res.more) return;
+      if (!res.more || asleep()) return;
     }
   }
 

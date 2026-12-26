@@ -3,7 +3,7 @@
 //  - Laci meja kamar (kas kecil, bawaan 500.000): satu-satunya sumber kas keluar/masuk (uang sampah, sumbangan,
 //    pembelian darurat). Saldonya berjalan terus, tidak ikut shift.
 import { useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '../lib/live';
 import { db } from '../lib/db';
 import { pettySummary, shiftSummary } from '../lib/calc';
 import { fmtShort, rp } from '../lib/format';

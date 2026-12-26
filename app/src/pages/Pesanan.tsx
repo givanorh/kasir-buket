@@ -2,7 +2,7 @@
 // (semua aksi operasional ada di Produksi). Detail hanya menampilkan invoice dan status transaksi.
 // Akun perangkai (v1.9) melihat riwayat tanpa nominal uang: tiket produksi + status produksi.
 import { useMemo, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '../lib/live';
 import { save } from '../lib/store';
 import { db } from '../lib/db';
 import { paymentStatus } from '../lib/calc';

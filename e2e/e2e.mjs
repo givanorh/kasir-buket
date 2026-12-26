@@ -1026,6 +1026,22 @@ try {
   await A.getByTestId('btn-simpan-produk').click();
   await A.locator('.family.expanded .family-item').filter({hasText:'20 tangkai'}).filter({hasText:'90.000'}).waitFor();
   assert((await A.locator('.family.expanded .family-item').count()) === 2, 'v1.23: varian Jasa Rangkai 10 & 20 tangkai tampil di Hand Bouquet · Cello dan langsung terbuka');
+  // v1.24.2: tab latar tidak menyentuh basis data lokal; saat terlihat lagi menyusul dan tetap ikut berubah
+  const lihat = (t, v) => t.evaluate((v) => { Object.defineProperty(document, 'visibilityState', { get: () => v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, v);
+  const tab2 = await ctxA.newPage();
+  await tab2.goto(BASE + '/#/pelanggan');
+  await tab2.getByTestId('sync-badge').filter({hasText:'Tersinkron'}).waitFor({timeout:10000});
+  await lihat(tab2, 'hidden');
+  const ganti = (nama) => A.evaluate(async (nama) => { const d = await new Promise((r) => { const q = indexedDB.open('kasir-buket'); q.onsuccess = () => r(q.result); }); const m = (k) => new Promise((r) => { const q = d.transaction('meta').objectStore('meta').get(k); q.onsuccess = () => r(q.result?.v); }); const t = await m('token'); d.close(); await fetch('/api/sync/push', { method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+t}, body: JSON.stringify({changes:[{c:'customers', id:'c-tabuji', patch:{name:nama, phone:''}}]}) }); }, nama);
+  await ganti('Pelanggan Tab Satu');
+  await tab2.waitForTimeout(1500);
+  assert(await tab2.getByText('Pelanggan Tab Satu').count() === 0, 'v1.24.2: tab tersembunyi tidak membaca data');
+  await lihat(tab2, 'visible');
+  await tab2.getByText('Pelanggan Tab Satu').first().waitFor({timeout:8000});
+  await ganti('Pelanggan Tab Dua');
+  await tab2.getByText('Pelanggan Tab Dua').first().waitFor({timeout:8000});
+  assert(true, 'v1.24.2: tab yang terlihat lagi menyusul dan tetap ikut berubah');
+  await tab2.close();
   // v1.24.1: varian yang dihapus lalu ditambahkan lagi dengan isi sama (ID sama) harus tampil kembali
   const jr20 = A.locator('.family.expanded .family-item').filter({hasText:'20 tangkai'});
   await jr20.click();

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '../lib/live';
 import { db } from '../lib/db';
 import { num, rp } from '../lib/format';
 import { getDeviceConfig, newId, save, saveMany, stockLevels } from '../lib/store';
@@ -35,7 +35,8 @@ function groupProducts(products: Product[]) {
 }
 
 export default function Produk() {
-  const products = useLiveQuery(() => db.products.toArray(), []) || [];
+  const loaded = useLiveQuery(() => db.products.toArray(), []);
+  const products = loaded || [];
   const categories = useLiveQuery(() => db.categories.toArray(), []) || [];
   const stock = useLiveQuery(() => stockLevels(), []) || new Map<string, number>();
   const [q, setQ] = useState('');
@@ -168,7 +169,7 @@ export default function Produk() {
             </div>}
           </section>;
         })}
-        {!list.length && <Empty>{q ? 'Tidak ada produk yang cocok.' : 'Belum ada produk.'}</Empty>}
+        {!list.length && <Empty>{!loaded ? 'Memuat produk…' : q ? 'Tidak ada produk yang cocok.' : 'Belum ada produk.'}</Empty>}
       </div>
       {edit && <ProductForm p={edit} seed={seed} variantOf={variantOf} products={products} categories={categories} onClose={saved => {
         setEdit(null); setSeed(null); setVariantOf(null);

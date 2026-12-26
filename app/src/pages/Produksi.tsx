@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '../lib/live';
 import { db } from '../lib/db';
 import { addDays, dayKey, fmtDate, fmtShort, fmtTime, rp } from '../lib/format';
 import { getDeviceConfig, setProductionStatus, type DeviceConfig } from '../lib/store';

@@ -455,6 +455,11 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 - Bila internet mati di tengah unduhan, aplikasi mencoba lagi sendiri dan melanjutkan dari halaman terakhir. Tidak perlu memuat ulang halaman.
 - Varian yang pernah dihapus tampil lagi bila ditambahkan ulang dengan isi yang sama.
 
+## 8y. Perbaikan Versi 1.24.2 (beberapa tab Kasir di satu browser)
+- Tab Kasir yang tidak terlihat berhenti membaca dan menarik data, lalu menyusul sendiri saat dibuka lagi. Sebelumnya tab latar yang dihentikan Android bisa menahan data, sehingga tab yang dipakai macet di "Menyinkron…" dengan katalog kosong.
+- Bila data masih tertahan, muncul pita kuning berisi jumlah tab Kasir lain. Tutup tab itu dari daftar tab browser.
+- Stasiun cetak di komputer tetap bekerja walau jendelanya tertutup jendela lain.
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.
