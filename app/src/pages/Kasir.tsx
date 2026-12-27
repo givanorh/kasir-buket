@@ -21,7 +21,7 @@ import { Icon } from '../components/icons';
 import { ReceiptPreview } from '../components/ReceiptPreview';
 import { useFlorists } from '../lib/staff';
 import type { Fulfillment, Order, OrderItem, PointSource, Product, Settings } from '../lib/types';
-import { bestSellers, DEFAULT_FILTERS, filterHit, groupThumb, groupsOf, isSellable, photoOf, skuPrice, visibleParts, rentalDueBack, rentalFee, rentalKampus, type CatalogProduct, type KasirFilter } from '../lib/catalog';
+import { bestSellers, searchText, DEFAULT_FILTERS, filterHit, groupThumb, groupsOf, isSellable, photoOf, skuPrice, visibleParts, rentalDueBack, rentalFee, rentalKampus, type CatalogProduct, type KasirFilter } from '../lib/catalog';
 import { cashIssue, cashOptions } from '../lib/tender';
 import { FloristPicker, PaymentMethods } from '../components/CashierChoices';
 import { Configurator } from '../components/Configurator';
@@ -96,9 +96,9 @@ export default function Kasir() {
   const activeF = filters.find((f) => f.id === flt);
   const sinceIso = useMemo(() => new Date(Date.now() - (activeF?.days || 30) * 86400e3).toISOString(), [activeF?.id, activeF?.days]); // eslint-disable-line
   const recentOrders = useLiveQuery(() => (activeF?.kind === 'terlaris' ? db.orders.where('created_at').above(sinceIso).toArray() : Promise.resolve([] as Order[])), [activeF?.kind, sinceIso]) || [];
-  const s = q.trim().toLowerCase();
+  const s = searchText(q.trim());
   const words = s.split(/\s+/).filter(Boolean);
-  const hit = (p: Product) => words.every((w) => p.name.toLowerCase().includes(w) || (p.sku || '').toLowerCase().includes(w));
+  const hit = (p: Product) => words.every((w) => searchText(p.name).includes(w) || (p.sku || '').toLowerCase().includes(w));
   const filtered = useMemo(() => {
     if (!activeF) return null;
     if (activeF.kind === 'terlaris') return bestSellers(recentOrders, sellable, sinceIso, activeF.limit || 12).map((x) => x.product);
@@ -436,7 +436,7 @@ function ItemEditor({ item, isNew, locked, onSave, onClose, onRemove }: { item: 
           <Field label="Potongan item"><MoneyInput value={it.discount} onChange={(discount) => setIt({ ...it, discount: Math.min(discount, it.qty * it.price) })} /></Field>
           {isNew && <Field label="Modal per unit (HPP)"><MoneyInput value={it.cost} onChange={(cost) => setIt({ ...it, cost })} /></Field>}
         </div>}
-        <Field label="Catatan item"><input value={it.note || ''} onChange={(e) => setIt({ ...it, note: e.target.value })} placeholder="mis. mawar merah 20 tangkai, wrapping hitam" /></Field>
+        <Field label="Catatan item"><input value={it.note || ''} onChange={(e) => setIt({ ...it, note: e.target.value })} placeholder="mis. mawar merah 20 kuntum, wrapping hitam" /></Field>
       </div>
     </Modal>
   );

@@ -32,7 +32,7 @@ test('Excel daftar harga: 69 SKU, sel gabungan, sub-judul lembar uang, Gratis, I
   assert.equal(P(/Uang 20 lembar/i.test('') ? /x/ : /Cello Uang 20 lembar/).catalog.plastik, 0, 'buket uang tanpa plastik (sesuai Excel)');
   assert.equal(P(/Jilbab/).catalog.plastik_opsional, true);
   assert.ok(P(/\(Sewa\) Acrylic 50 x 80cm 2mm Biasa/).catalog.sewa);
-  assert.match(P(/Jute Thumbelina 10 tangkai \+ Lace/).name, /\+ Lace$/);
+  assert.match(P(/Jute Thumbelina 10 kuntum \+ Lace/).name, /\+ Lace$/);
   // impor ulang daftar yang sama → ID sama (tidak menggandakan)
   assert.deepEqual(productsFromRows(rows, '2612').products.map((p) => p.id), products.map((p) => p.id));
   assert.notEqual(productsFromRows(rows, '2701').products[0].id, products[0].id, 'versi baru → ID baru, harga lama tidak tertimpa');
@@ -40,15 +40,15 @@ test('Excel daftar harga: 69 SKU, sel gabungan, sub-judul lembar uang, Gratis, I
 
 test('aturan harga: plastik gratis ≤ 300.000 (harga dasar), add-on wajib tidak ditagih, opsional ditagih', () => {
   const unit = (re: RegExp, ch = {}) => { const p = P(re); return priceItem(p.catalog, p.price, ch).unit; };
-  assert.equal(unit(/Bunga 20 tangkai/, { opsional: ['Edelweiss + Tile'] }), 300000, '250.000 + 50.000, plastik gratis');
-  assert.equal(unit(/Bunga 25 tangkai/), 300000, 'tepat 300.000: plastik gratis');
-  assert.equal(unit(/Bunga 30 tangkai/), 355000, '350.000 + plastik 5.000');
+  assert.equal(unit(/Bunga 20 kuntum/, { opsional: ['Edelweiss + Tile'] }), 300000, '250.000 + 50.000, plastik gratis');
+  assert.equal(unit(/Bunga 25 kuntum/), 300000, 'tepat 300.000: plastik gratis');
+  assert.equal(unit(/Bunga 30 kuntum/), 355000, '350.000 + plastik 5.000');
   assert.equal(unit(/Round Bouquet Cello Thumbelina 15/), 350000, '345.000 + plastik 5.000; Edelweiss wajib tidak ditagih');
   for (const [n, dasar] of [[10, 70000], [15, 80000], [20, 90000], [25, 100000], [30, 115000], [40, 180000], [50, 250000]] as const) assert.equal(unit(new RegExp(`Hand Bouquet Cello Uang ${n} lembar`)), dasar, `buket uang ${n} lembar sudah termasuk bunga = harga lama Kasir Pintar`);
   const th = P(/Round Bouquet Cello Thumbelina 15/);
   const r = priceItem(th.catalog, th.price);
   assert.deepEqual(r.parts.map((x) => [x.label, x.amount, x.show !== false]), [['Plastik', 5000, true]]);
-  const b20 = P(/Bunga 20 tangkai/);
+  const b20 = P(/Bunga 20 kuntum/);
   assert.equal(priceItem(b20.catalog, b20.price).parts.find((x) => x.kind === 'plastik')!.show, false, 'plastik gratis tidak ditulis');
   const j = P(/Jilbab/);
   assert.deepEqual(priceItem(j.catalog, j.price).spec, ['Tanpa plastik']);
@@ -78,8 +78,8 @@ test('uang dari toko: + lembar × pecahan (HPP) + 15.000; sewa: per 24 jam, kamp
 });
 
 test('DP 50% memakai harga dasar ≥ 300.000; pemilih varian bertingkat; masa berlaku daftar harga', () => {
-  const b25 = catalogItem(P(/Bunga 25 tangkai/));
-  const b30 = catalogItem(P(/Bunga 30 tangkai/));
+  const b25 = catalogItem(P(/Bunga 25 kuntum/));
+  const b30 = catalogItem(P(/Bunga 30 kuntum/));
   const mf = catalogItem(P(/Money Flower 100 lembar/), { uang: { sumber: 'toko', pecahan: 5000 } });
   assert.equal(minDownPayment([b25]).min, 150000);
   assert.equal(minDownPayment([b30, catalogItem(P(/Hand Bouquet Cello Wisuda/))]).min, Math.ceil(355000 / 2));
@@ -88,10 +88,10 @@ test('DP 50% memakai harga dasar ≥ 300.000; pemilih varian bertingkat; masa be
   let c = cascade(bloom, []);
   assert.deepEqual(c.steps[0].options.map((o) => o.value), ['25 cm', '15cm']);
   assert.equal(c.product, null);
-  c = cascade(bloom, ['15cm', 'Cutting Sticker M', 'Full Bunga', '7 tangkai']);
+  c = cascade(bloom, ['15cm', 'Cutting Sticker M', 'Full Bunga', '7 kuntum']);
   assert.equal(c.product?.price, 165000);
   const jute = products.filter((p) => p.catalog.group === 'Hand Bouquet · Jute');
-  c = cascade(jute, ['Thumbelina', '10 tangkai']);
+  c = cascade(jute, ['Thumbelina', '10 kuntum']);
   assert.deepEqual(c.steps[2].options.map((o) => o.value), ['', 'Lace'], 'pembeda tanpa/dengan Lace');
   assert.deepEqual(c.steps[2].options.map((o) => optionLabel(o.value, c.steps[2].options)), ['Tanpa Lace', 'Lace']);
   assert.equal(isSellable({ valid_from: '2026-12-01T00:00:00Z' }, '2026-11-30T23:00:00Z'), false);
@@ -102,9 +102,9 @@ test('DP 50% memakai harga dasar ≥ 300.000; pemilih varian bertingkat; masa be
 test('parser pesan pelanggan: sinonim, jumlah, add-on, pertanyaan pembeda', () => {
   const one = (q: string) => { const r = parseOrder(q, products); assert.equal(r.candidates.length, 1, `${q} → ${r.candidates.map((x) => x.name).join(' | ')}`); return r; };
   let r = one('round bouquet 20 tangkai pakai edelweiss tile');
-  assert.match(r.candidates[0].name, /Bunga 20 tangkai/);
+  assert.match(r.candidates[0].name, /Bunga 20 kuntum/);
   assert.deepEqual(r.choice.opsional, ['Edelweiss + Tile']);
-  assert.match(one('buket goni tumbelina pakai renda').candidates[0].name, /Jute Thumbelina 10 tangkai \+ Lace/);
+  assert.match(one('buket goni tumbelina pakai renda').candidates[0].name, /Jute Thumbelina 10 kuntum \+ Lace/);
   assert.match(one('buket kupu kupu thumbelina').candidates[0].name, /Butterfly/);
   r = one('hand bouquet uang 30 lembar uang dari toko pecahan 2rb');
   assert.deepEqual(r.choice.uang, { sumber: 'toko', pecahan: 2000 });
@@ -119,7 +119,7 @@ test('parser pesan pelanggan: sinonim, jumlah, add-on, pertanyaan pembeda', () =
 });
 
 test('struk merinci add-on (plastik gratis tidak ditulis); tiket memuat spesifikasi tanpa harga', () => {
-  const items = [catalogItem(P(/Bunga 20 tangkai/), { opsional: ['Edelweiss + Tile'] }), catalogItem(P(/Cello Uang 20 lembar/), { uang: { sumber: 'toko', pecahan: 5000 } })];
+  const items = [catalogItem(P(/Bunga 20 kuntum/), { opsional: ['Edelweiss + Tile'] }), catalogItem(P(/Cello Uang 20 lembar/), { uang: { sumber: 'toko', pecahan: 5000 } })];
   const total = items.reduce((s, i) => s + i.price, 0);
   const order = { id: 'o', no: '261205-KK001', outlet_id: 'outlet-utama', items, subtotal: total, item_discount: 0, order_discount: 0, extra_fee: 0, total, cost_total: 0, fulfillment: 'ambil', due_at: '2026-12-06T03:00:00Z', production_status: 'antri', created_at: '2026-12-05T03:00:00Z' } as Order;
   const struk = layout(buildStruk(order, [], undefined), 80).map((x) => x.text).join('\n');

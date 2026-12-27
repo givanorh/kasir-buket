@@ -156,7 +156,7 @@ export function buildTest(target: string, width: 58 | 80, st?: Settings): Line[]
     { t: 'text', text: 'TES PRINTER', align: 'center', bold: true, size: 2 },
     { t: 'text', text: `PRINTER ${target.toUpperCase()} - ${width} MM`, align: 'center' },
     { t: 'hr' },
-    { t: 'item', name: 'Buket Mawar Merah 20 Tangkai', qty: 2, price: num(150000), total: num(300000) },
+    { t: 'item', name: 'Buket Mawar Merah 20 Kuntum', qty: 2, price: num(150000), total: num(300000) },
     { t: 'kv', label: 'TOTAL BELANJA', value: num(300000), bold: true },
     { t: 'text', text: '1234567890'.repeat(5) },
     { t: 'text', text: st?.store_name || 'Kasir Buket', align: 'center' },

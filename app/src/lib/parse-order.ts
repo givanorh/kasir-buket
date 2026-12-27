@@ -1,7 +1,7 @@
 // v1.12: pengenal teks pesanan pelanggan (halaman /pesan) berbasis aturan, tanpa AI.
 // Contoh: "buket uang 20 lembar pakai edelweiss" → kandidat SKU dari katalog + pilihan add-on.
 // Bila kandidat > 1, `ask` berisi tingkat pembeda (jenis › bahan › varian › jumlah › add-on wajib) untuk ditanyakan lewat tombol.
-import { levelsOf, unitLabel, type CatalogProduct, type Choice } from './catalog';
+import { levelsOf, unitLabel, unitOf, type CatalogProduct, type Choice } from './catalog';
 
 const norm = (s: string) => ` ${s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9,.\s]/g, ' ').replace(/\s+/g, ' ').trim()} `;
 
@@ -12,7 +12,7 @@ const SYN: [RegExp, string][] = [
   [/\b(tumbelina|thumbelina|tumbellina|thumbelia)\b/g, 'thumbelina'],
   [/\b(duit|uang|money)\b/g, 'uang'],
   [/\b(lbr|lembar|lmbr)\b/g, 'lembar'],
-  [/\b(tgk|tangkai|tkai|kuntum|batang)\b/g, 'tangkai'],
+  [/\b(tgk|tangkai|tkai|kuntum|batang)\b/g, 'kuntum'],
   [/\b(edelweis|edelwis|edelweiss|edelwiss)\b/g, 'edelweiss'],
   [/\b(renda|lace|les)\b/g, 'lace'],
   [/\b(goni|jute)\b/g, 'jute'],
@@ -85,8 +85,8 @@ export function parseOrder(text: string, catalog: CatalogProduct[]): Parsed {
   // jumlah buket: "2x", "x2", "2 buket", "2 pcs"
   const qm = t.match(/\b(\d{1,2})\s*(x|pcs|buah|buket|bouquet)\b/) || t.match(/\bx\s*(\d{1,2})\b/);
   const qty = qm ? Math.max(1, Number(qm[1])) : 1;
-  // tangkai / lembar
-  const jm = t.match(/\b(\d{1,3})\s*(tangkai|lembar)\b/);
+  // kuntum / lembar
+  const jm = t.match(/\b(\d{1,3})\s*(kuntum|lembar)\b/);
   const jumlah = jm ? Number(jm[1]) : undefined;
   // ukuran: 1,3 m / 1.5 meter / 25 cm / 15cm
   const um = t.match(/\b(\d)[,.](\d)\s*(m|meter)\b/);
@@ -108,7 +108,7 @@ export function parseOrder(text: string, catalog: CatalogProduct[]): Parsed {
   if (/\b(pakai plastik|plus plastik|dengan plastik)\b/.test(t)) choice.plastik = true;
 
   // skor kandidat: setiap kata pesan yang muncul di kunci produk menambah skor; kata kunci jenis yang disebut wajib cocok
-  const KNOWN = new Set(['tangkai', 'lembar', 'cm', 'm', 'meter', 'hari', 'pecahan', 'rb', 'ribu', 'toko', 'dari', 'disediakan', 'plastik', 'almaksum', 'akbid', 'unipal', 'pcs', 'x']);
+  const KNOWN = new Set(['kuntum', 'lembar', 'cm', 'm', 'meter', 'hari', 'pecahan', 'rb', 'ribu', 'toko', 'dari', 'disediakan', 'plastik', 'almaksum', 'akbid', 'unipal', 'pcs', 'x']);
   const words = t.trim().split(' ').filter((w) => w.length > 1 && !STOP.has(w) && !/^\d+([.,]\d+)?$/.test(w) && !KNOWN.has(w));
   const unknown: string[] = [];
   let best: { p: CatalogProduct; score: number }[] = [];
@@ -122,8 +122,8 @@ export function parseOrder(text: string, catalog: CatalogProduct[]): Parsed {
   const top = Math.max(0, ...best.map((b) => b.score));
   let cands = top > 0 ? best.filter((b) => b.score === top).map((b) => b.p) : [];
   // uang: buket uang tanpa kata "round" → Money Flower (round) dan Uang (hand) sama-sama kandidat
-  const unit = jm?.[2] as 'tangkai' | 'lembar' | undefined;
-  const fitsN = (p: CatalogProduct, n: number) => p.catalog!.jumlah === n && (!unit || (p.catalog!.satuan || 'tangkai') === unit);
+  const unit = jm?.[2] as 'kuntum' | 'lembar' | undefined;
+  const fitsN = (p: CatalogProduct, n: number) => p.catalog!.jumlah === n && (!unit || unitOf(p.catalog!) === unit);
   if (jumlah !== undefined) {
     const exact = cands.filter((p) => fitsN(p, jumlah));
     if (exact.length) cands = exact;

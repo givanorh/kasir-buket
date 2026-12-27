@@ -6,7 +6,7 @@ import { cascade, catalogItem, isPembeda, parsePriceList, priceItem, productsFro
 import { parseXlsxGrid } from '../src/lib/sheet';
 import { cartTotals } from '../src/lib/calc';
 
-const jute: CatalogInfo = { list: '2612', group: 'Hand Bouquet · Jute', jenis: 'Hand Bouquet', bahan: 'Jute', varian: 'Thumbelina', jumlah: 10, satuan: 'tangkai',
+const jute: CatalogInfo = { list: '2612', group: 'Hand Bouquet · Jute', jenis: 'Hand Bouquet', bahan: 'Jute', varian: 'Thumbelina', jumlah: 10, satuan: 'kuntum',
   wajib: [{ name: 'Lace', price: 20000 }], opsional: [{ name: 'Edelweiss + Tile', price: 50000 }], plastik: 5000 };
 
 test('v1.19.3: add-on wajib tidak ditagih; hanya pembeda varian kembar yang ditagih dan selalu terlihat', () => {
@@ -36,9 +36,9 @@ test('v1.19.3: 69 SKU daftar harga asli: harga tombol = harga dasar = harga stru
     assert.equal(it.price, it.base_price! + visibleParts(it.parts).reduce((s, x) => s + x.amount, 0), `${p.name}: setiap rupiah terlihat`);
     if (it.price !== p.price) beda.push([p.name, p.price, it.price]);
   }
-  assert.deepEqual(beda, [['Hand Bouquet Jute Thumbelina 10 tangkai + Lace', 180000, 200000], ['Hand Bouquet Karton ◯ Thumbelina 10 tangkai + Lace', 180000, 200000]]);
-  // kasus struk 261224-TK3001: 14 tangkai tertagih 225.000 karena Printilan 25.000 tersembunyi
-  const th = all.find((p) => p.name === 'Hand Bouquet Cello Bunga Thumbelina 14 tangkai')!;
+  assert.deepEqual(beda, [['Hand Bouquet Jute Thumbelina 10 kuntum + Lace', 180000, 200000], ['Hand Bouquet Karton ◯ Thumbelina 10 kuntum + Lace', 180000, 200000]]);
+  // kasus struk 261224-TK3001: 14 kuntum tertagih 225.000 karena Printilan 25.000 tersembunyi
+  const th = all.find((p) => p.name === 'Hand Bouquet Cello Bunga Thumbelina 14 kuntum')!;
   assert.equal(skuPrice(th, all), 200000);
   assert.deepEqual(visibleParts([{ label: 'Printilan', amount: 25000, kind: 'wajib', show: false }, { label: 'Plastik', amount: 0, kind: 'plastik', show: false }]).map((x) => x.label), ['Printilan'],
     'cetak ulang transaksi lama menulis Printilan 25.000; plastik gratis tetap tidak ditulis');
@@ -79,6 +79,6 @@ test('v1.19.1: daftar harga add-on toko (bawaan), tingkat harga 300 rb, kupu-kup
   const t = cartTotals(addonLines(pick, pr, false));
   // 3×15.000 + 10×1.000 + 25.000 + 2×25.000 + 50.000 + 0 + 3×1.000 + 2×2.500 + 85.000
   assert.equal(t.total, 45000 + 10000 + 25000 + 50000 + 50000 + 3000 + 5000 + 85000);
-  assert.deepEqual(addonLines({ ...EMPTY_PICK, satin: 3 }, pr, true).map((l) => [l.name, l.qty, l.price]), [['Bunga satin', 3, 10000]], 'v1.20: satin 10.000 per tangkai');
+  assert.deepEqual(addonLines({ ...EMPTY_PICK, satin: 3 }, pr, true).map((l) => [l.name, l.qty, l.price]), [['Bunga satin', 3, 10000]], 'v1.20: satin 10.000 per kuntum');
   assert.deepEqual(addonLines({ ...EMPTY_PICK, kupu: 2 }, pr).map((l) => [l.qty, l.price]), [[2, 0]], 'kupu-kupu kecil 2 pcs gratis seluruhnya');
 });

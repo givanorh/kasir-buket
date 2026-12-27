@@ -307,14 +307,14 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 1. **Impor daftar harga**: Produk › **Impor daftar harga** › pilih file Excel (format sama dengan *Varian_Buket.xlsx*). Pratinjau menampilkan setiap SKU (harga dasar, add-on wajib/opsional, plastik). Pilih **Berlaku mulai**, lalu **Terbitkan**.
    - Produk lama diarsipkan mulai tanggal itu (filter **Arsip** di halaman Produk); transaksi lama tetap memakai nama & harga saat itu.
    - Perubahan harga berikutnya: perbarui Excel, impor lagi dengan tanggal berlaku baru. Harga lama tidak ditimpa (versi `pl<TahunBulan>`).
-2. **Kasir**: kartu per grup (mis. *Round Bouquet · Cello*). Klik grup → pilih varian bertingkat di panel kanan (varian › jumlah tangkai/lembar › add-on) → rincian harga → **Tambah**. Bisa juga mengetik di kolom cari, mis. `cello uang 30`.
+2. **Kasir**: kartu per grup (mis. *Round Bouquet · Cello*). Klik grup → pilih varian bertingkat di panel kanan (varian › jumlah kuntum/lembar › add-on) → rincian harga → **Tambah**. Bisa juga mengetik di kolom cari, mis. `cello uang 30`.
 3. **Aturan harga**:
    - Harga di Kasir = harga dasar (sejak v1.19.3, lihat 8r). Tambahan dipilih terpisah di checkout.
    - Plastik Rp 5.000 hanya ditagih dan ditulis bila harga dasar **> Rp 300.000**; harga dasar ≤ Rp 300.000 plastik gratis dan tidak ditulis di struk. Jilbab: plastik opsional.
    - Money Flower & buket Uang dihitung per **lembar**. Uang disediakan toko: + (lembar × pecahan) + Rp 15.000 per buket. Contoh Uang 30 lembar pecahan 2.000: jasa 115.000 + 60.000 + 15.000 = Rp 190.000.
    - Buket berharga dasar ≥ Rp 300.000 wajib DP 50% (bagian 8i).
 4. **Sewa papan akrilik**: harga per 24 jam. Tujuan Almaksum/Akbid/Unipal = tarif kampus + antar-jemput Rp 30.000 (ongkir Rp 0). Tujuan lain = harga dasar + ongkir pulang-pergi (2 × ongkir menurut jarak); ambil sendiri tanpa ongkir (tarif: bagian 8t). Checkout wajib mencatat **jaminan kartu identitas asli** (jenis + atas nama). Pengembalian: Produksi › **Sewa papan akrilik belum kembali** › **Pengembalian**: isi bunga hilang (Rp 10.000/kuntum), tripod hilang (Rp 100.000), papan rusak/hilang beserta bunga (Rp 400.000), keterlambatan dihitung otomatis per 24 jam. Denda dibuat sebagai transaksi tersendiri.
-5. **Halaman pelanggan** `alamat-server/pesan`: pelanggan mengetik buket yang diinginkan (mis. "buket uang 20 lembar", "round 20 tangkai pakai edelweiss tile"), memilih bila ada beberapa kemungkinan, melihat total, lalu menekan **Kirim pesanan via WhatsApp** ke cabang pilihan. Tidak ada data yang disimpan di server.
+5. **Halaman pelanggan** `alamat-server/pesan`: pelanggan mengetik buket yang diinginkan (mis. "buket uang 20 lembar", "round 20 kuntum pakai edelweiss tile"), memilih bila ada beberapa kemungkinan, melihat total, lalu menekan **Kirim pesanan via WhatsApp** ke cabang pilihan. Tidak ada data yang disimpan di server.
    - Selama memakai ngrok gratis, pelanggan akan melihat halaman peringatan ngrok lebih dulu dan setiap kunjungan memakai ± 5 permintaan dari kuota. Bagikan alamat ini ke pelanggan setelah server pindah ke VPS dan memakai domain sendiri (mis. `pesan.zivdec.com`).
 
 ## 8k. Fitur Versi 1.13 (mulai dipakai)
@@ -393,8 +393,8 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 
 ## 8r. Fitur Versi 1.19.3 (harga Kasir = harga dasar)
 
-- **Add-on wajib tidak ditagih lagi.** Harga di kartu, tombol varian, rincian, dan struk = **Harga dasar** di daftar harga. Contoh: Hand Bouquet Cello Bunga Thumbelina 14 tangkai = Rp 200.000 (sebelumnya tertagih Rp 225.000 karena Printilan Rp 25.000 ikut dijumlahkan tanpa terlihat).
-- **Pengecualian: varian kembar.** Bila ada dua varian yang sama dan hanya berbeda add-on (Thumbelina 10 tangkai **Tanpa Lace** / **Lace**), harga add-on itu ditambahkan pada varian yang memakainya, dan tertulis di tombol, rincian, dan struk: 180.000 + Lace 20.000 = Rp 200.000.
+- **Add-on wajib tidak ditagih lagi.** Harga di kartu, tombol varian, rincian, dan struk = **Harga dasar** di daftar harga. Contoh: Hand Bouquet Cello Bunga Thumbelina 14 kuntum = Rp 200.000 (sebelumnya tertagih Rp 225.000 karena Printilan Rp 25.000 ikut dijumlahkan tanpa terlihat).
+- **Pengecualian: varian kembar.** Bila ada dua varian yang sama dan hanya berbeda add-on (Thumbelina 10 kuntum **Tanpa Lace** / **Lace**), harga add-on itu ditambahkan pada varian yang memakainya, dan tertulis di tombol, rincian, dan struk: 180.000 + Lace 20.000 = Rp 200.000.
 - **Tidak ada rupiah tersembunyi.** Setiap komponen bernilai uang di luar harga dasar tertulis di struk. Cetak ulang transaksi v1.19.0 sampai v1.19.2 juga menampilkan komponen yang dulu tersembunyi.
 - Bahan yang sudah termasuk harga ditulis di **Produk › Isi per buket** (tercetak di tiket produksi tanpa harga).
 - Halaman pelanggan `/pesan` memakai harga yang sama.
@@ -412,7 +412,7 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 ## 8t. Fitur Versi 1.20 (bonus, satin, kertas cello, buket uang)
 
 - **Bonus pegawai** (Laporan › Perhitungan HPP › Gaji & biaya): bonus = budget × masa kerja (bulan penuh) ÷ 12, di bawah 3 bulan Rp 0, mulai 12 bulan penuh. Contoh budget 2.000.000: masa kerja 6 bulan = 1.000.000. Yang bisa diubah: budget umum, masa training, bulan untuk bonus penuh, budget per pegawai, dan nilai **Bonus didapat** (isi manual; **pakai otomatis** mengembalikan hitungan).
-- **Satin**: Round Bouquet Cello › Satin, 5 sampai 50 tangkai. Satin berlapis edelweiss menjadi varian **Satin Edelweiss** (10 tangkai, Rp 435.000).
+- **Satin**: Round Bouquet Cello › Satin, 5 sampai 50 kuntum. Satin berlapis edelweiss menjadi varian **Satin Edelweiss** (10 kuntum, Rp 435.000).
 - **Selempang**: Beludru Velvet Bordir Rp 100.000, Satin Bordir Biasa Rp 130.000, Satin Bordir Premium Rp 150.000.
 - **Sewa papan akrilik**, per 24 jam:
 
@@ -423,15 +423,15 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 
   Antar-jemput kampus ditagih sekali per papan, tarif sewa dikali jumlah hari. Ubah di Produk › pilih papan › Biaya tambahan, sewa & katalog pelanggan (Harga dasar = tujuan lain, **Tarif sewa kampus**, **Antar + jemput kampus**).
 - **Kertas Cello Kilat** (7.000) dan **Kertas Cello Transparan** (6.000) dijual sebagai produk tersendiri di Kasir, tidak lagi di add-on checkout. Impor daftar harga tidak mengarsipkannya.
-- **Bunga tempel** di add-on: S Rp 25.000 dan L Rp 50.000. **Bunga satin** Rp 10.000 per tangkai.
+- **Bunga tempel** di add-on: S Rp 25.000 dan L Rp 50.000. **Bunga satin** Rp 10.000 per kuntum.
 - **Buket uang**: harga sudah termasuk bunga, dan struk menulis **Jasa** sebagai pengganti Harga dasar.
 - **Potongan item** dan **HPP (Harga Pokok Penjualan)** di jendela Ubah item / Item custom hanya tampil untuk owner.
 - **Tiket perangkai tercetak dua kali**: saat v1.20 pertama dibuka, jumlah salinan tiket di perangkat itu dikembalikan ke 1. Pengaturannya ada di Pengaturan › Printer › Jumlah salinan. Layar Transaksi tersimpan menulis jumlah salinan bila lebih dari 1.
 
 ## 8u. Fitur Versi 1.21 (bentuk Biasa/Kriwil, edelweiss per ukuran)
 
-- **Pemilih varian** di Kasir kini berjudul dan dipisah garis: Bentuk buket › Jenis buket › Jumlah tangkai (atau Jumlah lembar uang) › Tambahan.
-- **Round Bouquet Cello** punya dua bentuk: **Biasa** dan **Kriwil**. Harga Kriwil baru tersedia untuk Satin (5 sampai 50 tangkai). Menambah jenis lain: Produk › ＋ Produk › Varian = Kriwil, Pilihan lanjutan = jenisnya (mis. Bunga).
+- **Pemilih varian** di Kasir kini berjudul dan dipisah garis: Bentuk buket › Jenis buket › Jumlah kuntum (atau Jumlah lembar uang) › Tambahan.
+- **Round Bouquet Cello** punya dua bentuk: **Biasa** dan **Kriwil**. Harga Kriwil baru tersedia untuk Satin (5 sampai 50 kuntum). Menambah jenis lain: Produk › ＋ Produk › Varian = Kriwil, Pilihan lanjutan = jenisnya (mis. Bunga).
 - **Edelweiss** adalah tambahan opsional khusus Satin di Round Bouquet Cello, harganya mengikuti ukuran buket: ketuk **+ Edelweiss** di pemilih varian. Mengubah harga atau modalnya: Produk › pilih varian › Biaya tambahan, sewa & katalog pelanggan › Add-on opsional. Centang **Bisa dipilih di Kasir** agar add-on lain ikut tampil.
 - Di template Excel, bentuk ditulis pada kolom Varian (`Kriwil > Satin`) dan penanda add-on ditulis `Edelweiss=50000 [kasir, modal 15000]`. HPP (Harga Pokok Penjualan) yang sudah diisi ikut pindah saat impor versi baru.
 
@@ -460,6 +460,10 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 - Bila data masih tertahan, muncul pita kuning berisi jumlah tab Kasir lain. Tutup tab itu dari daftar tab browser.
 - Stasiun cetak di komputer tetap bekerja walau jendelanya tertutup jendela lain.
 
+## 8z. Fitur Versi 1.24.3 (istilah kuntum, sakelar Uang dari toko)
+- Satuan isi buket kini **kuntum** (sebelumnya tangkai) di katalog, pemilih varian, struk, tiket, template Excel, dan halaman `/pesan`. Mengetik "tangkai" di kolom cari atau di pesan pelanggan tetap dikenali. Transaksi lama tetap tertulis seperti saat dicatat.
+- **Pengaturan › Toko & cabang › Buket uang: tawarkan "Uang dari toko"**. Hilangkan centang lalu Simpan untuk menonaktifkan sementara di Kasir dan halaman `/pesan`; centang lagi untuk mengaktifkan.
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.
@@ -485,7 +489,7 @@ Setiap basis data punya ID unik. Bila perangkat masuk ke server dengan ID berbed
 - **GitHub Release**: halaman unduhan versi aplikasi di repositori (tab Releases), berisi catatan rilis dan berkas (Assets) seperti APK.
 - **Variabel repositori (Actions variable)**: nilai konfigurasi yang dibaca workflow saat build, diatur di Settings tanpa mengubah kode.
 - **SSE (Server-Sent Events)**: satu sambungan HTTP yang dibiarkan terbuka; server mengirim pemberitahuan "ada data baru" lewat sambungan itu.
-- **SKU (Stock Keeping Unit)**: satu baris harga yang bisa dijual, mis. Round Bouquet Cello Bunga 20 tangkai.
+- **SKU (Stock Keeping Unit)**: satu baris harga yang bisa dijual, mis. Round Bouquet Cello Bunga 20 kuntum.
 - **Harga dasar**: kolom Harga di Excel, sebelum add-on dan plastik; patokan aturan plastik gratis dan DP 50%.
 - **Arsip produk**: produk yang tidak dijual lagi mulai tanggal tertentu, tetap tercatat untuk histori dan laporan.
 - **Stasiun cetak**: perangkat (HP perangkai) yang otomatis mencetak tiket kiriman kasir dari semua cabang ke printer yang tersambung padanya.

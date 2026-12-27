@@ -20,7 +20,7 @@ const norm = (s: string) => String(s || '').toLowerCase().replace(/[^a-z]/g, '')
 
 export const TEMPLATE_ROWS: (string | number)[][] = [
   ['Tanggal', 'Bahan', 'Kategori', 'Jumlah', 'Satuan', 'Harga satuan', 'Total', 'Pemasok', 'Catatan'],
-  ['2026-11-16', 'Mawar merah', 'Bunga segar', 50, 'tangkai', 4000, 200000, 'Pasar Bunga Medan', ''],
+  ['2026-11-16', 'Mawar merah', 'Bunga segar', 50, 'kuntum', 4000, 200000, 'Pasar Bunga Medan', ''],
   ['2026-11-16', 'Kertas wrapping korea', 'Wrapping & kertas', 2, 'pak', 35000, 70000, 'Toko Sinar', '20 lembar/pak'],
 ];
 

@@ -135,7 +135,7 @@ function PurchaseForm({ p, onClose, suggestions, suppliers }: { p: Partial<Purch
         <Field label="Bahan"><input list="nama-bahan" value={f.item || ''} onChange={(e) => setF({ ...f, item: e.target.value })} placeholder="Mawar merah" data-testid="bahan" /></Field>
         <div className="cols">
           <Field label="Jumlah"><input inputMode="decimal" value={f.qty ?? ''} onChange={(e) => setF({ ...f, qty: Number(e.target.value.replace(',', '.')) || 0 })} aria-label="Jumlah" /></Field>
-          <Field label="Satuan"><input value={f.unit || ''} onChange={(e) => setF({ ...f, unit: e.target.value })} placeholder="tangkai, pak, meter" /></Field>
+          <Field label="Satuan"><input value={f.unit || ''} onChange={(e) => setF({ ...f, unit: e.target.value })} placeholder="kuntum, pak, meter" /></Field>
         </div>
         <div className="cols">
           <Field label="Harga satuan"><MoneyInput value={f.price || 0} onChange={(price) => setF({ ...f, price })} ariaLabel="Harga satuan" /></Field>

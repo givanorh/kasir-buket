@@ -10,7 +10,7 @@ export function CompositionEditor({ rows, onChange }: {
   return <section className="composition">
     <div className="row">
       <b>Isi per buket</b>
-      <button className="btn small" onClick={() => onChange([...rows, { name: '', qty: 1, unit: 'tangkai' }])}>
+      <button className="btn small" onClick={() => onChange([...rows, { name: '', qty: 1, unit: 'kuntum' }])}>
         <Icon name="plus" size={16} /> Bahan
       </button>
     </div>
@@ -20,8 +20,8 @@ export function CompositionEditor({ rows, onChange }: {
         onChange={e => update(i, { name: e.target.value })} />
       <input aria-label={'Jumlah bahan ' + (i + 1)} type="number" inputMode="decimal" min="0.01" step="any"
         value={row.qty || ''} onChange={e => update(i, { qty: Number(e.target.value) })} />
-      <select aria-label={'Satuan bahan ' + (i + 1)} value={row.unit} onChange={e => update(i, { unit: e.target.value })}>
-        {['tangkai', 'ikat', 'lembar', 'pcs', 'set', 'meter'].map(unit => <option key={unit}>{unit}</option>)}
+      <select aria-label={'Satuan bahan ' + (i + 1)} value={row.unit === 'tangkai' ? 'kuntum' : row.unit} onChange={e => update(i, { unit: e.target.value })}>
+        {['kuntum', 'ikat', 'lembar', 'pcs', 'set', 'meter'].map(unit => <option key={unit}>{unit}</option>)}
       </select>
       <button className="icon-btn" aria-label={'Hapus bahan ' + (i + 1)} onClick={() => onChange(rows.filter((_, j) => j !== i))}>
         <Icon name="close" size={16} />

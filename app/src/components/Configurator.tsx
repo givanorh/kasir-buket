@@ -1,6 +1,6 @@
 // v1.12: pemilih varian bertingkat untuk produk daftar harga (dialog tersendiri).
-// Tingkat = bagian varian (dipisah " · ", mis. 25 cm › Cutting Sticker XL › Full Bunga) › jumlah tangkai/lembar › pembeda add-on wajib
-// (mis. Thumbelina 10 tangkai tanpa/dengan Lace). Tingkat dengan satu pilihan dilewati otomatis.
+// Tingkat = bagian varian (dipisah " · ", mis. 25 cm › Cutting Sticker XL › Full Bunga) › jumlah kuntum/lembar › pembeda add-on wajib
+// (mis. Thumbelina 10 kuntum tanpa/dengan Lace). Tingkat dengan satu pilihan dilewati otomatis.
 // v1.13: foto & deskripsi varian di atas pilihan; add-on wajib tampil abu-abu (selalu ikut); owner bisa ganti foto
 // SKU dan menjadikannya thumbnail kartu grup.
 import { useEffect, useMemo, useState } from 'react';

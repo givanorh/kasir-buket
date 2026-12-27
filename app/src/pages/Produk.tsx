@@ -6,7 +6,7 @@ import { getDeviceConfig, newId, save, saveMany, stockLevels } from '../lib/stor
 import { Empty, Field, Modal, MoneyInput, Seg, toast } from '../components/ui';
 import { Icon } from '../components/icons';
 import { fmtDate } from '../lib/format';
-import { buildCatalogProduct, carryOver, draftOf, isSellable, skuKey, type CatalogDraft, type CatalogInfo, parsePriceList, photoHolder, photoOf, groupThumb, unitLabel, PLASTIK_FREE_MAX, isPembeda, productsFromRows, skuPrice, TEMPLATE_GUIDE, templateGrid, type CatalogProduct, type PriceRow } from '../lib/catalog';
+import { buildCatalogProduct, searchText, carryOver, draftOf, isSellable, skuKey, type CatalogDraft, type CatalogInfo, parsePriceList, photoHolder, photoOf, groupThumb, unitLabel, PLASTIK_FREE_MAX, isPembeda, productsFromRows, skuPrice, TEMPLATE_GUIDE, templateGrid, type CatalogProduct, type PriceRow } from '../lib/catalog';
 import { parseXlsxGrid, parseCsv, writeXlsx } from '../lib/sheet';
 import { setGroupThumb, setSkuPhoto } from '../lib/photo';
 import { PhotoSource } from '../components/PhotoSource';
@@ -48,11 +48,11 @@ export default function Produk() {
   const [addonEdit, setAddonEdit] = useState(false);
   const catName = (id?: string) => categories.find((c) => c.id === id)?.name || '-';
   const list = useMemo(() => {
-    const s = q.toLowerCase();
+    const s = searchText(q);
     const now = new Date().toISOString();
     const words = s.split(/\s+/).filter(Boolean);
     return products
-      .filter((p) => !p.deleted && words.every((w) => [p.name,p.catalog?.group,p.catalog?.varian,p.catalog && unitLabel(p.catalog)].join(' ').toLowerCase().includes(w) || (p.sku || '').toLowerCase().includes(w)))
+      .filter((p) => !p.deleted && words.every((w) => searchText([p.name,p.catalog?.group,p.catalog?.varian,p.catalog && unitLabel(p.catalog)].join(' ')).includes(w) || (p.sku || '').toLowerCase().includes(w)))
       .filter((p) => view === 'semua' || (view === 'aktif') === (isSellable(p, now) || (!!p.valid_from && p.valid_from > now)))
       .sort((a, b) => (a.catalog?.row ?? 1e6) - (b.catalog?.row ?? 1e6) || a.name.localeCompare(b.name));
   }, [products, q, view]);

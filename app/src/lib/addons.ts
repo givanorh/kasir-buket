@@ -21,7 +21,7 @@ export const ADDON_LABEL: Record<AddonKey, string> = {
   bonekaPolos: 'Boneka polos', bonekaTentara: 'Boneka tentara', bonekaPerawat: 'Boneka perawat', bonekaWisuda: 'Boneka wisuda',
 };
 /** Satuan harga di chip dan kolom harga. */
-export const ADDON_UNIT: Partial<Record<AddonKey, string>> = { edelweiss: 'ikat', bungaPremium: 'tangkai', bungaBiasa: 'tangkai', satin: 'tangkai', glitter: 'tangkai', kupu: 'pcs', kupuB: 'pcs' };
+export const ADDON_UNIT: Partial<Record<AddonKey, string>> = { edelweiss: 'ikat', bungaPremium: 'kuntum', bungaBiasa: 'kuntum', satin: 'kuntum', glitter: 'kuntum', kupu: 'pcs', kupuB: 'pcs' };
 /** Jumlah gratis per add-on (kupu-kupu kecil: 2 pcs pertama gratis). */
 export const ADDON_FREE: Partial<Record<AddonKey, number>> = { kupu: 2 };
 /** Add-on bertingkat: harga lain bila harga dasar buket > batas (300.000; sama dengan aturan plastik). */

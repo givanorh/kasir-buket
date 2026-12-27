@@ -41,7 +41,7 @@ test('produk baru dari halaman Produk: ID & nama sama dengan rumus impor, baris 
   const r = buildCatalogProduct(d, all, undefined, NOW);
   assert.deepEqual(r.errors, []);
   assert.equal(r.id, catalogId('2612', { jenis: 'Hand Bouquet', bahan: 'Jute', varian: 'Mawar', jumlah: 12, wajib: [{ name: 'Lace', price: 20000 }] }));
-  assert.equal(r.product.name, 'Hand Bouquet Jute Mawar 12 tangkai');
+  assert.equal(r.product.name, 'Hand Bouquet Jute Mawar 12 kuntum');
   assert.equal(r.product.catalog.group, 'Hand Bouquet · Jute');
   const jute = all.filter((p) => p.catalog.group === 'Hand Bouquet · Jute');
   assert.equal(r.product.catalog.row, Math.max(...jute.map((p) => p.catalog.row!)) + 0.01);
@@ -50,9 +50,9 @@ test('produk baru dari halaman Produk: ID & nama sama dengan rumus impor, baris 
   assert.equal(skuPrice(r.product as CatalogProduct, all), 150000, 'Lace tanpa varian kembar tidak ditagih: harga = harga dasar 150.000');
   // kombinasi yang sudah ada ditolak; Thumbelina 10 + Lace sudah ada
   const dup = buildCatalogProduct({ ...d, levels: ['Thumbelina', '', ''], jumlah: 10, wajib: [{ name: 'Lace', price: 20000 }] }, all, undefined, NOW);
-  assert.match(dup.errors[0], /sudah ada: Hand Bouquet Jute Thumbelina 10 tangkai \+ Lace/);
+  assert.match(dup.errors[0], /sudah ada: Hand Bouquet Jute Thumbelina 10 kuntum \+ Lace/);
   // tanpa add-on wajib dengan kunci sama: nama SKU ber-add-on lain tetap, SKU baru tanpa akhiran
-  assert.match(buildCatalogProduct({ ...d, levels: ['Thumbelina', '', ''], jumlah: 10, wajib: [] }, all, undefined, NOW).errors[0], /sudah ada: Hand Bouquet Jute Thumbelina 10 tangkai$/);
+  assert.match(buildCatalogProduct({ ...d, levels: ['Thumbelina', '', ''], jumlah: 10, wajib: [] }, all, undefined, NOW).errors[0], /sudah ada: Hand Bouquet Jute Thumbelina 10 kuntum$/);
   // grup baru: baris setelah seluruh daftar; jenis wajib; harga wajib
   const fresh = buildCatalogProduct({ ...d, jenis: 'Buket Snack', bahan: 'Box', levels: ['Coklat', '', ''] }, all, undefined, NOW);
   assert.equal(fresh.product.catalog.row, Math.floor(Math.max(...all.map((p) => p.catalog.row!))) + 1);
@@ -62,7 +62,7 @@ test('produk baru dari halaman Produk: ID & nama sama dengan rumus impor, baris 
 });
 
 test('ubah SKU: ID, versi & baris tetap; isian bolak-balik draftOf → buildCatalogProduct identik; impor berikutnya tetap membawa foto', () => {
-  const p = all.find((x) => x.name === 'Papan Ucapan Bloombox 25 cm Cutting Sticker XL Full Bunga 18 tangkai')!;
+  const p = all.find((x) => x.name === 'Papan Ucapan Bloombox 25 cm Cutting Sticker XL Full Bunga 18 kuntum')!;
   const same = buildCatalogProduct(draftOf(p), all, p, NOW);
   assert.deepEqual(same.errors, []);
   assert.equal(same.id, p.id);
@@ -74,7 +74,7 @@ test('ubah SKU: ID, versi & baris tetap; isian bolak-balik draftOf → buildCata
   assert.equal(up.product.catalog.row, p.catalog.row);
   // impor template berikutnya: ID dihitung dari isi baru, foto SKU yang diubah tetap ikut
   const edited = { ...p, ...up.product, photo: 'data:foto' };
-  const next = productsFromRows([{ row: 1, jenis: 'Papan Ucapan', bahan: 'Bloombox', varian: '25 cm · Cutting Sticker XL · Full Bunga Premium', jumlah: 18, satuan: 'tangkai', harga: 999000, wajib: [], opsional: [], plastik: 0 }], '2701').products;
+  const next = productsFromRows([{ row: 1, jenis: 'Papan Ucapan', bahan: 'Bloombox', varian: '25 cm · Cutting Sticker XL · Full Bunga Premium', jumlah: 18, satuan: 'kuntum', harga: 999000, wajib: [], opsional: [], plastik: 0 }], '2701').products;
   assert.notEqual(next[0].id.slice(7), p.id.slice(7));
   assert.equal(carryOver(next, [edited])[0].photo, 'data:foto');
 });

@@ -1024,8 +1024,8 @@ try {
   await A.getByTestId('pf-jumlah').fill('20');
   await A.getByLabel('Harga dasar',{exact:true}).fill('90000');
   await A.getByTestId('btn-simpan-produk').click();
-  await A.locator('.family.expanded .family-item').filter({hasText:'20 tangkai'}).filter({hasText:'90.000'}).waitFor();
-  assert((await A.locator('.family.expanded .family-item').count()) === 2, 'v1.23: varian Jasa Rangkai 10 & 20 tangkai tampil di Hand Bouquet · Cello dan langsung terbuka');
+  await A.locator('.family.expanded .family-item').filter({hasText:'20 kuntum'}).filter({hasText:'90.000'}).waitFor();
+  assert((await A.locator('.family.expanded .family-item').count()) === 2, 'v1.23: varian Jasa Rangkai 10 & 20 kuntum tampil di Hand Bouquet · Cello dan langsung terbuka');
   // v1.24.2: tab latar tidak menyentuh basis data lokal; saat terlihat lagi menyusul dan tetap ikut berubah
   const lihat = (t, v) => t.evaluate((v) => { Object.defineProperty(document, 'visibilityState', { get: () => v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, v);
   const tab2 = await ctxA.newPage();
@@ -1043,7 +1043,7 @@ try {
   assert(true, 'v1.24.2: tab yang terlihat lagi menyusul dan tetap ikut berubah');
   await tab2.close();
   // v1.24.1: varian yang dihapus lalu ditambahkan lagi dengan isi sama (ID sama) harus tampil kembali
-  const jr20 = A.locator('.family.expanded .family-item').filter({hasText:'20 tangkai'});
+  const jr20 = A.locator('.family.expanded .family-item').filter({hasText:'20 kuntum'});
   await jr20.click();
   A.once('dialog', (d) => d.accept());
   await A.getByRole('dialog', {name:'Ubah produk'}).getByRole('button', {name:'Hapus', exact:true}).click();
@@ -1079,24 +1079,24 @@ try {
   await A.getByTestId('group-card').first().waitFor();
   assert((await A.getByTestId('group-card').count()) === 12 && (await A.getByTestId('product-card').filter({ hasText: 'Buket Mawar Merah' }).count()) === 0, 'Kasir: 12 kartu grup varian; produk lama diarsipkan (histori tetap)');
   assert((await A.getByTestId('product-card').filter({ hasText: 'Selip Uang' }).count()) === 0, 'v1.23: add-on checkout tidak menjadi kartu di katalog Kasir');
-  // v1.19: Round Bouquet Bunga 20 tangkai = 250.000; pemilih varian tanpa add-on (wajib/opsional/plastik pindah ke checkout)
+  // v1.19: Round Bouquet Bunga 20 kuntum = 250.000; pemilih varian tanpa add-on (wajib/opsional/plastik pindah ke checkout)
   await A.getByTestId('group-card').filter({ hasText: 'Round Bouquet · Cello' }).click();
   const cfg = A.getByTestId('configurator');
   await cfg.getByTestId('cfg-level-0').getByRole('button', { name: /^Bunga/ }).click();
-  await cfg.getByTestId('cfg-level-1').getByRole('button', { name: /^20 tangkai/ }).click();
-  assert((await cfg.locator('.cfg-step-title').allTextContents()).join('|') === 'Jenis buket|Jumlah tangkai', 'v1.21: pemilih varian berjudul Jenis buket dan Jumlah tangkai, dipisah garis');
+  await cfg.getByTestId('cfg-level-1').getByRole('button', { name: /^20 kuntum/ }).click();
+  assert((await cfg.locator('.cfg-step-title').allTextContents()).join('|') === 'Jenis buket|Jumlah kuntum', 'v1.21: pemilih varian berjudul Jenis buket dan Jumlah kuntum, dipisah garis');
   assert((await cfg.getByTestId('cfg-opsional').count()) === 0 && (await cfg.getByTestId('cfg-wajib').count()) === 0 && (await cfg.getByTestId('cfg-harga').textContent()).includes('250.000') && !/Plastik|Edelweiss/.test(await cfg.getByTestId('cfg-rincian').textContent()),
-    'v1.19: pemilih varian tanpa tombol add-on wajib/opsional/plastik; Round Bouquet Bunga 20 tangkai = Rp 250.000');
+    'v1.19: pemilih varian tanpa tombol add-on wajib/opsional/plastik; Round Bouquet Bunga 20 kuntum = Rp 250.000');
   await A.screenshot({ path: path.join(SHOTS, '29-pemilih-varian.png') });
   await cfg.getByTestId('cfg-tambah').click();
   // v1.19.3: kasus struk 261224-TK3001 (tertagih 225.000 karena Printilan 25.000 tersembunyi)
   await A.getByPlaceholder('Cari buket atau kode').fill('cello bunga thumbelina 14');
-  const th14 = A.getByTestId('product-card').filter({ hasText: 'Hand Bouquet Cello Bunga Thumbelina 14 tangkai' });
+  const th14 = A.getByTestId('product-card').filter({ hasText: 'Hand Bouquet Cello Bunga Thumbelina 14 kuntum' });
   const kartu14 = await th14.textContent();
   await th14.click();
   assert(await A.getByTestId('cart-side').getByTestId('configurator').count() === 0 && await cfg.isVisible(), 'Pilihan kedua terpisah dari keranjang');
   assert(/200\.000/.test(kartu14) && (await cfg.getByTestId('cfg-harga').textContent()).includes('200.000') && /Rp\s?200\.000/.test(await cfg.getByTestId('cfg-tambah').textContent()),
-    'v1.19.3: Hand Bouquet Cello Bunga Thumbelina 14 tangkai: kartu, harga satuan, dan tombol Tambah = Rp 200.000');
+    'v1.19.3: Hand Bouquet Cello Bunga Thumbelina 14 kuntum: kartu, harga satuan, dan tombol Tambah = Rp 200.000');
   await cfg.getByRole('button', { name: 'Batal' }).click();
   assert((await A.getByTestId('cart-total').innerText()).includes('250.000'), 'Batal tidak mengubah total');
   await A.getByTestId('cart-line').locator('.cs-main').click();
@@ -1335,7 +1335,7 @@ try {
   await A.getByTestId('kasir-filter').filter({ hasText: 'Laris' }).click();
   await A.getByTestId('filter-info').filter({ hasText: /^[1-9]\d* SKU terlaris/ }).waitFor();
   const laris = await A.getByTestId('product-card').allTextContents();
-  assert(laris.length === 3 && laris.some((t) => t.includes('Round Bouquet Cello Bunga 20 tangkai')) && laris.some((t) => t.includes('Uang 30 lembar')), `filter Terlaris 30 hari: ${laris.length} SKU yang pernah terjual (produk arsip tidak ikut)`);
+  assert(laris.length === 3 && laris.some((t) => t.includes('Round Bouquet Cello Bunga 20 kuntum')) && laris.some((t) => t.includes('Uang 30 lembar')), `filter Terlaris 30 hari: ${laris.length} SKU yang pernah terjual (produk arsip tidak ikut)`);
   await A.getByRole('button', { name: 'Semua', exact: true }).click();
   // contoh template daftar harga
   await A.goto(BASE + '/#/produk');
@@ -1385,15 +1385,15 @@ try {
   await A.getByTestId('pf-opsional-nama-0').selectOption('__baru__');
   await A.getByTestId('pf-opsional-nama-0').fill('Kartu premium');
   await A.getByLabel('Harga Kartu premium').fill('10000');
-  assert((await A.getByTestId('pf-harga-satuan').textContent()).includes('150.000') && (await A.getByTestId('produk-nama').inputValue()) === 'Hand Bouquet Jute Mawar 12 tangkai',
-    'rincian: Rp 150.000 (Lace tanpa varian kembar tidak ditagih); nama otomatis "Hand Bouquet Jute Mawar 12 tangkai"');
+  assert((await A.getByTestId('pf-harga-satuan').textContent()).includes('150.000') && (await A.getByTestId('produk-nama').inputValue()) === 'Hand Bouquet Jute Mawar 12 kuntum',
+    'rincian: Rp 150.000 (Lace tanpa varian kembar tidak ditagih); nama otomatis "Hand Bouquet Jute Mawar 12 kuntum"');
   await A.screenshot({ path: path.join(SHOTS, '34-produk-varian-baru.png') });
   await A.getByTestId('btn-simpan-produk').click();
   await A.goto(BASE + '/#/kasir');
   await A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).filter({ hasText: '3 varian' }).waitFor();
   await A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).click();
   await cfg.getByTestId('cfg-level-0').getByRole('button', { name: /^Mawar/ }).click();
-  assert((await cfg.getByTestId('cfg-harga').textContent()).includes('150.000'), 'SKU baru langsung tampil di Kasir: Mawar 12 tangkai = Rp 150.000 (harga dasar)');
+  assert((await cfg.getByTestId('cfg-harga').textContent()).includes('150.000'), 'SKU baru langsung tampil di Kasir: Mawar 12 kuntum = Rp 150.000 (harga dasar)');
   await cfg.getByTestId('cfg-level-0').getByRole('button', { name: /^Thumbelina/ }).click();
   await cfg.getByRole('button', { name: /^Lace/ }).click();
   const fb = await cfg.getByTestId('cfg-foto').boundingBox();

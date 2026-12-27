@@ -97,12 +97,12 @@ export function CatalogEditor({ draft, setDraft, products, catalog, sizeOnly, va
       {showSize && <div className="cols3">
         <Field label="Isi per buket" hint="Pembeda ukuran di katalog"><input type="number" min={0} value={draft.jumlah || ''} onChange={(e) => up({ jumlah: Math.max(0, Number(e.target.value) || 0) })} placeholder="Mis. 12" data-testid="pf-jumlah" /></Field>
         <Field label="Satuan isi">
-          <select value={draft.satuan} onChange={(e) => up({ satuan: e.target.value as 'tangkai' | 'lembar' })} data-testid="pf-satuan">
-            <option value="tangkai">tangkai</option>
+          <select value={draft.satuan} onChange={(e) => up({ satuan: e.target.value as 'kuntum' | 'lembar' })} data-testid="pf-satuan">
+            <option value="kuntum">kuntum</option>
             <option value="lembar">lembar uang (buket uang)</option>
           </select>
         </Field>
-        <button className="btn ghost" onClick={() => { setShowSize(false); up({ jumlah: 0, satuan: 'tangkai' }); }}>Hapus ukuran</button>
+        <button className="btn ghost" onClick={() => { setShowSize(false); up({ jumlah: 0, satuan: 'kuntum' }); }}>Hapus ukuran</button>
       </div>}
       </>}
       <details className="cash-choice" data-testid="pf-advanced">

@@ -34,7 +34,7 @@ async function load() {
   cat = await r.json();
   outletId = cat.outlets[0]?.id || '';
   document.title = `Pesan Buket · ${cat.store}`;
-  bot(`Halo! Ketik buket yang diinginkan, misalnya <i>"round bouquet 20 tangkai pakai edelweiss tile"</i>, <i>"buket uang 30 lembar"</i>, atau <i>"sewa akrilik biasa 2 hari"</i>. Harga dihitung otomatis.`);
+  bot(`Halo! Ketik buket yang diinginkan, misalnya <i>"round bouquet 20 kuntum pakai edelweiss tile"</i>, <i>"buket uang 30 lembar"</i>, atau <i>"sewa akrilik biasa 2 hari"</i>. Harga dihitung otomatis.`);
   bot('Atau pilih jenis buket:', groupsOf(cat.products).map((g) => ({ label: `${g.group} · mulai ${num(g.min)}`, act: () => choose(g.items, 1, {}) })));
 }
 

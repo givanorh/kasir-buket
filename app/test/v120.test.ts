@@ -56,7 +56,7 @@ test('v1.20: tiket perangkai dobel: salinan dikembalikan ke 1 sekali per perangk
 
 const akrilik = (varian: string, price: number, sewa_kampus: number): CatalogProduct => ({
   id: 'a-' + varian, name: `Papan Ucapan (Sewa) Acrylic ${varian}`, price, active: true,
-  catalog: { list: '2611', group: 'Papan Ucapan · (Sewa) Acrylic', jenis: 'Papan Ucapan', bahan: '(Sewa) Acrylic', varian, jumlah: 10, satuan: 'tangkai', wajib: [], opsional: [], plastik: 0, sewa: true, sewa_kampus, antar_kampus: 30000, row: 1 } as CatalogInfo,
+  catalog: { list: '2611', group: 'Papan Ucapan · (Sewa) Acrylic', jenis: 'Papan Ucapan', bahan: '(Sewa) Acrylic', varian, jumlah: 10, satuan: 'kuntum', wajib: [], opsional: [], plastik: 0, sewa: true, sewa_kampus, antar_kampus: 30000, row: 1 } as CatalogInfo,
 });
 const biasa = akrilik('Biasa', 65000, 50000), stiker = akrilik('Cutting Sticker', 120000, 105000);
 
