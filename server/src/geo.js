@@ -102,11 +102,17 @@ export function geocodeQueries(text) {
   return out.slice(0, 4);
 }
 
+// v1.25.1: api.openrouteservice.org ditutup November 2026 (membalas 410); layanan dan kunci yang sama pindah ke api.heigit.org
+export const ORS_BASE = 'https://api.heigit.org/openrouteservice';
+export const ORS_GEOCODE = 'https://api.heigit.org/pelias/v1/search';
+/** Hanya hasil setingkat jalan/tempat. Titik tengah kota/kecamatan ditolak: "Jl. Proklamasi, Stabat" menjadi 4,3 km, padahal 1,7 km. */
+const FINE_LAYER = /^(address|street|intersection|venue|neighbourhood)$/;
+
 /**
  * Geocoding alamat dalam lingkaran radius dari toko. OpenRouteService (bila ada kunci) lalu Nominatim.
  * Hasil di luar radius dibuang (nama jalan sama di kota lain). Tanpa hasil → null.
  */
-export async function geocodeNear(text, ref, { fetchFn = fetch, orsKey, orsBase = 'https://api.openrouteservice.org', nominatimBase = 'https://nominatim.openstreetmap.org', radiusKm = 60, pause = 1100 } = {}) {
+export async function geocodeNear(text, ref, { fetchFn = fetch, orsKey, orsGeocode = ORS_GEOCODE, nominatimBase = 'https://nominatim.openstreetmap.org', radiusKm = 60, pause = 1100 } = {}) {
   if (!ref || !okLat(Number(ref.lat)) || !okLng(Number(ref.lng))) throw Object.assign(new Error('Lokasi toko belum diatur'), { status: 400 });
   const R = { lat: Number(ref.lat), lng: Number(ref.lng) };
   const qs = geocodeQueries(text);
@@ -116,11 +122,12 @@ export async function geocodeNear(text, ref, { fetchFn = fetch, orsKey, orsBase 
     const q = qs[n];
     if (orsKey) {
       try {
-        const u = `${orsBase}/geocode/search?text=${encodeURIComponent(q)}&boundary.country=IDN&boundary.circle.lat=${R.lat}&boundary.circle.lon=${R.lng}&boundary.circle.radius=${radiusKm}&focus.point.lat=${R.lat}&focus.point.lon=${R.lng}&size=3`;
+        const u = `${orsGeocode}?text=${encodeURIComponent(q)}&boundary.country=IDN&boundary.circle.lat=${R.lat}&boundary.circle.lon=${R.lng}&boundary.circle.radius=${radiusKm}&focus.point.lat=${R.lat}&focus.point.lon=${R.lng}&size=3`;
         const res = await fetchFn(u, { headers: { Authorization: orsKey, Accept: 'application/json', 'User-Agent': 'KasirBuket/1.17' }, signal: AbortSignal.timeout(8000) });
         if (res.ok) {
           const j = await res.json();
           for (const f of j?.features || []) {
+            if (!FINE_LAYER.test(f?.properties?.layer || '')) continue;
             const [lng, lat] = f?.geometry?.coordinates || [];
             const p = { lat: Number(lat), lng: Number(lng) };
             if (near(p)) return { ...p, query: q, label: f?.properties?.label || q, level: n, source: 'ors' };
@@ -162,7 +169,7 @@ export async function roadDistanceKm(from, to, { fetchFn = fetch, base = 'https:
  * Jarak jalan lewat OpenRouteService (profil driving-car). Butuh kunci API gratis dari account.heigit.org
  * (kuota 2.000 rute/hari, 40/menit). Kunci hanya disimpan di server.
  */
-export async function orsDistanceKm(from, to, { fetchFn = fetch, key, base = 'https://api.openrouteservice.org' } = {}) {
+export async function orsDistanceKm(from, to, { fetchFn = fetch, key, base = ORS_BASE } = {}) {
   for (const p of [from, to]) if (!p || !okLat(Number(p.lat)) || !okLng(Number(p.lng))) throw Object.assign(new Error('Koordinat tidak valid'), { status: 400 });
   if (!key) throw Object.assign(new Error('Kunci OpenRouteService belum diisi'), { status: 400 });
   const res = await fetchFn(`${base}/v2/directions/driving-car`, {

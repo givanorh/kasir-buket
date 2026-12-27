@@ -1,7 +1,7 @@
 // v1.12: pengenal teks pesanan pelanggan (halaman /pesan) berbasis aturan, tanpa AI.
 // Contoh: "buket uang 20 lembar pakai edelweiss" → kandidat SKU dari katalog + pilihan add-on.
 // Bila kandidat > 1, `ask` berisi tingkat pembeda (jenis › bahan › varian › jumlah › add-on wajib) untuk ditanyakan lewat tombol.
-import { levelsOf, unitLabel, unitOf, type CatalogProduct, type Choice } from './catalog';
+import { levelsIn, levelsOf, unitLabel, unitOf, type CatalogProduct, type Choice } from './catalog';
 
 const norm = (s: string) => ` ${s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9,.\s]/g, ' ').replace(/\s+/g, ' ').trim()} `;
 
@@ -66,17 +66,18 @@ export function nextQuestion(cands: CatalogProduct[]): { level: number; options:
   cands = [...cands].sort((a, b) => (a.catalog!.row ?? 0) - (b.catalog!.row ?? 0)); // urutan pilihan = urutan daftar harga
   const groups = [...new Set(cands.map((p) => p.catalog!.group))];
   if (groups.length > 1) return { level: -1, options: groups };
-  const depth = Math.max(...cands.map((p) => levelsOf(p).length));
+  const depth = Math.max(...cands.map((p) => levelsIn(p, cands).length));
   for (let k = 0; k < depth; k++) {
-    const vals = [...new Set(cands.map((p) => levelsOf(p)[k] ?? ''))];
-    if (vals.length > 1) return { level: k, options: vals };
+    const vals = [...new Set(cands.map((p) => levelsIn(p, cands)[k] ?? ''))];
+    // ukuran (5 kuntum, 10 kuntum …) urut angka, sama dengan pemilih varian di Kasir
+    if (vals.length > 1) return { level: k, options: vals.every((v) => /^\d+ (kuntum|lembar)$/.test(v)) ? vals.sort((a, b) => parseInt(a, 10) - parseInt(b, 10)) : vals };
   }
   return undefined;
 }
 
 /** Saring kandidat dengan jawaban tombol (`level` -1 = grup). */
 export function narrow(cands: CatalogProduct[], level: number, value: string): CatalogProduct[] {
-  return cands.filter((p) => (level < 0 ? p.catalog!.group === value : (levelsOf(p)[level] ?? '') === value));
+  return cands.filter((p) => (level < 0 ? p.catalog!.group === value : (levelsIn(p, cands)[level] ?? '') === value));
 }
 
 export function parseOrder(text: string, catalog: CatalogProduct[]): Parsed {

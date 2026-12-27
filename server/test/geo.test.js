@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { coordsFromText, expandMapsUrl, roadDistanceKm, placeQueryFromUrl, geocodeQueries, geocodeNear, haversineKm } from '../src/geo.js';
+import { coordsFromText, expandMapsUrl, roadDistanceKm, placeQueryFromUrl, geocodeQueries, geocodeNear, haversineKm, orsDistanceKm } from '../src/geo.js';
 
 const resp = (status, { location, body = '', json } = {}) => ({
   status, ok: status >= 200 && status < 300,
@@ -67,13 +67,21 @@ test('v1.17: geocodeNear memakai OpenRouteService lebih dulu bila ada kunci (lin
   const asked = [];
   const fake = async (u, o) => {
     asked.push([u, o?.headers?.Authorization]);
-    if (u.includes('/geocode/search')) return resp(200, { json: { features: [{ geometry: { coordinates: [98.4619, 3.7504] }, properties: { label: 'Jalan Sudirman, Stabat' } }] } });
+    if (u.includes('/pelias/v1/search')) return resp(200, { json: { features: [{ geometry: { coordinates: [98.4619, 3.7504] }, properties: { layer: 'street', label: 'Jalan Sudirman, Stabat' } }] } });
     return resp(200, { json: [] });
   };
-  const g = await geocodeNear('Jl. Sudirman, Stabat', { lat: 3.7553, lng: 98.4486 }, { fetchFn: fake, orsKey: 'k123', orsBase: 'http://ors', pause: 0 });
+  const g = await geocodeNear('Jl. Sudirman, Stabat', { lat: 3.7553, lng: 98.4486 }, { fetchFn: fake, orsKey: 'k123', pause: 0 });
   assert.equal(g.source, 'ors');
+  assert.ok(asked[0][0].startsWith('https://api.heigit.org/pelias/v1/search?text='), 'v1.25.1: alamat baru layanan geocoding');
   assert.match(asked[0][0], /boundary\.circle\.radius=60/);
   assert.equal(asked[0][1], 'k123');
+});
+
+test('v1.25.1: titik tengah kota dari OpenRouteService ditolak, lanjut ke Nominatim', async () => {
+  const fake = async (u) => (u.includes('/pelias/') ? resp(200, { json: { features: [{ geometry: { coordinates: [98.45, 3.79] }, properties: { layer: 'locality', accuracy: 'centroid', label: 'Stabat, SU, Indonesia' } }] } })
+    : resp(200, { json: [{ lat: '3.7600', lon: '98.4600', display_name: 'Jalan Proklamasi, Kwala Bingai, Stabat' }] }));
+  const g = await geocodeNear('Jl. Proklamasi, Stabat, Langkat', { lat: 3.7553, lng: 98.4486 }, { fetchFn: fake, orsKey: 'k', pause: 0 });
+  assert.deepEqual([g.source, g.label], ['nominatim', 'Jalan Proklamasi, Kwala Bingai, Stabat']);
 });
 
 test('link non-Google ditolak (mencegah server dipakai ke alamat lain)', async () => {
@@ -95,4 +103,12 @@ test('jarak jalan OSRM dalam km; galat layanan diteruskan', async () => {
   assert.equal(km, 7.41);
   assert.match(asked, /driving\/98\.44,3\.75;98\.46,3\.76/);
   await assert.rejects(roadDistanceKm({ lat: 3.75, lng: 98.44 }, { lat: 3.76, lng: 98.46 }, { fetchFn: async () => resp(503) }), /503/);
+});
+
+test('v1.25.1: rute OpenRouteService memakai api.heigit.org (alamat lama ditutup, membalas 410)', async () => {
+  let asked;
+  const r = await orsDistanceKm({ lat: 3.75, lng: 98.44 }, { lat: 3.77, lng: 98.46 }, { key: 'k', fetchFn: async (u, o) => { asked = [u, o.headers.Authorization]; return resp(200, { json: { routes: [{ summary: { distance: 3230, duration: 360 } }] } }); } });
+  assert.deepEqual(asked, ['https://api.heigit.org/openrouteservice/v2/directions/driving-car', 'k']);
+  assert.deepEqual(r, { km: 3.23, minutes: 6 });
+  await assert.rejects(orsDistanceKm({ lat: 3.75, lng: 98.44 }, { lat: 3.77, lng: 98.46 }, { key: 'k', fetchFn: async () => resp(410) }), /410/);
 });

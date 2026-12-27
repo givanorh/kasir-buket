@@ -169,14 +169,23 @@ export const levelsOf = (p: CatalogProduct): string[] => [...p.catalog!.varian.s
 
 /** Kartu gabungan (v1.25): isinya lebih dari satu bahan, jadi bahan menjadi tingkat pertama. */
 export const isMixed = (items: CatalogProduct[]) => new Set(items.map((p) => p.catalog!.bahan)).size > 1;
-/** Jalur pilihan satu SKU di kartunya: [bahan ›] tingkat `levelsOf`. */
-export const pathOf = (p: CatalogProduct, items: CatalogProduct[]): string[] => (isMixed(items) ? [p.catalog!.bahan, ...levelsOf(p)] : levelsOf(p));
+/** Jalur pilihan satu SKU di kartunya: [bahan ›] tingkat `levelsIn`. */
+export const pathOf = (p: CatalogProduct, items: CatalogProduct[]): string[] =>
+  (isMixed(items) ? [p.catalog!.bahan, ...levelsIn(p, items.filter((x) => x.catalog!.bahan === p.catalog!.bahan))] : levelsIn(p, items));
 
 /** Grup dengan bentuk buket sebagai tingkat pertama (Round Bouquet Cello: Biasa / Kriwil). */
 const hasShape = (items: CatalogProduct[]) => items.some((p) => /^kriwil$/i.test(levelsOf(p)[0]));
+/**
+ * Tingkat pilihan satu SKU di antara `items` (satu bahan). v1.25.1: begitu ada varian Kriwil, varian yang tidak menyebut bentuk
+ * dibaca sebagai Biasa, jadi bentuk selalu dipilih di awal tanpa harus menulis ulang nama varian lain.
+ */
+export const levelsIn = (p: CatalogProduct, items: CatalogProduct[]): string[] => {
+  const l = levelsOf(p);
+  return hasShape(items) && !/^(biasa|kriwil)$/i.test(l[0]) ? ['Biasa', ...l] : l;
+};
 /** Judul satu tingkat pilihan (v1.21): Bentuk buket › Jenis buket › Jumlah kuntum/lembar. */
 export function stepTitle(p: CatalogProduct, level: number, options: string[], items: CatalogProduct[]): string {
-  const c = p.catalog!, n = c.varian.split(' · ').length, shape = hasShape(items);
+  const c = p.catalog!, n = levelsIn(p, items).length - 2, shape = hasShape(items); // n = tingkat jumlah
   if (level === n) return c.satuan === 'lembar' ? 'Jumlah lembar uang' : 'Jumlah kuntum';
   if (level > n) return 'Pelengkap';
   if (shape && level === 0) return 'Bentuk buket';
@@ -187,7 +196,8 @@ export function stepTitle(p: CatalogProduct, level: number, options: string[], i
 /** Pilihan tingkat berikutnya (murni, diuji). `show`: tingkat ditampilkan (lebih dari satu pilihan, atau jenis buket setelah bentuk). */
 export function cascade(items: CatalogProduct[], sel: string[]) {
   const off = isMixed(items) ? 1 : 0; // tingkat 0 = bahan
-  const path = (p: CatalogProduct) => (off ? [p.catalog!.bahan, ...levelsOf(p)] : levelsOf(p));
+  const paths = new Map(items.map((p) => [p, pathOf(p, items)]));
+  const path = (p: CatalogProduct) => paths.get(p)!;
   const steps: { level: number; title: string; show: boolean; options: { value: string; min: number }[]; value: string }[] = [];
   let pool = items;
   let scope = items; // SKU dalam bahan yang dipilih: penentu judul dan bentuk (Biasa/Kriwil)
@@ -199,7 +209,9 @@ export function cascade(items: CatalogProduct[], sel: string[]) {
       const cur = vals.get(v);
       vals.set(v, { min: Math.min(cur?.min ?? Infinity, skuPrice(p, items)), row: Math.min(cur?.row ?? Infinity, p.catalog!.row ?? 0) });
     }
-    const options = [...vals.entries()].sort((a, b) => a[1].row - b[1].row).map(([value, x]) => ({ value, min: x.min }));
+    // tingkat jumlah: urut angka (5, 8, 10 …), ukuran yang ditambah belakangan tidak lagi di ujung
+    const n = pool.every((p) => path(p).length - 2 === k) ? (v: string) => parseInt(v, 10) || 0 : () => 0;
+    const options = [...vals.entries()].sort((a, b) => n(a[0]) - n(b[0]) || a[1].row - b[1].row).map(([value, x]) => ({ value, min: x.min }));
     const value = options.length === 1 ? options[0].value : sel[k] !== undefined && vals.has(sel[k]) ? sel[k] : null;
     steps.push({ level: k, title: off && !k ? 'Bahan' : stepTitle(pool[0], k - off, options.map((o) => o.value), scope), show: options.length > 1 || (k - off === 1 && hasShape(scope) && !!value), options, value: value ?? '' });
     if (value === null) return { steps, product: null as CatalogProduct | null };

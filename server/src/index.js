@@ -19,13 +19,13 @@ import { openDb, backup, snapshot } from './db.js';
 import { hashPassword, verifyPassword, signToken, verifyToken, createLimiter, sealPassword, openPassword } from './auth.js';
 import { sendMail } from './smtp.js';
 import { createInstagram } from './instagram.js';
-import { expandMapsUrl, roadDistanceKm, orsDistanceKm, geocodeNear } from './geo.js';
+import { expandMapsUrl, roadDistanceKm, orsDistanceKm, geocodeNear, ORS_BASE, ORS_GEOCODE } from './geo.js';
 import { createNotifier } from './notify.js';
 import { createEventSync, KINDS as EV_KINDS } from './evsync.js';
 import { createLogger } from './log.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '1.25.0';
+export const VERSION = '1.25.1';
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const ROLES = ['owner', 'kasir', 'perangkai'];
@@ -116,7 +116,9 @@ export function createServer(opts = {}) {
   const sendMailFn = opts.sendMail || sendMail;
   const fetchFn = opts.fetch || fetch;
   const osrmBase = opts.osrmUrl || process.env.OSRM_URL || 'https://router.project-osrm.org';
-  const orsBase = opts.orsUrl || process.env.ORS_URL || 'https://api.openrouteservice.org';
+  const orsCustom = opts.orsUrl || process.env.ORS_URL || '';
+  const orsBase = orsCustom || ORS_BASE;
+  const orsGeocode = orsCustom ? `${orsCustom}/geocode/search` : ORS_GEOCODE;
   const nominatimBase = opts.nominatimUrl || process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org';
   // v1.18: pembaruan APK di dalam aplikasi; info rilis terbaru dari GitHub Releases, disimpan 15 menit
   const releaseRepo = opts.releaseRepo || process.env.KB_RELEASE_REPO || 'givanorh/kasir-buket';
@@ -1127,7 +1129,7 @@ export function createServer(opts = {}) {
           b.ref = (outs.find((o) => o.id === user.outlet_id) || outs[0])?.location || null;
         }
         let g = null;
-        try { g = await geocodeNear(r.query, b.ref, { fetchFn, orsKey: geoConfig().orsKey, orsBase, nominatimBase, radiusKm, pause: opts.geocodePause ?? 1100 }); }
+        try { g = await geocodeNear(r.query, b.ref, { fetchFn, orsKey: geoConfig().orsKey, orsGeocode, nominatimBase, radiusKm, pause: opts.geocodePause ?? 1100 }); }
         catch (e) { if (e.status === 400) throw new HttpError(400, e.message); log.warn('ongkir', 'Geocoding alamat gagal', e.message); }
         if (!g) {
           log.warn('ongkir', 'Alamat dari link tidak ditemukan', r.query.slice(0, 160));

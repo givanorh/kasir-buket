@@ -477,6 +477,12 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 - Halaman pelanggan `/pesan` mengikuti: pilih Hand Bouquet, lalu bahannya.
 - Halaman Produk tetap per bahan, supaya harga dan ukuran mudah dikelola.
 
+## 8zb. Perbaikan Versi 1.25.1 (Biasa/Kriwil di awal, jarak ongkir)
+- Bahan yang punya varian Kriwil menanyakan **Bentuk buket** (Biasa atau Kriwil) lebih dulu, sama seperti Round Bouquet. Varian tanpa keterangan bentuk otomatis masuk Biasa.
+- Menambah varian Kriwil: Produk › pilih grup › **Tambah varian**, isi **Nama varian** `Kriwil`, lalu **Pilihan lanjutan** dengan jenis buketnya. Jangan hanya menulis "Kriwil" di nama produk.
+- Jumlah kuntum/lembar tampil urut dari kecil ke besar.
+- Jarak ongkir kembali memakai OpenRouteService lewat alamat barunya. Kunci lama tetap dipakai.
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.
