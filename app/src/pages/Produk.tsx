@@ -212,8 +212,8 @@ function ProductForm({ p, seed, variantOf, products, categories, onClose }: { p:
       return { ...draftOf(), jenis: d.jenis, bahan: d.bahan, levels: [first.length > 1 ? first[0] : '', '', ''], plastik: d.plastik, publik: d.publik };
     }
     if (!seed) return d;
-    // Jangan mewariskan harga, HPP atau add-on opsional yang spesifik untuk ukuran lama.
-    return { ...d, jumlah: 0, harga: 0, opsional: [], deskripsi: undefined };
+    // Jangan mewariskan harga, HPP, potongan tanpa bunga, atau add-on opsional yang spesifik untuk ukuran lama.
+    return { ...d, jumlah: 0, harga: 0, opsional: [], tanpa_bunga: undefined, deskripsi: undefined };
   });
   // nama ikut otomatis selama sama dengan nama bentukan (impor / isian); nama yang pernah diubah manual dipertahankan
   const [nameTouched, setNameTouched] = useState(() => !!p.id && !!p.catalog && p.name !== buildCatalogProduct(draftOf(p as CatalogProduct), products as CatalogProduct[], p as CatalogProduct).product.name);

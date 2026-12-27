@@ -7,6 +7,7 @@
 //   dengan Lace): kasir memilih "Lace" dengan sadar, harganya tampil di tombol, rincian, dan struk.
 //   Komponen bernilai uang tidak boleh disembunyikan dari struk (`visibleParts`).
 //   plastik: harga dasar ≤ Rp 300.000 → gratis (tidak ditagih, tidak ditulis); > Rp 300.000 → ditagih & ditulis.
+//   tanpa bunga (v1.26, buket uang): − potongan per ukuran; harga dasar (`base_price`) tidak berubah.
 //   uang dari toko (Money Flower / Uang): + jumlah lembar × pecahan (uang titipan, HPP = nominal) + Rp 15.000 per buket.
 //   sewa akrilik (v1.20): tarif per 24 jam × jumlah hari. Kampus (Almaksum, Akbid, Unipal) = `sewa_kampus` + `antar_kampus` sekali
 //   (antar + jemput, ongkir Rp 0); tujuan lain = harga dasar, ongkir 2 × sekali jalan dihitung di checkout.
@@ -28,6 +29,7 @@ export interface CatalogInfo {
   plastik: number; // nilai plastik (0 = tanpa plastik)
   plastik_opsional?: boolean; // pelanggan boleh memilih pakai/tidak (mis. Jilbab)
   uang?: boolean; // buket uang: uang dari pelanggan atau toko
+  tanpa_bunga?: number; // v1.26, buket uang: potongan bila pelanggan memilih tanpa bunga (0 = harga tetap); kosong = pilihan tidak ditawarkan
   sewa?: boolean; // sewa papan akrilik per 24 jam
   sewa_kampus?: number; // v1.20: tarif per 24 jam untuk kampus terdekat; kosong = harga dasar
   antar_kampus?: number; // v1.20: antar + jemput kampus, sekali per papan; kosong = RENTAL.kampusDelivery
@@ -39,6 +41,7 @@ export interface Choice {
   opsional?: string[];
   plastik?: boolean; // hanya untuk plastik_opsional
   uang?: { sumber: 'pelanggan' | 'toko'; pecahan?: number };
+  tanpa_bunga?: boolean; // hanya untuk SKU dengan `tanpa_bunga`
   sewa?: { hari: number; kampus?: string | null };
 }
 
@@ -66,7 +69,13 @@ export function priceItem(c: CatalogInfo, price: number, ch: Choice = {}, opts: 
   const parts: ItemPart[] = [];
   const spec: string[] = [];
   let cost = 0;
+  const tanpaBunga = c.uang && c.tanpa_bunga !== undefined && !!ch.tanpa_bunga;
+  if (tanpaBunga) {
+    parts.push({ label: 'Tanpa bunga', amount: 0 - Math.min(c.tanpa_bunga!, base), kind: 'kurang' });
+    spec.push('TANPA BUNGA');
+  }
   for (const a of c.wajib) {
+    if (tanpaBunga && /bunga|kuntum/i.test(a.name)) continue; // perangkai tidak boleh membaca "+ Bunga 3 kuntum"
     if (opts.pembeda) parts.push({ label: a.name, amount: a.price, kind: 'wajib' });
     if (opts.pembeda || !a.price) spec.push(`+ ${a.name}`); // isi gratis (Bunga 8 Kuntum) tetap petunjuk perangkai
   }
@@ -109,6 +118,10 @@ export const baseLabel = (x: { uang?: unknown; sewa?: unknown } | undefined, lai
 
 /** Rincian yang wajib terlihat: semua komponen bernilai uang, plus komponen gratis yang tidak ditandai sembunyi. */
 export const visibleParts = (parts?: ItemPart[]): ItemPart[] => (parts || []).filter((p) => p.show !== false || p.amount > 0);
+
+/** Teks satu baris rincian harga. Pengurang (Tanpa bunga) ditulis tanpa tanda "+" dan tidak pernah berbunyi "gratis". */
+export const partRow = (p: ItemPart): { label: string; value: string } =>
+  p.kind === 'kurang' ? { label: p.label, value: p.amount ? rpN(p.amount) : '0' } : { label: `+ ${p.label}`, value: p.amount ? rpN(p.amount) : 'gratis' };
 
 const variantKey = (c: CatalogInfo) => [c.jenis, c.bahan, c.varian, c.jumlah || 0].join('|');
 const wajibKey = (c: CatalogInfo) => c.wajib.map((w) => w.name).join('+');
@@ -446,9 +459,12 @@ export function carryOver<T extends { id: string; photo?: string; description?: 
     }
   }
   const ids = new Set(existing.map((p) => p.id));
-  return fresh.map((p) => {
+  return fresh.map((x) => {
+    const o = prev.get(skuKey(x.id));
+    // potongan "tanpa bunga" tidak ada di berkas daftar harga: selalu ikut dari SKU lama
+    const c = (x as { catalog?: CatalogInfo }).catalog, tb = o?.catalog?.tanpa_bunga;
+    const p = c?.uang && c.tanpa_bunga === undefined && tb !== undefined ? { ...x, catalog: { ...c, tanpa_bunga: tb } } : x;
     if (ids.has(p.id)) return p; // ID sama = versi sama: data lama tidak disentuh (patch tanpa foto)
-    const o = prev.get(skuKey(p.id));
     return o ? { ...p, ...(o.composition?.length && !('composition' in p) ? {composition: o.composition} : {}), ...(o.cost && !p.cost ? { cost: o.cost } : {}), ...(o.photo && !p.photo ? { photo: o.photo } : {}), ...(o.description && !p.description ? { description: o.description } : {}) } : p;
   });
 }
@@ -525,7 +541,7 @@ export function templateGrid(items: CatalogProduct[]): (string | number)[][] {
 export interface CatalogDraft {
   jenis: string; bahan: string; levels: string[]; // levels = varian › sub varian › sub varian 2 (kosong diabaikan)
   jumlah: number; satuan: 'kuntum' | 'lembar'; harga: number;
-  wajib: Addon[]; opsional: Addon[]; plastik: number; plastik_opsional?: boolean; sewa?: boolean; sewa_kampus?: number; antar_kampus?: number; publik?: boolean; deskripsi?: string;
+  wajib: Addon[]; opsional: Addon[]; plastik: number; plastik_opsional?: boolean; tanpa_bunga?: number; sewa?: boolean; sewa_kampus?: number; antar_kampus?: number; publik?: boolean; deskripsi?: string;
 }
 const trimAll = (a: Addon[]) => a.map((x) => ({ name: clean(x.name), price: Math.max(0, Math.round(Number(x.price) || 0)), ...(x.kasir ? { kasir: true } : {}), ...(x.cost ? { cost: Math.max(0, Math.round(x.cost)) } : {}) })).filter((x) => x.name);
 /** ID SKU = rumus impor (productsFromRows): pl<list>-fnv(jenis|bahan|varian|jumlah|nama add-on wajib). */
@@ -577,6 +593,7 @@ export function buildCatalogProduct(d: CatalogDraft, all: (CatalogProduct & { ca
   const catalog: CatalogInfo = {
     list, group, jenis, bahan, varian, jumlah: jumlah || undefined, satuan: jumlah ? satuan : undefined, wajib, opsional,
     plastik: Math.max(0, Math.round(d.plastik || 0)), plastik_opsional: d.plastik_opsional || undefined, uang: satuan === 'lembar' || undefined, sewa: d.sewa || undefined,
+    ...(satuan === 'lembar' && d.tanpa_bunga !== undefined ? { tanpa_bunga: Math.max(0, Math.round(d.tanpa_bunga)) } : {}),
     sewa_kampus: (d.sewa && Math.round(d.sewa_kampus || 0)) || undefined, antar_kampus: d.sewa && d.antar_kampus !== undefined ? Math.max(0, Math.round(d.antar_kampus)) : undefined,
     deskripsi: editing?.catalog?.deskripsi, row,
   };
@@ -594,6 +611,6 @@ export function draftOf(p?: CatalogProduct): CatalogDraft {
     jenis: c?.jenis || '', bahan: c?.bahan || '', levels: ((v) => [...v, '', '', ''].slice(0, Math.max(3, v.length)))(c?.varian ? c.varian.split(' · ') : []),
     jumlah: c?.jumlah || 0, satuan: c?.satuan === 'lembar' || c?.uang ? 'lembar' : 'kuntum', harga: p?.price || 0,
     wajib: c?.wajib.map((a) => ({ ...a })) || [], opsional: c?.opsional.map((a) => ({ ...a })) || [], plastik: c?.plastik || 0,
-    plastik_opsional: c?.plastik_opsional, sewa: c?.sewa, sewa_kampus: c?.sewa_kampus, antar_kampus: c?.antar_kampus, publik: p?.public !== false, deskripsi: (p as { description?: string } | undefined)?.description,
+    plastik_opsional: c?.plastik_opsional, tanpa_bunga: c?.tanpa_bunga, sewa: c?.sewa, sewa_kampus: c?.sewa_kampus, antar_kampus: c?.antar_kampus, publik: p?.public !== false, deskripsi: (p as { description?: string } | undefined)?.description,
   };
 }

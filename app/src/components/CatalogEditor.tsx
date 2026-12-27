@@ -117,6 +117,10 @@ export function CatalogEditor({ draft, setDraft, products, catalog, sizeOnly, va
           <label className="check"><input type="checkbox" checked={draft.publik !== false} onChange={(e) => up({ publik: e.target.checked })} /> Tampil di halaman pelanggan /pesan</label>
         </div>
       </div>
+      {draft.satuan === 'lembar' && <div className="cols">
+        <label className="check"><input type="checkbox" checked={draft.tanpa_bunga !== undefined} onChange={(e) => up({ tanpa_bunga: e.target.checked ? 0 : undefined })} data-testid="pf-tanpa-bunga" /> Bisa dipesan tanpa bunga</label>
+        {draft.tanpa_bunga !== undefined && <Field label="Potongan tanpa bunga" hint="0 = harga tetap"><MoneyInput value={draft.tanpa_bunga} onChange={(tanpa_bunga) => up({ tanpa_bunga })} ariaLabel="Potongan tanpa bunga" /></Field>}
+      </div>}
       {draft.sewa && <div className="cols">
         <Field label="Tarif sewa kampus per 24 jam" hint={`Untuk ${RENTAL.kampus.join(', ')}. Tujuan lain memakai Harga dasar`}><MoneyInput value={draft.sewa_kampus ?? draft.harga} onChange={(sewa_kampus) => up({ sewa_kampus })} ariaLabel="Tarif sewa kampus" /></Field>
         <Field label="Antar + jemput kampus" hint="Sekali per papan, masuk harga item"><MoneyInput value={draft.antar_kampus ?? RENTAL.kampusDelivery} onChange={(antar_kampus) => up({ antar_kampus })} ariaLabel="Antar jemput kampus" /></Field>

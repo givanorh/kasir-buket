@@ -420,7 +420,7 @@ try {
   await A.getByTestId('tunjuk-modal').waitFor();
   await A.screenshot({ path: path.join(SHOTS, '30-tunjuk-perangkai.png') });
   await A.getByTestId('tunjuk-pilihan').getByRole('button', { name: 'Iin', exact: true }).click();
-  await cardB2.getByText('Perangkai: Iin').waitFor({ timeout: 15000 });
+  await cardB2.getByTestId('bc-perangkai').getByText('Iin').waitFor({ timeout: 15000 });
   assert((await cardB2.getByTestId('belum-ditunjuk').count()) === 0 && await cardB2.getByTestId('act-antri').isDisabled() && (await cardA2.getByTestId('btn-tunjuk').count()) === 0,
     'owner menunjuk Iin lewat tombol Tunjuk perangkai; di HP Nazra tombol Mulai rangkai tetap abu-abu (hanya Iin yang bisa)');
 
@@ -1229,6 +1229,35 @@ try {
   u30 = await bukaUang30(); pu = await pesanUang();
   assert(u30.tombol === 1 && pu.pilihan === 1 && pu.harga.includes('190.000'), 'v1.24.3: sakelar hidup lagi → pilihan kembali (115.000 + 60.000 + 15.000 = 190.000)');
 
+  // ---------- v1.26: buket uang tanpa bunga ----------
+  await A.goto(BASE + '/#/produk');
+  await A.getByTestId('family').filter({ hasText: 'Hand Bouquet · Cello' }).click();
+  await A.locator('.family.expanded .chips button').filter({ hasText: /^Uang$/ }).click();
+  await A.locator('.family.expanded .family-item').filter({ hasText: '30 lembar' }).getByRole('button').first().click();
+  await A.getByTestId('pf-advanced').locator('summary').click();
+  await A.getByTestId('pf-tanpa-bunga').check();
+  await A.getByLabel('Potongan tanpa bunga', { exact: true }).last().fill('15000');
+  await A.getByTestId('btn-simpan-produk').click();
+  await A.getByTestId('btn-simpan-produk').waitFor({ state: 'detached' });
+  await A.goto(BASE + '/#/kasir');
+  await A.getByPlaceholder('Cari buket atau kode').fill('cello uang 30');
+  await A.getByTestId('product-card').filter({ hasText: 'Hand Bouquet Cello Uang 30 lembar' }).click();
+  const tb = A.getByTestId('cfg-tanpa-bunga');
+  const hargaTb = () => A.getByTestId('cfg-harga').textContent();
+  assert((await tb.getAttribute('aria-pressed')) === 'false' && (await hargaTb()).includes('115.000'), 'v1.26: bawaan buket uang tetap dengan bunga (115.000)');
+  await tb.click();
+  assert((await hargaTb()).includes('100.000') && /Tanpa bunga\s*-15\.000/.test(await A.getByTestId('cfg-rincian').textContent()), 'v1.26: satu ketukan "Tanpa bunga" → 115.000 − 15.000 = 100.000');
+  await A.screenshot({ path: path.join(SHOTS, 'v126-tanpa-bunga.png') });
+  await A.getByTestId('cfg-tambah').click();
+  assert(/100\.000 · Tanpa bunga/.test(await A.locator('.csub').last().textContent()), 'v1.26: keranjang menulis 100.000 · Tanpa bunga');
+  await A.locator('.csub').last().click();
+  assert((await tb.getAttribute('aria-pressed')) === 'true', 'v1.26: mengubah baris keranjang mempertahankan pilihan Tanpa bunga');
+  await tb.click();
+  assert((await hargaTb()).includes('115.000'), 'v1.26: ketuk lagi → kembali dengan bunga, 115.000');
+  await A.getByRole('button', { name: 'Batal' }).click();
+  await A.reload();
+  await A.getByPlaceholder('Cari buket atau kode').waitFor();
+
   // ---------- v1.24.4: tiket tertunda bisa ditindaklanjuti ----------
   const stasiunB = async (on) => {
     await B.goto(BASE + '/#/pengaturan');
@@ -1484,6 +1513,9 @@ try {
   await A.getByTestId('btn-baru').click();
   await A.goto(BASE + '/#/produksi');
   const dewi = A.getByTestId('prod-card').filter({ hasText: 'Dewi' });
+  // v1.26: nama pelanggan & perangkai menonjol, kode transaksi kecil, baris item seragam, kartu tidak terbelah
+  const uk = await dewi.evaluate((el) => { const f = (q) => [...el.querySelectorAll(q)].map((x) => parseFloat(getComputedStyle(x).fontSize)); return { kode: f('.bc-no'), nama: f('.bc-people b'), item: [...new Set(f('.bc-item > span'))], tebal: [...new Set([...el.querySelectorAll('.bc-item > span')].map((x) => getComputedStyle(x).fontWeight))].length, susun: getComputedStyle(el).display }; });
+  assert(uk.kode[0] === 11 && uk.nama.every((x) => x === 20) && uk.item.length === 1 && uk.tebal === 1 && uk.susun === 'flex', `v1.26: kartu Produksi: nama ${uk.nama[0]} px, kode ${uk.kode[0]} px, item seragam ${uk.item[0]} px, satu kolom`);
   await dewi.getByTestId('btn-print-ucapan').click();
   await A.getByTestId('kartu-modal').waitFor();
   await A.getByTestId('kartu-tpl-t2').click();

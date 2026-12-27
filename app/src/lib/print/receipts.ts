@@ -2,7 +2,7 @@
 import type { Line } from './escpos';
 import type { Order, Payment, Settings } from '../types';
 import { fmtDate, fmtTime, num } from '../format';
-import { baseLabel, visibleParts } from '../catalog';
+import { baseLabel, partRow, visibleParts } from '../catalog';
 
 const p2 = (n: number) => String(n).padStart(2, '0');
 /** 15.11.26-21:52 */
@@ -43,7 +43,7 @@ export function buildStruk(order: Order, payments: Payment[], st: Settings | und
     if (shown.length && it.base_price !== undefined) {
       // v1.19.3: setiap rupiah di luar harga dasar tertulis, termasuk pada cetak ulang transaksi v1.19.0–1.19.2
       L.push({ t: 'lr', left: `  ${baseLabel(it.choice)}`, right: num(it.base_price) });
-      for (const p of shown) L.push({ t: 'lr', left: `  + ${p.label}`, right: p.amount ? num(p.amount) : 'gratis' });
+      for (const p of shown.map(partRow)) L.push({ t: 'lr', left: `  ${p.label}`, right: p.value });
     }
     if (it.discount) L.push({ t: 'kv', label: 'POTONGAN', value: neg(it.discount) });
     if (it.note) L.push({ t: 'text', text: `  * ${it.note}` });

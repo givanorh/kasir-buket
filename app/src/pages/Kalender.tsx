@@ -113,7 +113,7 @@ export default function Kalender() {
       </div>
 
       {soon.length > 0 && (
-        <div className="soon">
+        <div className="soon-list">
           {soon.map((e) => {
             const days = Math.round((new Date(e.date + 'T12:00:00').getTime() - new Date(today + 'T12:00:00').getTime()) / 86400e3);
             const last = e.kind === 'momen' || e.kind === 'lokal' ? eventStat({ date: minusYear(e.date)!, end: minusYear(e.end) }, dl) : null;

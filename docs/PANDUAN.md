@@ -483,6 +483,13 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 - Jumlah kuntum/lembar tampil urut dari kecil ke besar.
 - Jarak ongkir kembali memakai OpenRouteService lewat alamat barunya. Kunci lama tetap dipakai.
 
+## 8zc. Fitur Versi 1.26 (buket uang tanpa bunga, kartu Produksi)
+- Kartu di **Produksi**: nama **pelanggan** dan **perangkai** tampil paling besar, kode transaksi kecil di pojok kanan. Jumlah dan nama barang berukuran sama dan sejajar.
+- Pemilih varian buket uang punya tombol **Tanpa bunga**. Bawaannya tetap dengan bunga, jadi pesanan biasa tidak bertambah langkah.
+- Harga = harga daftar − potongan ukuran itu. Contoh Uang 15 lembar: 80.000 − 15.000 = Rp 65.000. Bila bunganya gratis (potongan 0), harga tetap.
+- Struk menulis `Tanpa bunga -15.000`. Tiket perangkai menulis **TANPA BUNGA** sebagai pengganti `+ Bunga 3 kuntum`.
+- Mengatur potongan: Produk › pilih ukuran › **Pembeda harga, sewa & katalog pelanggan** › **Bisa dipesan tanpa bunga** › isi potongan. Ukuran baru belum punya tombol ini sampai diatur.
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.

@@ -124,7 +124,7 @@ export interface OrderItem {
 }
 
 /** Rincian harga satu baris: `price` = harga dasar + Σ amount (per unit). `show: false` = tidak dicetak terpisah. */
-export interface ItemPart { label: string; amount: number; kind: 'wajib' | 'opsional' | 'plastik' | 'uang' | 'sewa'; show?: boolean }
+export interface ItemPart { label: string; amount: number; kind: 'wajib' | 'opsional' | 'plastik' | 'uang' | 'sewa' | 'kurang'; show?: boolean } // kurang = pengurang harga (amount ≤ 0)
 
 export type Fulfillment = 'sekarang' | 'ambil' | 'antar';
 export type ProductionStatus = 'antri' | 'dirangkai' | 'siap' | 'selesai' | 'batal';

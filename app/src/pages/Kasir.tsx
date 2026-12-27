@@ -200,7 +200,7 @@ export default function Kasir() {
               if (p) setConfig({ group: cardOf.get(p.id) || p.catalog!.group, editIdx: i }); else setEditIdx(i);
             }} title="Ubah item">
               <div className="cname">{it.name}</div>
-              <div className="csub">{num(it.price)}{visibleParts(it.parts).map((p) => ` · +${p.label}`).join('')}{it.discount ? ` · potongan ${num(it.discount)}` : ''}{it.note ? ` · ${it.note}` : ''}</div>
+              <div className="csub">{num(it.price)}{visibleParts(it.parts).map((p) => ` · ${p.kind === 'kurang' ? '' : '+'}${p.label}`).join('')}{it.discount ? ` · potongan ${num(it.discount)}` : ''}{it.note ? ` · ${it.note}` : ''}</div>
             </button>
             <div className="qty">
               <button onClick={() => setQtyAt(i, it.qty - 1)} disabled={it.qty <= 1} aria-label={`Kurangi ${it.name}`} data-testid="line-minus"><Icon name="minus" size={16} /></button>

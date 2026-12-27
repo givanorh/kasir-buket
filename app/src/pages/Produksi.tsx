@@ -200,16 +200,21 @@ function Card({ o, col, me, florists, due, onOpen, onPay, onAssign, onEditText, 
       {h1 && <div className="bc-flag">H-1: untuk besok, belum selesai</div>}
       {o.cancel_request?.status === 'pending' && <div className="bc-flag red">Pengajuan batal menunggu owner</div>}
       <div className="bc-top" onClick={onOpen}>
-        <b className="bc-no">#{o.no.split('-').pop()}</b>
         <span className="bc-due">{o.fulfillment === 'sekarang' ? 'READY' : `${o.fulfillment === 'antar' ? 'Antar' : 'Ambil'} ${dayKey(o.due_at!) === dayKey(new Date()) ? 'Hari ini' : fmtDate(o.due_at)} ${fmtTime(o.due_at)}`}</span>
+        <span className="bc-no">#{o.no.split('-').pop()}</span>
       </div>
-      <div onClick={onOpen}>
-        {o.items.map((it, i) => <div key={i} className="bc-item"><b>{it.qty}×</b> {it.name}{it.note && <div className="muted">› {it.note}</div>}</div>)}
+      {/* yang dicari orang di papan ini: buket siapa dan siapa yang merangkai */}
+      <div className="bc-people" onClick={onOpen}>
+        <div data-testid="bc-pelanggan"><span>Pelanggan</span><b>{o.customer_name || 'Umum'}</b></div>
+        {(o.florist || unassigned) && <div data-testid="bc-perangkai"><span>Perangkai{mine ? ' (Anda)' : ''}</span><b className={o.florist ? '' : 'red'}>{o.florist ? assignedName : 'Belum ada'}</b></div>}
+      </div>
+      <div className="bc-body" onClick={onOpen}>
+        <div className="bc-items">
+          {o.items.map((it, i) => <div key={i} className="bc-item"><span>{it.qty}×</span><span>{it.name}{it.note && <em>{it.note}</em>}</span></div>)}
+        </div>
         {o.notes && <div className="bc-note"><b>Catatan:</b> {o.notes}</div>}
         {o.card_message && <div className="bc-note"><b>Kartu:</b> “{o.card_message}”</div>}
         {recentlyEdited(o) && <div className="bc-edited" data-testid="teks-diubah">Diubah {fmtTime(o.text_edited_at)} oleh {o.text_edited_name || '-'}</div>}
-        <div className="muted">{o.customer_name || 'Umum'}</div>
-        {o.florist && <div className="bc-who">Perangkai: {assignedName}{mine ? ' (Anda)' : ''}</div>}
         {money && due !== null && due > 0 && <div className="bc-pay"><Badge tone={due < o.total ? 'amber' : 'red'}>{due < o.total ? 'DP' : 'Belum bayar'}</Badge> sisa {rp(due)}</div>}
       </div>
       {canEditText(me, o) && <button className="btn ghost small bc-edit" onClick={onEditText} data-testid="btn-edit-teks">Edit kartu &amp; catatan</button>}

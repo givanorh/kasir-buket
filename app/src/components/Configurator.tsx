@@ -5,7 +5,7 @@
 // SKU dan menjadikannya thumbnail kartu grup.
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { baseLabel, cardThumb, cascade, catalogItem, isMixed, isPembeda, kasirAddons, pathOf, skuKey, optionLabel, PECAHAN, photoFrom, priceItem, RENTAL, unitLabel, visibleParts, type CatalogProduct, type Choice } from '../lib/catalog';
+import { baseLabel, cardThumb, cascade, catalogItem, isMixed, isPembeda, kasirAddons, pathOf, skuKey, optionLabel, partRow, PECAHAN, photoFrom, priceItem, RENTAL, unitLabel, visibleParts, type CatalogProduct, type Choice } from '../lib/catalog';
 import { num, rp } from '../lib/format';
 import { setGroupThumb, setSkuPhoto } from '../lib/photo';
 import { PhotoSource } from './PhotoSource';
@@ -34,6 +34,7 @@ export function Configurator({ card, items, initial, onAdd, onCancel, owner, thu
     ...ch,
     ...(c?.uang ? { uang: ch.uang || { sumber: 'pelanggan' } } : {}),
     ...(c?.sewa ? { sewa: ch.sewa || { hari: 1, kampus: null } } : {}),
+    tanpa_bunga: (c?.uang && c.tanpa_bunga !== undefined && ch.tanpa_bunga) || undefined, // ukuran lain bisa tidak menawarkannya
   };
   const opts = { kasir: true, pembeda: !!c && isPembeda(c, items) };
   const priced = product && c ? priceItem(c, product.price, choice, opts) : null;
@@ -137,6 +138,11 @@ export function Configurator({ card, items, initial, onAdd, onCancel, owner, thu
         <div className="stack cfg-step">
           <div className="cfg-name" data-testid="cfg-name">{product.name}</div>
           {/* Harga = harga dasar daftar harga. Tambahan (plastik, kartu, pita, bunga, dll) dipilih di checkout. */}
+          {c.uang && c.tanpa_bunga !== undefined && (
+            <div className="chips small">
+              <button className={choice.tanpa_bunga ? 'on' : ''} aria-pressed={!!choice.tanpa_bunga} onClick={() => setCh({ ...ch, tanpa_bunga: !choice.tanpa_bunga })} data-testid="cfg-tanpa-bunga">{choice.tanpa_bunga ? '✓ ' : ''}Tanpa bunga<i>{c.tanpa_bunga ? num(-c.tanpa_bunga) : 'harga tetap'}</i></button>
+            </div>
+          )}
           {c.uang && (uangToko || choice.uang?.sumber === 'toko') && (
             <div className="stack" data-testid="cfg-uang">
               <div className="chips small">
@@ -168,9 +174,7 @@ export function Configurator({ card, items, initial, onAdd, onCancel, owner, thu
           )}
           <div className="sum cfg-sum" data-testid="cfg-rincian">
             {(c.uang || c.sewa || visibleParts(priced.parts).length > 0) && <div className="row"><span>{baseLabel(c, 'Harga varian')}</span><span>{num(priced.base)}</span></div>}
-            {visibleParts(priced.parts).map((p, i) => (
-              <div key={i} className="row"><span>+ {p.label}</span><span>{p.amount ? num(p.amount) : 'gratis'}</span></div>
-            ))}
+            {visibleParts(priced.parts).map(partRow).map((p, i) => <div key={i} className="row"><span>{p.label}</span><span>{p.value}</span></div>)}
             <div className="row total"><span>Harga satuan</span><b data-testid="cfg-harga">{rp(priced.unit)}</b></div>
           </div>
           <div className="cols">
