@@ -464,6 +464,12 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 - Satuan isi buket kini **kuntum** (sebelumnya tangkai) di katalog, pemilih varian, struk, tiket, template Excel, dan halaman `/pesan`. Mengetik "tangkai" di kolom cari atau di pesan pelanggan tetap dikenali. Transaksi lama tetap tertulis seperti saat dicatat.
 - **Pengaturan › Toko & cabang › Buket uang: tawarkan "Uang dari toko"**. Hilangkan centang lalu Simpan untuk menonaktifkan sementara di Kasir dan halaman `/pesan`; centang lagi untuk mengaktifkan.
 
+## 8aa. Fitur Versi 1.24.4 (tiket tertunda)
+- **Sebab "tertunda"**: tablet yang tersambung Bluetooth ke printer perangkai mencetak pesanannya sendiri. HP dan komputer tidak tersambung ke printer itu, jadi tiketnya dikirim ke **stasiun cetak**. Bila tidak ada perangkat yang menjadi stasiun, tiket menunggu.
+- **Solusi tetap (sekali saja)**: di tablet yang tersambung ke printer perangkai, buka Kasir, ketuk tanda **tertunda**, lalu **Jadikan stasiun cetak**. Atau: Pengaturan › Printer › Printer ruang perangkai › centang Stasiun cetak. Cukup satu tablet, agar tiket tidak tercetak dua kali. Aplikasi di tablet itu harus terbuka.
+- **Dari perangkat lain**: ketuk tanda tertunda lalu pilih **Cetak di sini** atau **Hapus dari antrean**.
+- Tiket milik pesanan yang sudah selesai atau batal tidak dihitung lagi. Pesanan **Ready** dari HP/komputer tidak lagi mengirim tiket produksi (sebelumnya terkirim, padahal tidak perlu dirangkai).
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.

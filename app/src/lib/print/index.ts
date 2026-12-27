@@ -191,6 +191,8 @@ export async function startPrintStation() {
       await db.print_jobs.update(job.id, { status: 'printing', printed_by: me }); // lokal saja
       const order = await db.orders.get(job.order_id);
       if (!order) throw new Error('Transaksi belum tersinkron');
+      // v1.24.4: saat stasiun baru aktif, tiket lama milik pesanan yang sudah selesai/batal ditutup tanpa dicetak
+      if (job.kind === 'tiket' && !ticketNeeded(order) && isStale(job)) { await closeJob(job); return; }
       await sendToPrinter(job.target, cfg.printers[job.target], await docFor(order, job.kind, job.copy_label));
       attempts.delete(job.id);
       await save<PrintJob>('print_jobs', job.id, { status: 'done', printed_by: me, printed_at: new Date().toISOString(), error: '' });
@@ -219,13 +221,42 @@ export function stopPrintStation() {
   retryTimer = null;
 }
 
+const STALE_MS = 2 * 60 * 1000;
+const isStale = (j: Pick<PrintJob, 'created_at'>, now = Date.now(), staleMs = STALE_MS) => now - new Date(j.created_at || now).getTime() > staleMs;
+/** Tiket produksi masih diperlukan perangkai? Tidak bila pesanannya Ready, selesai, batal, atau terhapus (murni, diuji). */
+export const ticketNeeded = (o?: Pick<Order, 'void' | 'deleted' | 'production_status' | 'fulfillment'>) => !o || (!o.void && !o.deleted && o.fulfillment !== 'sekarang' && o.production_status !== 'selesai');
+/** Tiket produksi yang belum tercetak dan masih perlu ditindaklanjuti (murni, diuji). */
+export const openTickets = <J extends Pick<PrintJob, 'status' | 'created_at' | 'target' | 'order_id'>>(jobs: J[], orders: Map<string, Order>, now = Date.now()): J[] =>
+  jobs.filter((j) => j.target === 'produksi' && j.status !== 'done' && (ticketNeeded(orders.get(j.order_id)) || !isStale(j, now)));
+
+const wired = (p: PrinterConfig) => p.mode === 'bluetooth' || p.mode === 'lan';
+/** Perangkat ini tersambung langsung ke printer perangkai tetapi belum mencetak tiket kiriman perangkat lain. */
+export const canBeStation = (cfg: DeviceConfig) => wired(cfg.printers.produksi) && !cfg.stationTargets.includes('produksi');
+/** Printer untuk "Cetak di sini": printer perangkai, lalu printer struk, lalu dialog cetak browser. */
+export function printerHere(cfg: DeviceConfig, native = isNative()): PrinterConfig | null {
+  const { produksi, kasir } = cfg.printers;
+  const p = [produksi, kasir].find((x) => wired(x) || x.mode === 'system') || (native ? null : { ...produksi, mode: 'system' as const });
+  return p && { ...p, copies: 1 };
+}
+/** Tutup tiket tanpa mencetak lewat stasiun. */
+export const closeJob = (job: PrintJob) => save<PrintJob>('print_jobs', job.id, { status: 'done', manual: true, printed_by: getSession().deviceId, error: '' });
+/** Cetak satu tiket tertunda dari perangkat ini, lalu keluarkan dari antrean. */
+export async function printJobHere(job: PrintJob): Promise<void> {
+  const pc = printerHere(await getDeviceConfig());
+  if (!pc) throw new Error('Perangkat ini belum punya printer. Atur di Pengaturan › Printer');
+  const order = await db.orders.get(job.order_id);
+  if (!order) throw new Error('Transaksi belum tersinkron');
+  await sendToPrinter(job.target, pc, await docFor(order, job.kind, job.copy_label));
+  await closeJob(job);
+}
+
 /** Ringkasan antrean cetak relay milik perangkai lain, untuk indikator stasiun di Kasir (murni, diuji). */
-export function stationHealth(jobs: Pick<PrintJob, 'status' | 'created_at' | 'printed_at' | 'target'>[], now = Date.now(), staleMs = 2 * 60 * 1000) {
+export function stationHealth(jobs: Pick<PrintJob, 'status' | 'created_at' | 'printed_at' | 'target' | 'manual'>[], now = Date.now(), staleMs = STALE_MS) {
   const prod = jobs.filter((j) => j.target === 'produksi');
   const waiting = prod.filter((j) => j.status === 'pending' || j.status === 'printing');
-  const stale = waiting.filter((j) => now - new Date(j.created_at || now).getTime() > staleMs);
+  const stale = waiting.filter((j) => isStale(j, now, staleMs));
   const errors = prod.filter((j) => j.status === 'error');
-  const last = prod.filter((j) => j.status === 'done' && j.printed_at).map((j) => j.printed_at!).sort().pop() || null;
+  const last = prod.filter((j) => j.status === 'done' && j.printed_at && !j.manual).map((j) => j.printed_at!).sort().pop() || null;
   const state: 'ok' | 'wait' | 'warn' = stale.length || errors.length ? 'warn' : waiting.length ? 'wait' : 'ok';
   return { waiting: waiting.length, stale: stale.length, errors: errors.length, lastPrinted: last, state };
 }

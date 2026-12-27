@@ -68,6 +68,10 @@ export const DEFAULT_DEVICE_CONFIG: DeviceConfig = {
   autoPrint: true,
 };
 
+/** Dokumen checkout yang dikirim ke stasiun cetak. v1.24.4: Ready tidak punya tiket produksi, sama seperti cetak langsung (murni, diuji). */
+export const relayTargets = (cfg: DeviceConfig, fulfillment: Fulfillment): PrintTarget[] =>
+  (['kasir', 'produksi'] as PrintTarget[]).filter((t) => cfg.autoPrint && cfg.printers[t].mode === 'relay' && !(t === 'produksi' && fulfillment === 'sekarang'));
+
 let deviceConfigCache: DeviceConfig | null = null;
 export async function getDeviceConfig(): Promise<DeviceConfig> {
   if (!deviceConfigCache) {
@@ -239,11 +243,9 @@ export async function checkout(inp: CheckoutInput): Promise<Order> {
   });
 
   // tiket ke printer yang dikelola perangkat lain (mode relay)
-  for (const target of ['kasir', 'produksi'] as PrintTarget[]) {
-    if (cfg.autoPrint && cfg.printers[target].mode === 'relay') {
-      const job: Omit<PrintJob, 'id'> = { target, order_id: orderId, kind: target === 'kasir' ? 'struk' : 'tiket', status: 'pending', from_device: s.deviceId, created_at: ts };
-      writes.push({ c: 'print_jobs', id: newId('j'), patch: job as any });
-    }
+  for (const target of relayTargets(cfg, inp.fulfillment)) {
+    const job: Omit<PrintJob, 'id'> = { target, order_id: orderId, kind: target === 'kasir' ? 'struk' : 'tiket', status: 'pending', from_device: s.deviceId, created_at: ts };
+    writes.push({ c: 'print_jobs', id: newId('j'), patch: job as any });
   }
 
   await saveMany(writes);

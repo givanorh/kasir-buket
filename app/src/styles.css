@@ -819,3 +819,5 @@ button.trow:hover, .trow.click:hover { background: #faf9fa }
 .cat-editor { gap: 12px }
 .photo.ig { width: 112px; height: 140px }
 @media (max-width: 760px) { .cat-editor .cols3 { grid-template-columns: 1fr 1fr } }
+.ticket-row { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line) }
+.ticket-row .row-btns { display: flex; flex-wrap: wrap; gap: 8px }

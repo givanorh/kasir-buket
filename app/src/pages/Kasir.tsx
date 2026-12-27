@@ -6,7 +6,8 @@ import { db, getMeta, setMeta } from '../lib/db';
 import { cartTotals, minDownPayment, pointsEarned, scheduledQtyOn } from '../lib/calc';
 import { addDays, dayKey, fmtDate, fmtTime, fromLocalInput, memberNo, num, rp, toLocalInput } from '../lib/format';
 import { activeOutletId, activeShift, checkout, getDeviceConfig, newId, openShift, save, stockLevels, type CheckoutInput, type DeviceConfig } from '../lib/store';
-import { printOrder, stationHealth, ThermalPrinter, type PrintResult } from '../lib/print';
+import { canBeStation, openTickets, printOrder, stationHealth, ThermalPrinter, type PrintResult } from '../lib/print';
+import { StationPanel } from '../components/StationPanel';
 import { notify, rowsFromItems, rpS, shareCart, shareDoc, SHARE_FOOTER, storeHeader } from '../lib/share';
 import { buildStruk, buildTiket } from '../lib/print/receipts';
 import { pickSurvey, storeCfg } from '../lib/settings';
@@ -398,23 +399,37 @@ function FilterManager({ filters, sellable, onClose }: { filters: KasirFilter[];
   );
 }
 
-/** v1.11: indikator stasiun cetak produksi (hanya perangkat yang mengirim tiket ke stasiun). */
+/**
+ * v1.11: indikator stasiun cetak produksi pada perangkat yang mengirim tiket ke stasiun. v1.24.4: tiket tertunda membuka daftar
+ * dengan tombol tindakan; juga tampil di perangkat yang tersambung ke printer perangkai agar bisa dijadikan stasiun.
+ */
 function StationChip() {
   const [dev, setDev] = useState<DeviceConfig | null>(null);
-  useEffect(() => { getDeviceConfig().then(setDev); }, []);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const load = () => { getDeviceConfig().then(setDev); };
+    load();
+    window.addEventListener('device-config', load);
+    return () => window.removeEventListener('device-config', load);
+  }, []);
   const since = useMemo(() => new Date(Date.now() - 24 * 3600e3).toISOString(), []);
   const jobs = useLiveQuery(() => db.print_jobs.where('created_at').above(since).toArray(), [since]) || [];
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 30000); return () => clearInterval(t); }, []);
-  if (dev?.printers.produksi.mode !== 'relay') return null;
-  const h = stationHealth(jobs);
+  const orders = useLiveQuery(async () => new Map((await db.orders.bulkGet(jobs.map((j) => j.order_id))).filter((o): o is Order => !!o).map((o) => [o.id, o])), [jobs.map((j) => j.order_id).join()]) || new Map<string, Order>();
+  if (!dev) return null;
+  const tickets = openTickets(jobs, orders);
+  const h = stationHealth([...tickets, ...jobs.filter((j) => j.status === 'done')]);
+  if (dev.printers.produksi.mode !== 'relay' && !(canBeStation(dev) && h.state === 'warn')) return null;
   const text = h.state === 'warn'
-    ? `Stasiun cetak: ${h.stale + h.errors} tiket tertunda. Pastikan HP stasiun menyala`
+    ? `Stasiun cetak: ${h.stale + h.errors} tiket tertunda. Ketuk untuk mencetak atau menghapus`
     : h.state === 'wait' ? `Stasiun cetak: ${h.waiting} tiket dikirim` : h.lastPrinted ? `Stasiun cetak aktif · terakhir ${fmtTime(h.lastPrinted)}` : 'Stasiun cetak: belum ada tiket hari ini';
-  return <button type="button" className={`station-chip ${h.state}`} aria-label={text} title={text}
-    data-testid="station-chip" onClick={() => toast(text, h.state === 'warn' ? 'err' : 'info')}>
+  return <><button type="button" className={`station-chip ${h.state}`} aria-label={text} title={text}
+    data-testid="station-chip" onClick={() => (tickets.length ? setOpen(true) : toast(text, 'info'))}>
     <Icon name="print" />{h.state === 'warn' ? <>{h.stale + h.errors} tertunda</> : h.state === 'wait' ? h.waiting : null}
-  </button>;
+  </button>
+    {open && createPortal(<StationPanel tickets={tickets} orders={orders} dev={dev} lastPrinted={h.lastPrinted} onClose={() => setOpen(false)} />, document.body)}
+  </>;
 }
 
 function ItemEditor({ item, isNew, locked, onSave, onClose, onRemove }: { item: OrderItem; isNew?: boolean; locked?: boolean; onSave: (i: OrderItem) => void; onClose: () => void; onRemove?: () => void }) {

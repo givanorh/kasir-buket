@@ -106,7 +106,7 @@ let toasts: Toast[] = [];
 const tl = new Set<() => void>();
 export function toast(text: string, tone: Toast['tone'] = 'ok') {
   const id = Date.now() + Math.random();
-  toasts = [...toasts, { id, text, tone }];
+  toasts = [...toasts.filter((t) => t.text !== text), { id, text, tone }]; // pesan yang sama tidak bertumpuk
   tl.forEach((l) => l());
   setTimeout(() => { toasts = toasts.filter((t) => t.id !== id); tl.forEach((l) => l()); }, tone === 'err' ? 6000 : 3000);
 }

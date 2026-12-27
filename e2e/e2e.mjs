@@ -1229,6 +1229,52 @@ try {
   u30 = await bukaUang30(); pu = await pesanUang();
   assert(u30.tombol === 1 && pu.pilihan === 1 && pu.harga.includes('190.000'), 'v1.24.3: sakelar hidup lagi → pilihan kembali (115.000 + 60.000 + 15.000 = 190.000)');
 
+  // ---------- v1.24.4: tiket tertunda bisa ditindaklanjuti ----------
+  const stasiunB = async (on) => {
+    await B.goto(BASE + '/#/pengaturan');
+    await B.getByRole('radio', { name: 'Printer' }).click();
+    await B.getByTestId('station-produksi').setChecked(on);
+    await B.goto(BASE + '/#/produksi');
+  };
+  await stasiunB(false); // tidak ada stasiun cetak, seperti di toko 26 Des 2026
+  await A.goto(BASE + '/#/kasir');
+  const psn = await A.evaluate(async () => {
+    const dbx = await new Promise((r) => { const q = indexedDB.open('kasir-buket'); q.onsuccess = () => r(q.result); });
+    const all = await new Promise((r) => { const q = dbx.transaction('orders').objectStore('orders').getAll(); q.onsuccess = () => r(q.result); });
+    const ok = all.filter((o) => !o.void && !o.deleted);
+    return { aktif: ok.filter((o) => o.production_status !== 'selesai' && o.fulfillment !== 'sekarang').map((o) => ({ id: o.id, no: o.no })), selesai: ok.filter((o) => o.production_status === 'selesai').map((o) => o.id) };
+  });
+  assert(psn.aktif.length >= 2 && psn.selesai.length >= 1, `data uji: ${psn.aktif.length} pesanan aktif, ${psn.selesai.length} selesai`);
+  const lalu = new Date(Date.now() - 10 * 60000).toISOString();
+  const kirimTiket = (ids) => call('POST', '/api/sync/push', { changes: ids.map((order_id, i) => ({ c: 'print_jobs', id: `uji-${Date.now()}-${i}`, patch: { target: 'produksi', kind: 'tiket', order_id, status: 'pending', created_at: lalu } })) });
+  await kirimTiket([psn.aktif[0].id, psn.aktif[1].id, psn.selesai[0]]);
+  const chip = A.getByTestId('station-chip');
+  await A.waitForFunction(() => /2 tertunda/.test(document.querySelector('[data-testid=station-chip]')?.textContent || ''), null, { timeout: 15000 });
+  assert(true, 'v1.24.4: tanda tertunda hanya menghitung pesanan yang belum selesai (2 dari 3 tiket)');
+  await chip.click();
+  const panel = A.getByTestId('tiket-tertunda');
+  await panel.waitFor();
+  assert((await panel.getByTestId('tiket-baris').count()) === 2 && (await panel.textContent()).includes(psn.aktif[0].no.split('-').pop()) && (await A.locator('.toast').count()) === 0, 'v1.24.4: diketuk → daftar tiket dengan tombol tindakan, bukan peringatan bertumpuk');
+  await A.screenshot({ path: path.join(SHOTS, '31-tiket-tertunda.png') });
+  const nLogTiket = await A.evaluate(() => window.__KB_PRINTLOG__.length);
+  await panel.getByTestId('tiket-cetak').first().click();
+  await A.waitForFunction(() => document.querySelectorAll('[data-testid=tiket-baris]').length === 1);
+  const cetak = await A.evaluate((n) => ({ tambah: window.__KB_PRINTLOG__.length - n, isi: window.__KB_PRINTLOG__[0].lines.join('\n') }), nLogTiket);
+  assert(cetak.tambah >= 1 && /TIKET PRODUKSI/.test(cetak.isi) && !/Rp/.test(cetak.isi), 'v1.24.4: "Cetak di sini" mencetak tiket produksi tanpa harga dan mengeluarkannya dari antrean');
+  await panel.getByTestId('tiket-hapus').first().click();
+  await panel.getByText('Semua tiket sudah ditangani.').waitFor();
+  await A.getByRole('dialog').getByRole('button', { name: 'Tutup' }).last().click();
+  await A.waitForFunction(() => !/tertunda/.test(document.querySelector('[data-testid=station-chip]')?.textContent || ''));
+  assert(true, 'v1.24.4: antrean kosong → tanda tertunda hilang');
+  // stasiun diaktifkan kembali: tiket aktif tercetak, tiket pesanan selesai ditutup tanpa dicetak
+  await kirimTiket([psn.aktif[0].id, psn.selesai[0]]);
+  await A.waitForFunction(() => /1 tertunda/.test(document.querySelector('[data-testid=station-chip]')?.textContent || ''), null, { timeout: 15000 });
+  const bLog = await B.evaluate(() => window.__KB_PRINTLOG__.length);
+  await stasiunB(true);
+  await A.waitForFunction(() => !/tertunda/.test(document.querySelector('[data-testid=station-chip]')?.textContent || ''), null, { timeout: 20000 });
+  await B.waitForTimeout(1500);
+  assert((await B.evaluate(() => window.__KB_PRINTLOG__.length)) - bLog === 1, 'v1.24.4: stasiun yang baru aktif mencetak 1 tiket aktif dan melewati tiket pesanan yang sudah selesai');
+
   // ---------- v1.13: panel kanan penuh, foto & deskripsi varian, add-on wajib abu-abu, thumbnail, filter, template, log ----------
   await A.goto(BASE + '/#/kasir');
   const mkPng = async (color) => Buffer.from(await A.evaluate((c) => { const cv = document.createElement('canvas'); cv.width = 640; cv.height = 480; const g = cv.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 640, 480); g.fillStyle = '#fff'; g.beginPath(); g.arc(320, 240, 120, 0, 7); g.fill(); return cv.toDataURL('image/png').split(',')[1]; }, color), 'base64');

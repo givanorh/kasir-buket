@@ -290,6 +290,7 @@ export interface PrintJob extends Base {
   printed_at?: string;
   error?: string;
   copy_label?: string; // v1.11: label salinan (mis. REVISI) ikut dicetak stasiun
+  manual?: boolean; // v1.24.4: dicetak di perangkat lain atau dihapus dari antrean oleh pengguna, bukan oleh stasiun
 }
 
 /** Frekuensi biaya: per bulan, tiap N bulan, per tahun, sekali (pada `date`), atau persen dari penjualan bersih periode. */
