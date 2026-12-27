@@ -146,11 +146,17 @@ export const unitLabel = (c: Pick<CatalogInfo, 'jumlah' | 'satuan'>) => (c.jumla
 /** Teks cari huruf kecil; "tangkai" dan "kuntum" dianggap kata yang sama. */
 export const searchText = (s: string) => s.toLowerCase().replace(/tangkai/g, 'kuntum');
 
-/** Kelompok untuk kartu Kasir & halaman pelanggan, urut sesuai baris Excel. */
+/**
+ * Kelompok untuk kartu Kasir & halaman pelanggan, urut sesuai baris Excel.
+ * v1.25: jenis buket dengan lebih dari satu bahan (Hand Bouquet: Cello, Jute, Karton, Doff) = satu kartu; bahan dipilih sesudahnya.
+ * Jenis lain (Papan Ucapan: Bloombox, beli, sewa) tetap satu kartu per bahan. `catalog.group` pada data tidak berubah.
+ */
 export function groupsOf<T extends CatalogProduct>(products: T[]): { group: string; jenis: string; items: T[]; min: number }[] {
+  const bahan = new Map<string, Set<string>>();
+  for (const { catalog: c } of products) if (/bouquet|buket/i.test(c!.jenis)) bahan.set(c!.jenis, (bahan.get(c!.jenis) || new Set()).add(c!.group));
   const m = new Map<string, T[]>();
   for (const p of [...products].sort((a, b) => (a.catalog!.row || 0) - (b.catalog!.row || 0))) {
-    const g = p.catalog!.group;
+    const g = (bahan.get(p.catalog!.jenis)?.size || 0) > 1 ? p.catalog!.jenis : p.catalog!.group;
     if (!m.has(g)) m.set(g, []);
     m.get(g)!.push(p);
   }
@@ -160,6 +166,11 @@ export function groupsOf<T extends CatalogProduct>(products: T[]): { group: stri
 // ---------------- pemilih varian bertingkat ----------------
 /** Tingkat pilihan: bagian varian (" · ") › jumlah kuntum/lembar › pembeda add-on wajib (mis. tanpa/dengan Lace). */
 export const levelsOf = (p: CatalogProduct): string[] => [...p.catalog!.varian.split(' · '), unitLabel(p.catalog!), p.catalog!.wajib.map((w) => w.name).join(' + ')];
+
+/** Kartu gabungan (v1.25): isinya lebih dari satu bahan, jadi bahan menjadi tingkat pertama. */
+export const isMixed = (items: CatalogProduct[]) => new Set(items.map((p) => p.catalog!.bahan)).size > 1;
+/** Jalur pilihan satu SKU di kartunya: [bahan ›] tingkat `levelsOf`. */
+export const pathOf = (p: CatalogProduct, items: CatalogProduct[]): string[] => (isMixed(items) ? [p.catalog!.bahan, ...levelsOf(p)] : levelsOf(p));
 
 /** Grup dengan bentuk buket sebagai tingkat pertama (Round Bouquet Cello: Biasa / Kriwil). */
 const hasShape = (items: CatalogProduct[]) => items.some((p) => /^kriwil$/i.test(levelsOf(p)[0]));
@@ -175,22 +186,25 @@ export function stepTitle(p: CatalogProduct, level: number, options: string[], i
 
 /** Pilihan tingkat berikutnya (murni, diuji). `show`: tingkat ditampilkan (lebih dari satu pilihan, atau jenis buket setelah bentuk). */
 export function cascade(items: CatalogProduct[], sel: string[]) {
-  const depth = Math.max(0, ...items.map((p) => levelsOf(p).length));
+  const off = isMixed(items) ? 1 : 0; // tingkat 0 = bahan
+  const path = (p: CatalogProduct) => (off ? [p.catalog!.bahan, ...levelsOf(p)] : levelsOf(p));
   const steps: { level: number; title: string; show: boolean; options: { value: string; min: number }[]; value: string }[] = [];
   let pool = items;
-  for (let k = 0; k < depth; k++) {
+  let scope = items; // SKU dalam bahan yang dipilih: penentu judul dan bentuk (Biasa/Kriwil)
+  for (let k = 0; k < Math.max(0, ...pool.map((p) => path(p).length)); k++) {
     // urutan pilihan mengikuti baris Excel (8, 15, 20 … kuntum), harga = termurah di pilihan itu
     const vals = new Map<string, { min: number; row: number }>();
     for (const p of pool) {
-      const v = levelsOf(p)[k] ?? '';
+      const v = path(p)[k] ?? '';
       const cur = vals.get(v);
       vals.set(v, { min: Math.min(cur?.min ?? Infinity, skuPrice(p, items)), row: Math.min(cur?.row ?? Infinity, p.catalog!.row ?? 0) });
     }
     const options = [...vals.entries()].sort((a, b) => a[1].row - b[1].row).map(([value, x]) => ({ value, min: x.min }));
     const value = options.length === 1 ? options[0].value : sel[k] !== undefined && vals.has(sel[k]) ? sel[k] : null;
-    steps.push({ level: k, title: stepTitle(pool[0], k, options.map((o) => o.value), items), show: options.length > 1 || (k === 1 && hasShape(items) && !!value), options, value: value ?? '' });
+    steps.push({ level: k, title: off && !k ? 'Bahan' : stepTitle(pool[0], k - off, options.map((o) => o.value), scope), show: options.length > 1 || (k - off === 1 && hasShape(scope) && !!value), options, value: value ?? '' });
     if (value === null) return { steps, product: null as CatalogProduct | null };
-    pool = pool.filter((p) => (levelsOf(p)[k] ?? '') === value);
+    pool = pool.filter((p) => (path(p)[k] ?? '') === value);
+    if (off && !k) scope = pool;
   }
   return { steps, product: pool[0] || null };
 }
@@ -444,6 +458,15 @@ export function bestSellers<T extends CatalogProduct>(orders: { created_at?: str
   }
   return sellable.map((product) => ({ product, qty: qty.get(skuKey(product.id)) || 0 })).filter((x) => x.qty > 0)
     .sort((a, b) => b.qty - a.qty || (a.product.catalog?.row ?? 0) - (b.product.catalog?.row ?? 0)).slice(0, limit);
+}
+
+/** Thumbnail kartu: pilihan owner untuk kartu itu; kartu gabungan tanpa pilihan = foto kartu bahan pertama yang punya foto. */
+export function cardThumb(items: CatalogProduct[], thumbs: Record<string, string>, card: string) {
+  if (!thumbs[card] && isMixed(items)) for (const g of new Set(byRow(items).map((p) => p.catalog!.group))) {
+    const t = groupThumb(items.filter((p) => p.catalog!.group === g), thumbs[g]);
+    if (t.photo) return t;
+  }
+  return groupThumb(items, thumbs[card]);
 }
 
 /** Judul kolom template daftar harga ideal (format datar, satu baris = satu SKU). */

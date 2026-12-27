@@ -470,6 +470,13 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 - **Dari perangkat lain**: ketuk tanda tertunda lalu pilih **Cetak di sini** atau **Hapus dari antrean**.
 - Tiket milik pesanan yang sudah selesai atau batal tidak dihitung lagi. Pesanan **Ready** dari HP/komputer tidak lagi mengirim tiket produksi (sebelumnya terkirim, padahal tidak perlu dirangkai).
 
+## 8za. Fitur Versi 1.25 (satu kartu Hand Bouquet)
+- Di Kasir, lima kartu Hand Bouquet (Cello, Jute, Karton △ Butterfly, Karton ◯, Doff Texture) menjadi satu kartu **Hand Bouquet**.
+- Urutan memilih: **Bahan** › **Jenis buket** › **Jumlah kuntum/lembar** › pelengkap bila ada. Tingkat dengan satu pilihan dilewati.
+- Berlaku juga untuk jenis buket lain begitu punya lebih dari satu bahan. Papan Ucapan tetap terpisah (Bloombox, beli, sewa).
+- Halaman pelanggan `/pesan` mengikuti: pilih Hand Bouquet, lalu bahannya.
+- Halaman Produk tetap per bahan, supaya harga dan ukuran mudah dikelola.
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.

@@ -1077,7 +1077,7 @@ try {
   assert(true, 'v1.19: harga add-on disimpan di Produk › Harga add-on (plastik 5.000 bawaan, kartu 3.000, pita 5.000, kain tile 25.000)');
   await A.goto(BASE + '/#/kasir');
   await A.getByTestId('group-card').first().waitFor();
-  assert((await A.getByTestId('group-card').count()) === 12 && (await A.getByTestId('product-card').filter({ hasText: 'Buket Mawar Merah' }).count()) === 0, 'Kasir: 12 kartu grup varian; produk lama diarsipkan (histori tetap)');
+  assert((await A.getByTestId('group-card').count()) === 8 && (await A.getByTestId('product-card').filter({ hasText: 'Buket Mawar Merah' }).count()) === 0, 'Kasir: 8 kartu (v1.25: lima bahan Hand Bouquet = satu kartu); produk lama diarsipkan (histori tetap)');
   assert((await A.getByTestId('product-card').filter({ hasText: 'Selip Uang' }).count()) === 0, 'v1.23: add-on checkout tidak menjadi kartu di katalog Kasir');
   // v1.19: Round Bouquet Bunga 20 kuntum = 250.000; pemilih varian tanpa add-on (wajib/opsional/plastik pindah ke checkout)
   await A.getByTestId('group-card').filter({ hasText: 'Round Bouquet · Cello' }).click();
@@ -1309,7 +1309,16 @@ try {
   A.once('dialog', dialog => dialog.accept());
   await A.getByRole('button', { name: 'Kosongkan' }).click();
   await A.getByTestId('cart-side').waitFor({ state: 'hidden' });
-  await A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).click();
+  const handCard = A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet' });
+  assert(await handCard.count() === 1 && (await handCard.locator('.pname').innerText()) === 'Hand Bouquet', 'v1.25: satu kartu Hand Bouquet');
+  await handCard.click();
+  assert((await cfg.locator('.cfg-step-title').allInnerTexts()).join() === 'Bahan' && (await cfg.getByTestId('cfg-level-0').getByRole('button').count()) === 5 && await cfg.getByTestId('cfg-tambah').isDisabled(),
+    'v1.25: Hand Bouquet menanyakan bahan lebih dulu (Cello, Jute, Karton △, Karton ◯, Doff Texture)');
+  await A.screenshot({ path: path.join(SHOTS, 'hand-bouquet-bahan.png') });
+  await cfg.getByTestId('cfg-level-0').getByRole('button', { name: /^Cello/ }).click();
+  assert((await cfg.locator('.cfg-step-title').allInnerTexts()).join() === 'Bahan,Jenis buket' && (await cfg.getByTestId('cfg-judul').innerText()) === 'Hand Bouquet · Cello', 'v1.25: setelah bahan, muncul jenis buket milik bahan itu');
+  await A.screenshot({ path: path.join(SHOTS, 'hand-bouquet-cello.png') });
+  await cfg.getByTestId('cfg-level-0').getByRole('button', { name: /^Jute/ }).click();
   await cfg.getByRole('button', { name: /^Lace/ }).click();
   assert((await cfg.getByTestId('cfg-wajib').count()) === 0 && (await cfg.getByTestId('cfg-harga').textContent()).includes('200.000') && /Harga varian\s*180\.000\+ Lace\s*20\.000/.test(await cfg.getByTestId('cfg-rincian').textContent()) && /200\.000/.test(await cfg.getByRole('button', { name: /^Lace/ }).textContent()),
     'v1.19.3: pembeda Lace terlihat: tombol 200.000 = 180.000 + Lace 20.000');
@@ -1346,8 +1355,8 @@ try {
   await A.unroute('**/api/photo/instagram');
   await cfg.getByTestId('cfg-jadikan-thumb').click();
   await cfg.getByTestId('cfg-thumb-aktif').waitFor();
-  const juteImg = A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).locator('.pimg');
-  assert(/data:image\/jpeg/.test(await juteImg.evaluate((e) => e.style.background || e.style.backgroundImage)), '"Jadikan foto thumbnail": kartu grup Hand Bouquet · Jute memakai foto varian Lace');
+  const juteImg = handCard.locator('.pimg');
+  assert(/data:image\/jpeg/.test(await juteImg.evaluate((e) => e.style.background || e.style.backgroundImage)), '"Jadikan foto thumbnail": kartu Hand Bouquet memakai foto varian Lace');
   await cfg.getByRole('button', { name: /^Tanpa Lace/ }).click();
   assert(await cfg.getByTestId('cfg-foto').getByText('foto grup').isVisible(), 'varian tanpa foto sendiri menampilkan thumbnail grup dengan tanda "foto grup"');
   await A.screenshot({ path: path.join(SHOTS, '31-panel-foto-varian.png') });
@@ -1436,11 +1445,11 @@ try {
   await A.screenshot({ path: path.join(SHOTS, '34-produk-varian-baru.png') });
   await A.getByTestId('btn-simpan-produk').click();
   await A.goto(BASE + '/#/kasir');
-  await A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).filter({ hasText: '3 varian' }).waitFor();
-  await A.getByTestId('group-card').filter({ hasText: 'Hand Bouquet · Jute' }).click();
-  await cfg.getByTestId('cfg-level-0').getByRole('button', { name: /^Mawar/ }).click();
+  await handCard.click();
+  await cfg.getByTestId('cfg-level-0').getByRole('button', { name: /^Jute/ }).click();
+  await cfg.getByTestId('cfg-level-1').getByRole('button', { name: /^Mawar/ }).click();
   assert((await cfg.getByTestId('cfg-harga').textContent()).includes('150.000'), 'SKU baru langsung tampil di Kasir: Mawar 12 kuntum = Rp 150.000 (harga dasar)');
-  await cfg.getByTestId('cfg-level-0').getByRole('button', { name: /^Thumbelina/ }).click();
+  await cfg.getByTestId('cfg-level-1').getByRole('button', { name: /^Thumbelina/ }).click();
   await cfg.getByRole('button', { name: /^Lace/ }).click();
   const fb = await cfg.getByTestId('cfg-foto').boundingBox();
   assert(fb && fb.height >= 300 && Math.abs(fb.width / fb.height - 0.8) < 0.02, `foto varian di panel: ${Math.round(fb.width)} × ${Math.round(fb.height)} px, rasio 4:5 seperti feed Instagram`);

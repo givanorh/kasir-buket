@@ -51,7 +51,10 @@ function choose(cands: CatalogProduct[], qty: number, choice: Choice) {
   const q = nextQuestion(cands);
   if (!cands.length) { bot('Maaf, buket itu belum ada di daftar harga. Coba sebut jenisnya (round, hand bouquet, buket uang, boneka jumbo, selempang, bingkai, papan ucapan).'); return; }
   if (q) {
-    bot(q.level < 0 ? 'Jenis yang mana?' : `Pilih ${stepTitle(cands[0], q.level, q.options, cands).toLowerCase()}:`, q.options.map((o) => ({ label: optionLabel(o, q.options.map((value) => ({ value }))), act: () => { me(optionLabel(o, q.options.map((value) => ({ value })))); choose(narrow(cands, q.level, o), qty, choice); } })));
+    // v1.25: satu jenis dengan beberapa bahan (Hand Bouquet) → cukup menanyakan bahannya
+    const jenis = cands[0].catalog!.jenis, bahan = q.level < 0 && cands.every((p) => p.catalog!.jenis === jenis);
+    const label = (o: string) => optionLabel(bahan ? o.replace(`${jenis} · `, '') : o, q.options.map((value) => ({ value })));
+    bot(bahan ? `Pilih bahan ${esc(jenis)}:` : q.level < 0 ? 'Jenis yang mana?' : `Pilih ${stepTitle(cands[0], q.level, q.options, cands).toLowerCase()}:`, q.options.map((o) => ({ label: label(o), act: () => { me(label(o)); choose(narrow(cands, q.level, o), qty, choice); } })));
     return;
   }
   render();

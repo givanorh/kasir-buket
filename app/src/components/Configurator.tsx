@@ -5,7 +5,7 @@
 // SKU dan menjadikannya thumbnail kartu grup.
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { baseLabel, cascade, catalogItem, groupThumb, isPembeda, kasirAddons, levelsOf, skuKey, optionLabel, PECAHAN, photoHolder, photoOf, priceItem, RENTAL, visibleParts, type CatalogProduct, type Choice } from '../lib/catalog';
+import { baseLabel, cardThumb, cascade, catalogItem, isMixed, isPembeda, kasirAddons, pathOf, skuKey, optionLabel, PECAHAN, photoHolder, photoOf, priceItem, RENTAL, visibleParts, type CatalogProduct, type Choice } from '../lib/catalog';
 import { num, rp } from '../lib/format';
 import { setGroupThumb, setSkuPhoto } from '../lib/photo';
 import { PhotoSource } from './PhotoSource';
@@ -13,16 +13,17 @@ import { Icon } from './icons';
 import { toast } from './ui';
 import type { OrderItem, Product } from '../lib/types';
 
-export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId, uangToko = true }: {
+export function Configurator({ card, items, initial, onAdd, onCancel, owner, thumbs, uangToko = true }: {
+  card: string; // nama kartu di Kasir (v1.25: bisa memuat beberapa bahan)
   items: CatalogProduct[];
   initial?: { product: CatalogProduct; choice?: Choice; qty?: number; note?: string };
   onAdd: (it: OrderItem) => void;
   onCancel: () => void;
   owner?: boolean;
-  thumbId?: string;
+  thumbs: Record<string, string>;
   uangToko?: boolean; // v1.24.3: pilihan "Uang dari toko" ditawarkan
 }) {
-  const [sel, setSel] = useState<string[]>(() => (initial ? levelsOf(initial.product) : []));
+  const [sel, setSel] = useState<string[]>(() => (initial ? pathOf(initial.product, items) : []));
   const [ch, setCh] = useState<Choice>(initial?.choice || {});
   const [qty, setQty] = useState(initial?.qty || 1);
   const [note, setNote] = useState(initial?.note || '');
@@ -37,10 +38,15 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId, 
   const opts = { kasir: true, pembeda: !!c && isPembeda(c, items) };
   const priced = product && c ? priceItem(c, product.price, choice, opts) : null;
   const pick = (k: number, v: string) => setSel([...steps.slice(0, k).map((s) => s.value), v]);
-  const head = items[0]?.catalog;
+  // kartu gabungan: setelah bahan dipilih, judul dan foto mengikuti bahan itu
+  const mixed = isMixed(items);
+  const scope = mixed && steps[0]?.value ? items.filter((p) => p.catalog!.bahan === steps[0].value) : items;
+  const head = scope[0]?.catalog;
+  const title = scope === items ? card : head?.group;
+  const thumbId = thumbs[card];
   const uangInvalid = c?.uang && choice.uang?.sumber === 'toko' && !choice.uang.pecahan;
   // foto: SKU terpilih (buket uang: foto bersama) → thumbnail grup sebagai cadangan
-  const thumb = groupThumb(items, thumbId);
+  const thumb = cardThumb(scope, thumbs, title || card);
   const own = product ? photoOf(product, items) : undefined;
   const photo = own || thumb.photo;
   const holder = product ? photoHolder(product, items) : null;
@@ -91,14 +97,14 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId, 
           {photo && !own && product && <span className="cfg-photo-tag">foto grup</span>}
         </button>
         <div className="cfg-head">
-          <b>{head?.group}</b>
+          <b data-testid="cfg-judul">{title}</b>
           {desc && <span className="muted small" data-testid="cfg-deskripsi">{desc}</span>}
           {owner && product && (
             <details className="photo-tools"><summary>Kelola foto</summary><div className="cfg-owner">
               <div data-testid="cfg-ganti-foto"><PhotoSource has={!!own} disabled={busyPhoto} onPhoto={savePhoto} onOpen={setPicking} /></div>
               {own && (isThumb
                 ? <span className="muted small" data-testid="cfg-thumb-aktif">Thumbnail grup</span>
-                : <button className="btn small ghost" onClick={async () => { await setGroupThumb(head!.group, holder!.id); toast('Foto ini menjadi thumbnail kartu grup'); }} data-testid="cfg-jadikan-thumb">Jadikan foto thumbnail</button>)}
+                : <button className="btn small ghost" onClick={async () => { await setGroupThumb(card, holder!.id); toast('Foto ini menjadi thumbnail kartu grup'); }} data-testid="cfg-jadikan-thumb">Jadikan foto thumbnail</button>)}
             </div></details>
           )}
         </div>
@@ -174,7 +180,7 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId, 
         </div>
       )}
       </div></div>
-      {zoom && <PhotoZoom src={zoom} title={product?.name || head?.group || ''} onClose={() => setZoom(null)} />}
+      {zoom && <PhotoZoom src={zoom} title={product?.name || title || ''} onClose={() => setZoom(null)} />}
       <div className="modal-foot btns">
         <button className="btn ghost" onClick={onCancel}>Batal</button>
         <button className="btn primary grow" disabled={!product || !!uangInvalid} data-testid="cfg-tambah"

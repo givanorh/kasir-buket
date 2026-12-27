@@ -22,7 +22,7 @@ import { Icon } from '../components/icons';
 import { ReceiptPreview } from '../components/ReceiptPreview';
 import { useFlorists } from '../lib/staff';
 import type { Fulfillment, Order, OrderItem, PointSource, Product, Settings } from '../lib/types';
-import { bestSellers, searchText, DEFAULT_FILTERS, filterHit, groupThumb, groupsOf, isSellable, photoOf, skuPrice, visibleParts, rentalDueBack, rentalFee, rentalKampus, type CatalogProduct, type KasirFilter } from '../lib/catalog';
+import { bestSellers, searchText, DEFAULT_FILTERS, filterHit, cardThumb, groupsOf, isSellable, photoOf, skuPrice, visibleParts, rentalDueBack, rentalFee, rentalKampus, type CatalogProduct, type KasirFilter } from '../lib/catalog';
 import { cashIssue, cashOptions } from '../lib/tender';
 import { FloristPicker, PaymentMethods } from '../components/CashierChoices';
 import { Configurator } from '../components/Configurator';
@@ -92,6 +92,7 @@ export default function Kasir() {
   const catalogItems = useMemo(() => sellable.filter((p) => p.catalog) as (Product & CatalogProduct)[], [sellable]);
   const groups = useMemo(() => groupsOf(catalogItems), [catalogItems]);
   const groupItems = useMemo(() => new Map(groups.map((g) => [g.group, g.items])), [groups]);
+  const cardOf = useMemo(() => new Map(groups.flatMap((g) => g.items.map((p) => [p.id, g.group] as const))), [groups]); // v1.25: kartu bisa memuat beberapa bahan
   const thumbs = settings?.group_thumbs || {};
   const filters = settings?.kasir_filters ?? DEFAULT_FILTERS;
   const activeF = filters.find((f) => f.id === flt);
@@ -127,7 +128,7 @@ export default function Kasir() {
    * (tidak menambah jumlah, mengurangi salah klik). Jumlah diubah di panel.
    */
   function add(p: Product) {
-    if (p.catalog) { setConfig({ group: p.catalog.group, productId: p.id }); return; }
+    if (p.catalog) { setConfig({ group: cardOf.get(p.id) || p.catalog.group, productId: p.id }); return; }
     const i = cart.findIndex((x) => x.product_id === p.id);
     if (i >= 0) setFlash(i);
     else {
@@ -159,7 +160,7 @@ export default function Kasir() {
   const configItems = config ? groupItems.get(config.group) || [] : [];
   const editing = config?.editIdx !== undefined ? cart[config.editIdx] : undefined;
   const editProduct = editing ? catalogItems.find((p) => p.id === editing.product_id) : config?.productId ? catalogItems.find((p) => p.id === config.productId) : undefined;
-  const cardPhoto = (p: Product) => (p.catalog ? photoOf(p as CatalogProduct, groupItems.get(p.catalog.group) || []) : p.photo);
+  const cardPhoto = (p: Product) => (p.catalog ? photoOf(p as CatalogProduct, groupItems.get(cardOf.get(p.id) || '') || []) : p.photo);
 
   async function startPay() {
     setReview(false);
@@ -190,13 +191,13 @@ export default function Kasir() {
         {cart.map((it, i) => {
           const lp = it.product_id ? products.find((x) => x.id === it.product_id) : undefined;
           // foto SKU; tanpa foto sendiri → thumbnail grup (sama dengan panel pemilih varian)
-          const th = lp ? cardPhoto(lp) || (lp.catalog ? groupThumb(groupItems.get(lp.catalog.group) || [], thumbs[lp.catalog.group]).photo : undefined) : undefined;
+          const th = lp ? cardPhoto(lp) || (lp.catalog ? cardThumb((groupItems.get(cardOf.get(lp.id) || '') || []).filter((x) => x.catalog!.group === lp.catalog!.group), thumbs, lp.catalog.group).photo : undefined) : undefined;
           return (
           <div key={`${it.product_id || it.name}-${i}`} className={`cs-item ${th ? 'has-thumb' : ''} ${flash === i ? 'flash' : ''}`} data-testid="cart-line">
             {th && <div className="cs-thumb" style={{ backgroundImage: `url(${th})` }} aria-hidden="true" />}
             <button type="button" className="cs-main" onClick={() => {
               const p = it.choice !== undefined || it.parts ? catalogItems.find((x) => x.id === it.product_id) : undefined;
-              if (p) setConfig({ group: p.catalog!.group, editIdx: i }); else setEditIdx(i);
+              if (p) setConfig({ group: cardOf.get(p.id) || p.catalog!.group, editIdx: i }); else setEditIdx(i);
             }} title="Ubah item">
               <div className="cname">{it.name}</div>
               <div className="csub">{num(it.price)}{visibleParts(it.parts).map((p) => ` · +${p.label}`).join('')}{it.discount ? ` · potongan ${num(it.discount)}` : ''}{it.note ? ` · ${it.note}` : ''}</div>
@@ -279,7 +280,7 @@ export default function Kasir() {
         <div className={`grid ${enter ? 'enter' : ''}`}>
           {groupCards.map((g, i) => {
             const n = cart.filter((it) => g.items.some((p) => p.id === it.product_id)).reduce((t, it) => t + it.qty, 0);
-            const th = groupThumb(g.items, thumbs[g.group]).photo;
+            const th = cardThumb(g.items, thumbs, g.group).photo;
             return (
               <div key={g.group} className={`pwrap ${n ? 'in' : ''} ${config?.group === g.group ? 'cfg-on' : ''}`} style={{ ['--i' as string]: i }} data-testid="group-card">
                 <button className="pcard" onClick={() => { setConfig({ group: g.group }); }}>
@@ -318,7 +319,7 @@ export default function Kasir() {
 
       {createPortal(side, document.body)}
       {config && createPortal(
-          <Configurator key={`${config.group}-${config.productId || ''}-${config.editIdx ?? ''}`} items={configItems} owner={owner} thumbId={thumbs[config.group]} uangToko={settings?.uang_toko !== false}
+          <Configurator key={`${config.group}-${config.productId || ''}-${config.editIdx ?? ''}`} card={config.group} items={configItems} owner={owner} thumbs={thumbs} uangToko={settings?.uang_toko !== false}
             initial={editing && editProduct ? { product: editProduct, choice: editing.choice, qty: editing.qty, note: editing.note } : editProduct ? { product: editProduct } : undefined}
             onAdd={(it) => addConfigured(it, config.editIdx)} onCancel={() => setConfig(null)} />, document.body)}
       {!cart.length && !drawer && <div className="tag-wrap cs-tag">
