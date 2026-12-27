@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { crc32, parseXlsxGrid, unzip, writeXlsx } from '../src/lib/sheet.ts';
 import {
-  bestSellers, carryOver, filterHit, groupThumb, groupsOf, parseAddons, parsePriceList, photoHolder, photoOf, productsFromRows, skuKey,
+  bestSellers, carryOver, filterHit, groupThumb, groupsOf, parseAddons, parsePriceList, photoFrom, photoOf, productsFromRows, skuKey,
   TEMPLATE_GUIDE, TEMPLATE_HEADER, templateGrid,
 } from '../src/lib/catalog.ts';
 import { errorKey, seenRecently } from '../src/lib/errlog.ts';
@@ -59,15 +59,16 @@ test('format datar: tingkat varian ">", banyak add-on "Nama=harga; …", Gratis,
   assert.equal(ps[0].public, true);
 });
 
-test('foto varian: buket uang berbagi satu foto per grup+varian (disimpan di SKU baris teratas); SKU lain berfoto sendiri', () => {
+test('foto varian: buket uang tanpa foto meminjam foto ukuran lain, yang berfoto memakai miliknya; SKU lain berfoto sendiri', () => {
   const uang = products.filter((p) => p.catalog.group === 'Hand Bouquet · Cello' && p.catalog.uang);
   assert.equal(uang.length, 7);
-  const top = photoHolder(uang[4], uang);
-  assert.equal(top.id, [...uang].sort((a, b) => a.catalog.row! - b.catalog.row!)[0].id);
+  const top = [...uang].sort((a, b) => a.catalog.row! - b.catalog.row!)[0];
   const withPhoto = uang.map((p) => (p.id === top.id ? { ...p, photo: 'data:uang' } : p));
-  assert.ok(withPhoto.every((p) => photoOf(p, withPhoto) === 'data:uang'), '7 SKU uang memakai 1 foto');
+  assert.ok(withPhoto.every((p) => photoOf(p, withPhoto) === 'data:uang'), '6 SKU uang tanpa foto meminjam foto 10 lembar');
+  const dua = withPhoto.map((p) => (p.id === uang[4].id ? { ...p, photo: 'data:sendiri' } : p));
+  assert.deepEqual(photoFrom(dua.find((p) => p.id === uang[4].id)!, dua), { photo: 'data:sendiri' }, 'foto sendiri mengalahkan pinjaman');
+  assert.equal(photoFrom(dua.find((p) => p.id === uang[2].id)!, dua).from?.id, top.id);
   const jute = products.filter((p) => p.catalog.group === 'Hand Bouquet · Jute');
-  assert.equal(photoHolder(jute[1], jute).id, jute[1].id);
   assert.equal(photoOf(jute[1], jute), undefined, 'SKU biasa tidak meminjam foto SKU lain');
 });
 

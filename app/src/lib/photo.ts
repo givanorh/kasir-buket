@@ -1,7 +1,6 @@
 // v1.13: foto produk (dipakai Produk & panel Kasir). v1.14: rasio 4:5 (Instagram), 800 × 1000 px ≈ 70–130 KB per foto.
 import { db } from './db';
-import { save, saveMany } from './store';
-import { photoHolder, type CatalogProduct } from './catalog';
+import { save } from './store';
 import type { Product, Settings } from './types';
 
 /** Rasio foto produk = rasio potret feed Instagram 4:5 (1080 × 1350). Disimpan 800 × 1000 px agar tajam di panel Kasir. */
@@ -25,17 +24,8 @@ export async function resizePhoto(file: Blob, quality = 0.8): Promise<string> {
   return c.toDataURL('image/jpeg', quality);
 }
 
-/**
- * Simpan foto SKU. Buket uang (Money Flower / Uang): satu foto per grup+varian, disimpan di SKU baris teratas dan
- * foto lama di SKU saudaranya dikosongkan agar hanya ada 1 foto. Mengembalikan ID produk penyimpan foto.
- */
-export async function setSkuPhoto(p: Product & CatalogProduct, groupItems: (Product & CatalogProduct)[], photo: string): Promise<string> {
-  const holder = photoHolder(p, groupItems);
-  if (!p.catalog?.uang) { await save<Product>('products', holder.id, { photo }); return holder.id; }
-  const siblings = groupItems.filter((x) => x.id !== holder.id && x.catalog?.uang && x.catalog.varian === p.catalog!.varian && x.photo);
-  await saveMany([{ c: 'products', id: holder.id, patch: { photo } }, ...siblings.map((x) => ({ c: 'products' as const, id: x.id, patch: { photo: '' } }))]);
-  return holder.id;
-}
+/** Simpan foto satu SKU. Hanya SKU itu yang ditulis; foto ukuran atau varian lain tidak disentuh (v1.25.2). */
+export const setSkuPhoto = (id: string, photo: string) => save<Product>('products', id, { photo });
 
 /** Owner: jadikan foto SKU ini thumbnail kartu grup di Kasir. */
 export async function setGroupThumb(group: string, productId: string) {

@@ -5,13 +5,13 @@
 // SKU dan menjadikannya thumbnail kartu grup.
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { baseLabel, cardThumb, cascade, catalogItem, isMixed, isPembeda, kasirAddons, pathOf, skuKey, optionLabel, PECAHAN, photoHolder, photoOf, priceItem, RENTAL, visibleParts, type CatalogProduct, type Choice } from '../lib/catalog';
+import { baseLabel, cardThumb, cascade, catalogItem, isMixed, isPembeda, kasirAddons, pathOf, skuKey, optionLabel, PECAHAN, photoFrom, priceItem, RENTAL, unitLabel, visibleParts, type CatalogProduct, type Choice } from '../lib/catalog';
 import { num, rp } from '../lib/format';
 import { setGroupThumb, setSkuPhoto } from '../lib/photo';
 import { PhotoSource } from './PhotoSource';
 import { Icon } from './icons';
 import { toast } from './ui';
-import type { OrderItem, Product } from '../lib/types';
+import type { OrderItem } from '../lib/types';
 
 export function Configurator({ card, items, initial, onAdd, onCancel, owner, thumbs, uangToko = true }: {
   card: string; // nama kartu di Kasir (v1.25: bisa memuat beberapa bahan)
@@ -45,13 +45,13 @@ export function Configurator({ card, items, initial, onAdd, onCancel, owner, thu
   const title = scope === items ? card : head?.group;
   const thumbId = thumbs[card];
   const uangInvalid = c?.uang && choice.uang?.sumber === 'toko' && !choice.uang.pecahan;
-  // foto: SKU terpilih (buket uang: foto bersama) → thumbnail grup sebagai cadangan
+  // foto: milik SKU terpilih → (buket uang) pinjaman ukuran lain → thumbnail grup; dua yang terakhir diberi tanda asalnya
   const thumb = cardThumb(scope, thumbs, title || card);
-  const own = product ? photoOf(product, items) : undefined;
-  const photo = own || thumb.photo;
-  const holder = product ? photoHolder(product, items) : null;
+  const own = product?.photo || undefined;
+  const pinjam = product ? photoFrom(product, items) : {};
+  const photo = pinjam.photo || thumb.photo;
   // tombol tetap tampil selama owner belum memilih foto ini secara eksplisit (tanpa pilihan, kartu memakai foto pertama)
-  const isThumb = !!own && !!thumbId && !!holder && skuKey(thumbId) === skuKey(holder.id);
+  const isThumb = !!own && !!thumbId && !!product && skuKey(thumbId) === skuKey(product.id);
   const desc = (product as (CatalogProduct & { description?: string }) | null)?.description || c?.deskripsi || head?.deskripsi || '';
   const [busyPhoto, setBusyPhoto] = useState(false);
   const [zoom, setZoom] = useState<string | null>(null);
@@ -79,8 +79,8 @@ export function Configurator({ card, items, initial, onAdd, onCancel, owner, thu
     if (!product) return;
     setBusyPhoto(true);
     try {
-      await setSkuPhoto(product as Product & CatalogProduct, items as (Product & CatalogProduct)[], data);
-      toast(c?.uang ? `Foto disimpan untuk semua SKU ${c.varian}` : 'Foto varian disimpan');
+      await setSkuPhoto(product.id, data);
+      toast(c && unitLabel(c) ? `Foto ${unitLabel(c)} disimpan` : 'Foto varian disimpan');
     } catch (e) { toast((e as Error).message, 'err'); } finally { setBusyPhoto(false); }
   }
   return (
@@ -94,7 +94,7 @@ export function Configurator({ card, items, initial, onAdd, onCancel, owner, thu
         <button type="button" className={`cfg-photo ${photo ? '' : 'ph'} ${photo && !own ? 'borrowed' : ''}`} style={photo ? { backgroundImage: `url(${photo})` } : undefined} data-testid="cfg-foto"
           onClick={() => photo && setZoom(photo)} aria-label={photo ? 'Perbesar foto' : 'Belum ada foto'} disabled={!photo}>
           {!photo && (head?.jenis || '?').slice(0, 1).toUpperCase()}
-          {photo && !own && product && <span className="cfg-photo-tag">foto grup</span>}
+          {photo && !own && product && <span className="cfg-photo-tag">{pinjam.from ? `foto ${unitLabel(pinjam.from.catalog!)}` : 'foto grup'}</span>}
         </button>
         <div className="cfg-head">
           <b data-testid="cfg-judul">{title}</b>
@@ -104,7 +104,7 @@ export function Configurator({ card, items, initial, onAdd, onCancel, owner, thu
               <div data-testid="cfg-ganti-foto"><PhotoSource has={!!own} disabled={busyPhoto} onPhoto={savePhoto} onOpen={setPicking} /></div>
               {own && (isThumb
                 ? <span className="muted small" data-testid="cfg-thumb-aktif">Thumbnail grup</span>
-                : <button className="btn small ghost" onClick={async () => { await setGroupThumb(card, holder!.id); toast('Foto ini menjadi thumbnail kartu grup'); }} data-testid="cfg-jadikan-thumb">Jadikan foto thumbnail</button>)}
+                : <button className="btn small ghost" onClick={async () => { await setGroupThumb(card, product.id); toast('Foto ini menjadi thumbnail kartu grup'); }} data-testid="cfg-jadikan-thumb">Jadikan foto thumbnail</button>)}
             </div></details>
           )}
         </div>

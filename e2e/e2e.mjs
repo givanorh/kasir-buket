@@ -1361,7 +1361,7 @@ try {
   assert(await cfg.getByTestId('cfg-foto').getByText('foto grup').isVisible(), 'varian tanpa foto sendiri menampilkan thumbnail grup dengan tanda "foto grup"');
   await A.screenshot({ path: path.join(SHOTS, '31-panel-foto-varian.png') });
   await cfg.getByRole('button', { name: 'Batal' }).click();
-  // buket uang: satu foto untuk semua jumlah lembar
+  // buket uang: ukuran tanpa foto meminjam foto ukuran lain; v1.25.2: mengunggah foto satu ukuran tidak mengubah ukuran lain
   await A.getByPlaceholder('Cari buket atau kode').fill('cello uang 10');
   await A.getByTestId('product-card').filter({ hasText: 'Hand Bouquet Cello Uang 10 lembar' }).click();
   await cfg.getByTestId('cfg-ganti-foto').locator('input[type=file]').setInputFiles({ name: 'uang.png', mimeType: 'image/png', buffer: await mkPng('#6a9c78') });
@@ -1377,6 +1377,14 @@ try {
     return all.filter((p) => p.catalog?.uang && p.catalog.group === 'Hand Bouquet · Cello' && p.photo).length;
   });
   assert(uangPh.length === 7 && uangPh.every(Boolean) && uangStore === 1, `buket uang: 1 foto tersimpan (${uangStore} record) dipakai ${uangPh.length} SKU Uang 10–50 lembar`);
+  const fotoUang = (n) => A.evaluate(async (n) => { const req = indexedDB.open('kasir-buket'); const dbx = await new Promise((r) => { req.onsuccess = () => r(req.result); }); const all = await new Promise((r) => { const q = dbx.transaction('products').objectStore('products').getAll(); q.onsuccess = () => r(q.result); }); dbx.close(); return all.find((p) => p.catalog?.uang && p.catalog.group === 'Hand Bouquet · Cello' && p.catalog.jumlah === n && !p.deleted)?.photo || ''; }, n);
+  const foto10 = await fotoUang(10);
+  await uangCards.filter({ hasText: '15 lembar' }).click();
+  assert(await cfg.getByTestId('cfg-foto').getByText('foto 10 lembar').isVisible(), 'v1.25.2: 15 lembar tanpa foto sendiri memberi tanda "foto 10 lembar"');
+  await cfg.getByTestId('cfg-ganti-foto').locator('input[type=file]').setInputFiles({ name: 'uang15.png', mimeType: 'image/png', buffer: await mkPng('#b8542e') });
+  await cfg.getByTestId('cfg-foto').getByText('foto 10 lembar').waitFor({ state: 'detached' });
+  assert(foto10 && (await fotoUang(10)) === foto10 && (await fotoUang(15)) && (await fotoUang(15)) !== foto10, 'v1.25.2: foto 15 lembar tersimpan sendiri, foto 10 lembar tidak berubah');
+  await cfg.getByRole('button', { name: 'Batal' }).click();
   await A.getByPlaceholder('Cari buket atau kode').fill('');
   // filter cepat: Thumbelina bawaan + terlaris buatan owner
   await A.getByTestId('kasir-filter').filter({ hasText: 'Thumbelina' }).click();

@@ -417,16 +417,16 @@ export const skuKey = (id: string) => id.replace(/^pl\d{4}-/, '');
 const sameMoney = (a: CatalogProduct, b: CatalogProduct) => !!a.catalog?.uang && !!b.catalog?.uang && a.catalog.group === b.catalog.group && a.catalog.varian === b.catalog.varian;
 const byRow = <T extends CatalogProduct>(xs: T[]) => [...xs].sort((a, b) => (a.catalog?.row ?? 0) - (b.catalog?.row ?? 0));
 
-/** Produk yang menyimpan foto: SKU itu sendiri; buket uang (Money Flower / Uang) berbagi satu foto per grup+varian, disimpan di SKU baris teratas. */
-export function photoHolder<T extends CatalogProduct>(p: T, items: T[]): T {
-  if (!p.catalog?.uang) return p;
-  return byRow(items.filter((x) => sameMoney(x, p)))[0] || p;
+/**
+ * Foto satu SKU. v1.25.2: setiap ukuran menyimpan fotonya sendiri. Buket uang yang belum berfoto meminjam foto ukuran lain pada
+ * varian yang sama (`from` = pemilik foto); pinjaman hanya untuk tampilan, ditandai di layar, dan tidak pernah ditulis ke data.
+ */
+export function photoFrom<T extends CatalogProduct>(p: T, items: T[]): { photo?: string; from?: T } {
+  if (p.photo) return { photo: p.photo };
+  const from = p.catalog?.uang ? byRow(items.filter((x) => sameMoney(x, p))).find((x) => x.photo) : undefined;
+  return from ? { photo: from.photo, from } : {};
 }
-/** Foto yang ditampilkan untuk satu SKU (undefined bila belum ada). */
-export function photoOf(p: CatalogProduct, items: CatalogProduct[]): string | undefined {
-  if (!p.catalog?.uang) return p.photo || undefined;
-  return p.photo || byRow(items.filter((x) => sameMoney(x, p))).find((x) => x.photo)?.photo || undefined;
-}
+export const photoOf = (p: CatalogProduct, items: CatalogProduct[]): string | undefined => photoFrom(p, items).photo;
 /** Thumbnail kartu grup: SKU pilihan owner (cocok lintas versi daftar harga), atau foto SKU pertama yang punya foto. */
 export function groupThumb(items: CatalogProduct[], thumbId?: string): { photo?: string; productId?: string } {
   const pick = thumbId ? items.find((p) => p.id === thumbId) || items.find((p) => skuKey(p.id) === skuKey(thumbId)) : undefined;

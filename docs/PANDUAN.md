@@ -325,7 +325,7 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
    - Jendela server (`jalankan-lokal-windows.bat`) memulai ulang server otomatis 5 detik setelah server berhenti karena galat. Bila port 8080 sudah dipakai, server tidak dimulai (tutup jendela server lama).
 2. **Panel kanan Kasir**: keranjang dan pembayaran menjadi satu panel di kanan layar dari atas sampai bawah. Tekan **Bayar** → isian pelanggan, pengambilan, ringkasan, dan pembayaran muncul di panel yang sama, keranjang tetap terlihat di atasnya. **Kembali ke keranjang** membatalkan mode bayar tanpa mengosongkan keranjang. Di HP/tablet tegak panel berupa laci dari kanan.
 3. **Foto & deskripsi varian**: saat varian dipilih, panel menampilkan foto dan deskripsi SKU itu. Deskripsi diubah di Produk › klik produk › **Deskripsi** (kosong = deskripsi dari Excel).
-   - Owner: **Tambah foto / Ganti foto** langsung di panel Kasir atau di Produk. Setiap SKU punya foto sendiri; buket uang (Money Flower, Uang) cukup 1 foto untuk semua jumlah lembar.
+   - Owner: **Tambah foto / Ganti foto** langsung di panel Kasir atau di Produk. Setiap SKU punya foto sendiri, termasuk setiap jumlah lembar buket uang (v1.25.2). Ukuran buket uang yang belum berfoto menampilkan foto ukuran lain dengan tanda, misalnya "foto 10 lembar".
    - **Jadikan foto thumbnail**: foto SKU itu dipakai kartu grup di Kasir. Tanpa pilihan, kartu memakai foto SKU pertama yang berfoto.
    - Impor daftar harga versi baru membawa foto, deskripsi, dan thumbnail ke SKU yang sama.
 4. **Add-on wajib** tampil sebagai tombol abu-abu bertanda ✓ (selalu ikut dihitung, tidak bisa dilepas); add-on opsional tetap tombol biasa.
