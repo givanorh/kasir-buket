@@ -317,7 +317,7 @@ export default function Kasir() {
 
       {createPortal(side, document.body)}
       {config && createPortal(
-          <Configurator key={`${config.group}-${config.productId || ''}-${config.editIdx ?? ''}`} items={configItems} owner={owner} thumbId={thumbs[config.group]}
+          <Configurator key={`${config.group}-${config.productId || ''}-${config.editIdx ?? ''}`} items={configItems} owner={owner} thumbId={thumbs[config.group]} uangToko={settings?.uang_toko !== false}
             initial={editing && editProduct ? { product: editProduct, choice: editing.choice, qty: editing.qty, note: editing.note } : editProduct ? { product: editProduct } : undefined}
             onAdd={(it) => addConfigured(it, config.editIdx)} onCancel={() => setConfig(null)} />, document.body)}
       {!cart.length && !drawer && <div className="tag-wrap cs-tag">

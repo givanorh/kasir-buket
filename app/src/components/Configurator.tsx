@@ -13,13 +13,14 @@ import { Icon } from './icons';
 import { toast } from './ui';
 import type { OrderItem, Product } from '../lib/types';
 
-export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }: {
+export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId, uangToko = true }: {
   items: CatalogProduct[];
   initial?: { product: CatalogProduct; choice?: Choice; qty?: number; note?: string };
   onAdd: (it: OrderItem) => void;
   onCancel: () => void;
   owner?: boolean;
   thumbId?: string;
+  uangToko?: boolean; // v1.24.3: pilihan "Uang dari toko" ditawarkan
 }) {
   const [sel, setSel] = useState<string[]>(() => (initial ? levelsOf(initial.product) : []));
   const [ch, setCh] = useState<Choice>(initial?.choice || {});
@@ -130,7 +131,7 @@ export function Configurator({ items, initial, onAdd, onCancel, owner, thumbId }
         <div className="stack cfg-step">
           <div className="cfg-name" data-testid="cfg-name">{product.name}</div>
           {/* Harga = harga dasar daftar harga. Tambahan (plastik, kartu, pita, bunga, dll) dipilih di checkout. */}
-          {c.uang && (
+          {c.uang && (uangToko || choice.uang?.sumber === 'toko') && (
             <div className="stack" data-testid="cfg-uang">
               <div className="chips small">
                 <button className={choice.uang?.sumber !== 'toko' ? 'on' : ''} onClick={() => setCh({ ...ch, uang: { sumber: 'pelanggan' } })}>Uang dari pelanggan</button>

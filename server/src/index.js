@@ -25,7 +25,7 @@ import { createEventSync, KINDS as EV_KINDS } from './evsync.js';
 import { createLogger } from './log.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '1.24.2';
+export const VERSION = '1.24.3';
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const ROLES = ['owner', 'kasir', 'perangkai'];
@@ -1042,8 +1042,8 @@ export function createServer(opts = {}) {
       .filter((o) => o.active !== false && !o.deleted)
       .map((o) => ({ id: o.id, name: o.name, address: o.address || '', wa: o.wa || o.phone || '' }));
     const st = q.getRec.get('settings', 'toko');
-    const store = st ? JSON.parse(st.data).store_name || '' : '';
-    return { store, outlets, products, at: nowIso };
+    const toko = st ? JSON.parse(st.data) : {};
+    return { store: toko.store_name || '', outlets, products, uang_toko: toko.uang_toko !== false, at: nowIso };
   }
 
   function serveStatic(req, res, url) {

@@ -285,6 +285,7 @@ function StoreTab() {
           <Field label="DP default (%)"><input type="number" min={0} max={100} value={f.dp_min_percent ?? 50} onChange={(e) => setF({ ...f, dp_min_percent: Number(e.target.value) })} /></Field>
         </div>
         <Field label="Metode pembayaran (pisahkan koma)"><input value={f.payment_methods.join(', ')} onChange={(e) => setF({ ...f, payment_methods: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></Field>
+        <label className="check"><input type="checkbox" checked={f.uang_toko !== false} onChange={(e) => setF({ ...f, uang_toko: e.target.checked })} data-testid="set-uang-toko" /> Buket uang: tawarkan "Uang dari toko" (+15.000)</label>
         <h3>Laci kas</h3>
         <div className="cols">
           <Field label="Modal laci kasir" hint="Kas awal saat buka shift; hanya untuk kembalian"><MoneyInput value={f.drawer_float || DEFAULT_DRAWER_FLOAT} onChange={(v) => setF({ ...f, drawer_float: v })} ariaLabel="Modal laci kasir" /></Field>

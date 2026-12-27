@@ -40,6 +40,8 @@ export interface Settings extends Base {
   group_thumbs?: Record<string, string>;
   /** v1.13: filter cepat di Kasir buatan owner (mis. Thumbelina, Terlaris 30 hari) */
   kasir_filters?: import('./catalog').KasirFilter[];
+  /** v1.24.3: false = pilihan "Uang dari toko" pada buket uang disembunyikan di Kasir dan /pesan (kosong = tampil) */
+  uang_toko?: boolean;
 }
 
 /** Titik awal saldo kas kecil: saldo = opening + Σ masuk − Σ keluar (laci meja kamar) sejak `at`. */

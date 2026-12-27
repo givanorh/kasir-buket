@@ -1194,6 +1194,41 @@ try {
   await Pg.screenshot({ path: path.join(SHOTS, '30-halaman-pelanggan.png'), fullPage: true });
   await ctxP.close();
 
+  // ---------- v1.24.3: sakelar "Uang dari toko" (Pengaturan › Toko & cabang) ----------
+  const setUangToko = async (on) => {
+    await A.goto(BASE + '/#/pengaturan');
+    await A.getByRole('radio', { name: 'Toko & cabang' }).click();
+    await A.getByTestId('set-uang-toko').setChecked(on);
+    await A.getByRole('button', { name: /^Simpan/ }).first().click();
+    await A.waitForTimeout(1500);
+  };
+  const bukaUang30 = async () => {
+    await A.goto(BASE + '/#/kasir');
+    await A.getByPlaceholder('Cari buket atau kode').fill('cello uang 30');
+    await A.getByTestId('product-card').filter({ hasText: 'Hand Bouquet Cello Uang 30 lembar' }).click();
+    await A.getByTestId('cfg-harga').waitFor();
+    const r = { tombol: await A.getByTestId('cfg-uang-toko').count(), harga: await A.getByTestId('cfg-harga').textContent(), rincian: await A.getByTestId('cfg-rincian').textContent() };
+    await A.getByRole('button', { name: 'Batal' }).click();
+    await A.getByPlaceholder('Cari buket atau kode').fill('');
+    return r;
+  };
+  const pesanUang = async () => {
+    const cx = await browser.newContext(); const P = await cx.newPage();
+    await P.goto(BASE + '/pesan');
+    await P.getByTestId('pesan-input').fill('hand bouquet uang 30 lembar uang dari toko pecahan 2rb');
+    await P.getByTestId('pesan-input').press('Enter');
+    await P.getByTestId('pesan-cfg').waitFor();
+    const r = { pilihan: await P.locator('[data-uang]').count(), harga: await P.getByTestId('pesan-harga').textContent() };
+    await cx.close(); return r;
+  };
+  await setUangToko(false);
+  let u30 = await bukaUang30(), pu = await pesanUang();
+  assert(u30.tombol === 0 && u30.harga.includes('115.000') && /Jasa\s*115\.000/.test(u30.rincian), 'v1.24.3: sakelar mati → "Uang dari toko" hilang di Kasir, harga jasa 115.000 tetap');
+  assert(pu.pilihan === 0 && pu.harga.includes('115.000'), 'v1.24.3: sakelar mati → halaman pelanggan tidak menawarkan uang dari toko walau diminta di pesan');
+  await setUangToko(true);
+  u30 = await bukaUang30(); pu = await pesanUang();
+  assert(u30.tombol === 1 && pu.pilihan === 1 && pu.harga.includes('190.000'), 'v1.24.3: sakelar hidup lagi → pilihan kembali (115.000 + 60.000 + 15.000 = 190.000)');
+
   // ---------- v1.13: panel kanan penuh, foto & deskripsi varian, add-on wajib abu-abu, thumbnail, filter, template, log ----------
   await A.goto(BASE + '/#/kasir');
   const mkPng = async (color) => Buffer.from(await A.evaluate((c) => { const cv = document.createElement('canvas'); cv.width = 640; cv.height = 480; const g = cv.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 640, 480); g.fillStyle = '#fff'; g.beginPath(); g.arc(320, 240, 120, 0, 7); g.fill(); return cv.toDataURL('image/png').split(',')[1]; }, color), 'base64');

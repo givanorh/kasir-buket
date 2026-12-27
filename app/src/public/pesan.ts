@@ -7,7 +7,7 @@ import { narrow, nextQuestion, parseOrder } from '../lib/parse-order';
 import type { OrderItem } from '../lib/types';
 
 interface Outlet { id: string; name: string; address: string; wa: string }
-interface Catalog { store: string; outlets: Outlet[]; products: CatalogProduct[] }
+interface Catalog { store: string; outlets: Outlet[]; products: CatalogProduct[]; uang_toko?: boolean }
 
 const rp = (n: number) => `Rp ${Math.round(n).toLocaleString('id-ID')}`;
 const num = (n: number) => Math.round(n).toLocaleString('id-ID');
@@ -63,6 +63,7 @@ function onSend(text: string) {
   if (!text.trim()) return;
   me(text);
   const r = parseOrder(text, cat.products);
+  if (cat.uang_toko === false) delete r.choice.uang;
   if (!r.candidates.length) { bot(`Maaf, belum ketemu${r.unknown.length ? ` untuk "${esc(r.unknown.join(' '))}"` : ''}. Pilih jenis buket:`, groupsOf(cat.products).map((g) => ({ label: g.group, act: () => choose(g.items, r.qty, r.choice) }))); return; }
   choose(r.candidates, r.qty, r.choice);
 }
@@ -84,7 +85,7 @@ function configCard(): string {
     </div>
     ${c.opsional.map((a) => `<label class="opt"><input type="checkbox" data-op="${esc(a.name)}" ${ch.opsional?.includes(a.name) ? 'checked' : ''}> + ${esc(a.name)} (${num(a.price)})</label>`).join('')}
     ${c.plastik_opsional ? `<label class="opt"><input type="checkbox" data-plastik ${ch.plastik ? 'checked' : ''}> Pakai plastik</label>` : ''}
-    ${c.uang ? `<div class="opt">Uang: <select data-uang><option value="pelanggan">dari saya sendiri</option><option value="toko" ${ch.uang?.sumber === 'toko' ? 'selected' : ''}>disediakan toko (+15.000 + nominal)</option></select>
+    ${c.uang && cat.uang_toko !== false ? `<div class="opt">Uang: <select data-uang><option value="pelanggan">dari saya sendiri</option><option value="toko" ${ch.uang?.sumber === 'toko' ? 'selected' : ''}>disediakan toko (+15.000 + nominal)</option></select>
       ${ch.uang?.sumber === 'toko' ? `<select data-pecahan><option value="">pilih pecahan</option>${PECAHAN.map((x) => `<option value="${x}" ${ch.uang?.pecahan === x ? 'selected' : ''}>${num(x)}</option>`).join('')}</select>` : ''}</div>` : ''}
     ${c.sewa ? `<div class="opt">Lama sewa <input type="number" min="1" value="${ch.sewa?.hari || 1}" data-hari> × 24 jam · Tujuan <select data-kampus><option value="">lainnya / ambil sendiri</option>${RENTAL.kampus.map((k) => `<option ${ch.sewa?.kampus === k ? 'selected' : ''}>${k}</option>`).join('')}</select>
       <small>Wajib meninggalkan kartu identitas asli. Almaksum/Akbid/Unipal: antar + jemput ${num(c.antar_kampus ?? RENTAL.kampusDelivery)}. Tujuan lain: ongkir × 2 (antar + jemput) menurut jarak.</small></div>` : ''}

@@ -504,6 +504,11 @@ test('v1.12 katalog publik /api/public/catalog: tanpa login, hanya produk daftar
   assert.ok(!JSON.stringify(r.body).includes('120000') && !JSON.stringify(r.body).includes('"cost"') && !JSON.stringify(r.body).includes('12345'), 'HPP produk & modal add-on tidak pernah dikirim');
   assert.ok(JSON.stringify(r.body).includes('60000'), 'harga add-on tetap tampil');
   assert.ok(Array.isArray(r.body.outlets) && r.body.outlets.every((o) => 'wa' in o && !('location' in o)));
+  // v1.24.3: sakelar "Uang dari toko" (kosong = tampil)
+  assert.equal(r.body.uang_toko, true);
+  assert.ok((await push('settings', 'toko', { uang_toko: false })).seq);
+  assert.equal((await json('GET', '/api/public/catalog')).body.uang_toko, false);
+  assert.ok((await push('settings', 'toko', { uang_toko: true })).seq);
   // tidak ada endpoint tulis publik
   assert.equal((await json('POST', '/api/public/catalog', {})).status, 401);
   assert.ok((await json('GET', '/api/public/catalog')).status === 200);
