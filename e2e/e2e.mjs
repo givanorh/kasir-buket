@@ -508,8 +508,6 @@ try {
   const tujuanBaru = A.getByTestId('tujuan-row').last();
   await tujuanBaru.locator('input').first().fill('Hinai');
   await tujuanBaru.getByLabel(/^Antar-jemput/).fill('45000');
-  await A.getByTestId('tujuan-sewa').scrollIntoViewIfNeeded();
-  await A.screenshot({ path: path.join(SHOTS, '45-tujuan-sewa.png') });
   await A.getByTestId('simpan-promo').click();
   await A.getByTestId('ors-key').fill(secret.route);
   await A.getByRole('button', { name: 'Simpan kunci' }).click();
@@ -932,6 +930,7 @@ try {
   await D.screenshot({ path: path.join(SHOTS, '27-pengingat-shift.png') });
   await D.getByTestId('ke-tutup-shift').click();
   await D.getByTestId('btn-tutup-shift').waitFor();
+  await D.waitForTimeout(500); // kas seharusnya dihitung dari beberapa kueri; baca setelah tenang
   const expD = (await D.getByTestId('expected').textContent()).replace(/\D/g, '');
   await D.getByLabel('Kas aktual').fill(expD);
   await D.getByTestId('btn-tutup-shift').click();
@@ -1176,6 +1175,28 @@ try {
   assert(/1XKAINTILE/i.test(tik) && /1XPITAMERAH/i.test(tik) && /1XPLASTIK/i.test(tik) && !/25\.000/.test(tik), 'tiket produksi memuat add-on (1x Kain tile, 1x Pita merah, 1x Plastik) tanpa harga');
   const noV = await A.getByTestId('order-no').textContent();
   await A.getByTestId('btn-baru').click();
+  // v1.28.1: harga sewa per tujuan dan per varian diketik langsung di setelan ongkir
+  await A.goto(BASE + '/#/pengaturan');
+  await A.getByRole('radio', { name: 'Promo, poin & ongkir' }).click();
+  const kota = A.getByTestId('tujuan-row').nth(3);
+  const sewaKota = kota.getByLabel(/^Sewa .*Biasa.* Stabat Kota$/);
+  assert((await sewaKota.inputValue()) === '55.000' && (await kota.locator('.tujuan-harga input').count()) === 3, 'v1.28.1: tiap tujuan punya harga sewa Biasa, Cutting Sticker, dan antar-jemput');
+  await sewaKota.fill('50000');
+  await kota.scrollIntoViewIfNeeded();
+  await A.screenshot({ path: path.join(SHOTS, '45-tujuan-sewa.png') });
+  await A.getByTestId('simpan-promo').click();
+  await A.waitForTimeout(500);
+  await A.goto(BASE + '/#/kasir');
+  await A.getByTestId('group-card').filter({ hasText: 'Papan Ucapan' }).click();
+  await cfg.getByTestId('cfg-level-0').getByRole('button', { name: /^Sewa papan akrilik/ }).click();
+  await cfg.getByTestId('cfg-level-2').getByRole('button', { name: /^Biasa/ }).click();
+  await cfg.getByTestId('cfg-kampus').selectOption('Stabat Kota');
+  assert((await cfg.getByTestId('cfg-harga').textContent()).includes('80.000') && /50\.000/.test(await cfg.getByTestId('cfg-rincian').textContent()), 'v1.28.1: harga sewa Stabat Kota diubah owner menjadi 50.000 + 30.000 = Rp 80.000');
+  await cfg.getByTestId('cfg-level-2').getByRole('button', { name: /^Cutting/ }).click();
+  const hargaCs = await cfg.getByTestId('cfg-harga').textContent();
+  await cfg.getByTestId('cfg-kampus').selectOption('Almaksum');
+  assert((await cfg.getByTestId('cfg-harga').textContent()) === hargaCs, 'v1.28.1: varian lain dan tujuan lain tidak ikut berubah');
+  await A.keyboard.press('Escape');
   // v1.28: Print Ucapan dari kartu Produksi, lalu cetak ulang dari akun perangkai
   await A.goto(BASE + '/#/produksi');
   await A.getByTestId('prod-card').filter({ hasText: 'Sinta' }).getByTestId('btn-print-papan').click();
@@ -1202,6 +1223,21 @@ try {
   await A.waitForFunction(() => document.querySelectorAll('[data-testid=papan-lembar]').length === 1);
   await A.getByTestId('papan-print').click();
   await A.getByTestId('ucapan-riwayat').filter({ hasText: 'Bapak Suryono' }).waitFor();
+  // v1.28.1: potongan dirapatkan jadi pita, sisanya persegi panjang utuh dan ditawarkan untuk cetakan berikutnya
+  await A.getByRole('radio', { name: 'Gunting per baris' }).click();
+  await A.getByRole('radio', { name: '15 cm' }).click();
+  await A.getByTestId('sisa-utuh').filter({ hasText: /×/ }).waitFor();
+  const sisa1 = await A.getByTestId('sisa-utuh').textContent();
+  await A.screenshot({ path: path.join(SHOTS, '46-sisa-utuh.png') });
+  await A.getByTestId('papan-print').click();
+  await A.getByTestId('sisa-saran').getByRole('button').click();
+  await A.getByTestId('papan-print').filter({ hasText: 'Print di kertas sisa' }).waitFor();
+  await A.waitForTimeout(600);
+  const nCetak = await A.evaluate(() => window.__KB_LEMBARLOG__.length);
+  await A.getByTestId('papan-print').click();
+  await A.waitForFunction((n) => window.__KB_LEMBARLOG__.length > n, nCetak);
+  const mmSisa = await A.evaluate(() => window.__KB_LEMBARLOG__[0].mm);
+  assert(mmSisa.w * mmSisa.h < 210 * 297 && mmSisa.w * mmSisa.h > 0.5 * 210 * 297, `v1.28.1: ${sisa1}; cetakan berikutnya memakai kertas sisa ${mmSisa.w} × ${mmSisa.h} mm`);
   await A.getByRole('radio', { name: 'Kartu ucapan' }).click();
   await A.getByTestId('kartu-bebas').fill('Happy graduation, Rina!');
   await A.getByTestId('kartu-lanjut').click();

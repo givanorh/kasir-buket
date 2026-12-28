@@ -494,7 +494,7 @@ function ItemEditor({ item, isNew, locked, onSave, onClose, onRemove }: { item: 
 
 /**
  * Pop-up sesekali: tawarkan diskon ulasan Google Maps dan 1–2 pertanyaan survei yang diacak dari bank pertanyaan.
- * Kolom diskon, belanja minimal, dan budget per bulan diatur owner (Pengaturan › Promo poin & ongkir).
+ * Kolom diskon, belanja minimal, dan budget per bulan diatur owner (Pengaturan › Promo, poin & ongkir).
  */
 function EngageModal({ base, onClose }: { base: number; onClose: (r: EngageResult) => void }) {
   const settings = useLiveQuery(() => db.settings.get('toko'));

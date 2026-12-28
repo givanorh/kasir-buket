@@ -42,22 +42,28 @@ export interface Choice {
   plastik?: boolean; // hanya untuk plastik_opsional
   uang?: { sumber: 'pelanggan' | 'toko'; pecahan?: number };
   tanpa_bunga?: boolean; // hanya untuk SKU dengan `tanpa_bunga`
-  sewa?: { hari: number; kampus?: string | null; antar?: number; khusus?: boolean }; // `kampus` = nama tujuan tetap; `antar` & `khusus` disalin dari setelan saat dipilih
+  sewa?: { hari: number; kampus?: string | null; antar?: number; khusus?: boolean; tarif?: number }; // `kampus` = nama tujuan tetap; harganya disalin dari setelan (`sewaKe`)
 }
 
 export const PLASTIK_FREE_MAX = 300000;
 export const UANG_TOKO_FEE = 15000;
 export const PECAHAN = [1000, 2000, 5000, 10000, 20000, 50000, 100000];
 export const RENTAL = { flowerFine: 10000, tripodFine: 100000, boardFine: 400000 };
-/** Tujuan sewa dengan biaya antar + jemput tetap (sekali per papan). `khusus` = memakai tarif sewa khusus varian (`sewa_kampus`). */
-export interface TujuanSewa { nama: string; antar: number; khusus: boolean }
-export const TUJUAN_SEWA: TujuanSewa[] = [...['Almaksum', 'Akbid', 'Unipal'].map((nama) => ({ nama, antar: 30000, khusus: true })), { nama: 'Stabat Kota', antar: 30000, khusus: false }];
-export function sewaKe(hari: number, nama: string | null | undefined, daftar: TujuanSewa[] = TUJUAN_SEWA): NonNullable<Choice['sewa']> {
+/**
+ * Tujuan sewa dengan harga tetap. `antar` = antar + jemput sekali per papan; `sewa` = harga sewa per 24 jam per varian (kunci `skuKey`).
+ * Varian yang belum diisi memakai tarif khusus varian (`sewa_kampus`) bila `khusus`, selain itu harga dasar.
+ */
+export interface TujuanSewa { nama: string; antar: number; khusus: boolean; sewa?: Record<string, number> }
+export const TUJUAN_SEWA: TujuanSewa[] = ['Almaksum', 'Akbid', 'Unipal', 'Stabat Kota'].map((nama) => ({ nama, antar: 30000, khusus: true }));
+type BarangSewa = Pick<CatalogProduct, 'id' | 'price' | 'catalog'>;
+export const tarifSewa = (t: TujuanSewa, p: BarangSewa) => t.sewa?.[skuKey(p.id)] ?? (t.khusus ? p.catalog?.sewa_kampus ?? p.price : p.price);
+export function sewaKe(hari: number, nama: string | null | undefined, daftar: TujuanSewa[] = TUJUAN_SEWA, p?: BarangSewa): NonNullable<Choice['sewa']> {
   const t = daftar.find((x) => x.nama === nama);
-  return t ? { hari, kampus: t.nama, antar: t.antar, khusus: t.khusus } : { hari, kampus: null };
+  return t ? { hari, kampus: t.nama, antar: t.antar, khusus: t.khusus, ...(p ? { tarif: tarifSewa(t, p) } : {}) } : { hari, kampus: null };
 }
 /** Isian setelan: nama dirapikan, baris kosong dan nama kembar dibuang. */
-export const rapikanTujuan = (xs: TujuanSewa[]) => xs.map((x) => ({ nama: x.nama.replace(/\s+/g, ' ').trim().slice(0, 40), antar: Math.max(0, Math.round(x.antar || 0)), khusus: !!x.khusus }))
+export const rapikanTujuan = (xs: TujuanSewa[]) => xs.map((x) => ({ nama: x.nama.replace(/\s+/g, ' ').trim().slice(0, 40), antar: Math.max(0, Math.round(x.antar || 0)), khusus: !!x.khusus,
+  ...(x.sewa ? { sewa: Object.fromEntries(Object.entries(x.sewa).map(([k, v]) => [k, Math.max(0, Math.round(v || 0))])) } : {}) }))
   .filter((x, i, all) => x.nama && all.findIndex((y) => y.nama.toLowerCase() === x.nama.toLowerCase()) === i);
 
 const rpN = (n: number) => Math.round(n).toLocaleString('id-ID');
@@ -75,7 +81,7 @@ export interface PriceOpts {
   pembeda?: boolean;
 }
 export function priceItem(c: CatalogInfo, price: number, ch: Choice = {}, opts: PriceOpts = {}): Priced {
-  const base = c.sewa && ch.sewa?.kampus && ch.sewa.khusus !== false ? c.sewa_kampus ?? price : price;
+  const base = c.sewa && ch.sewa?.kampus ? ch.sewa.tarif ?? (ch.sewa.khusus !== false ? c.sewa_kampus ?? price : price) : price;
   const parts: ItemPart[] = [];
   const spec: string[] = [];
   let cost = 0;
@@ -524,7 +530,7 @@ export const TEMPLATE_GUIDE: string[][] = [
   ['Sewa 24 Jam', 'Ya untuk produk sewa: Harga Dasar = tarif per 24 jam di luar kampus (ongkir × 2 dihitung di checkout).', 'Ya'],
   ['Publik', 'Tidak = disembunyikan dari halaman pemesanan pelanggan /pesan. Kosong = tampil.', 'Tidak'],
   ['Deskripsi', 'Keterangan yang tampil di panel Kasir dan halaman /pesan.', 'Bunga segar, wrapping 2 lapis'],
-  ['Tarif Kampus', 'Khusus sewa: tarif per 24 jam untuk tujuan bertanda Tarif khusus (Pengaturan › Promo poin & ongkir). Kosong = Harga Dasar.', '50000'],
+  ['Tarif Kampus', 'Khusus sewa: harga awal per 24 jam untuk tujuan tetap, sebelum diubah di Pengaturan › Promo, poin & ongkir. Kosong = Harga Dasar.', '50000'],
   ['', '', ''],
   ['Aturan', 'Satu baris = satu SKU (kombinasi varian + jumlah + add-on wajib). Jenis/Bahan kosong mengikuti baris di atasnya.', ''],
   ['', 'Impor ulang dengan tanggal berlaku baru membuat versi baru; versi lama diarsipkan, histori transaksi tetap, foto & deskripsi ikut pindah.', ''],

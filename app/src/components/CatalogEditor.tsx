@@ -121,9 +121,7 @@ export function CatalogEditor({ draft, setDraft, products, catalog, sizeOnly, va
         <label className="check"><input type="checkbox" checked={draft.tanpa_bunga !== undefined} onChange={(e) => up({ tanpa_bunga: e.target.checked ? 0 : undefined })} data-testid="pf-tanpa-bunga" /> Bisa dipesan tanpa bunga</label>
         {draft.tanpa_bunga !== undefined && <Field label="Potongan tanpa bunga" hint="0 = harga tetap"><MoneyInput value={draft.tanpa_bunga} onChange={(tanpa_bunga) => up({ tanpa_bunga })} ariaLabel="Potongan tanpa bunga" /></Field>}
       </div>}
-      {draft.sewa && <div className="cols">
-        <Field label="Tarif sewa khusus per 24 jam" hint="Untuk tujuan bertanda Tarif khusus di Pengaturan › Promo poin & ongkir. Tujuan lain memakai Harga dasar"><MoneyInput value={draft.sewa_kampus ?? draft.harga} onChange={(sewa_kampus) => up({ sewa_kampus })} ariaLabel="Tarif sewa khusus" /></Field>
-      </div>}
+      {draft.sewa && <p className="field-hint">Harga dasar = tujuan lain atau ambil sendiri. Harga ke tujuan tetap diatur di Pengaturan › Promo, poin &amp; ongkir.</p>}
       </details>
       {priced && (
         <div className="sum cfg-sum" data-testid="pf-rincian">

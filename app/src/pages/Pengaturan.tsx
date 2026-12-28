@@ -12,7 +12,7 @@ import exportScript from '../../../tools/ekspor-kasirpintar.js?raw';
 import { Badge, Empty, Field, Modal, MoneyInput, Seg, TabPanel, toast } from '../components/ui';
 import { Icon } from '../components/icons';
 import { DEFAULT_DRAWER_FLOAT, DEFAULT_PETTY_TARGET, DEFAULT_SURVEY, answerOf, storeCfg } from '../lib/settings';
-import { rapikanTujuan, type TujuanSewa } from '../lib/catalog';
+import { isSellable, rapikanTujuan, skuKey, tarifSewa, type CatalogProduct, type TujuanSewa } from '../lib/catalog';
 import { floristList } from '../lib/rules';
 import { DEFAULT_COSTS, bonusRule, bonusShare, monthsWorked, nameKey as firstName, pegawaiOf, tenureText } from '../lib/costs';
 import { REVIEW_ACCEPT_RATE, budgetLeft, budgetSuggestion, monthKey, monthStartIso, reviewTiers, reviewUsage, tierAmount } from '../lib/review';
@@ -431,6 +431,10 @@ function PromoTab() {
   const st = useLiveQuery(() => db.settings.get('toko'));
   const [c, setC] = useState<ReturnType<typeof storeCfg> | null>(null);
   useEffect(() => { if (st && !c) setC(storeCfg(st)); }, [st]); // eslint-disable-line
+  const papanSewa = useLiveQuery(async () => ((await db.products.filter((p) => !!(p as CatalogProduct).catalog?.sewa && isSellable(p as CatalogProduct)).toArray()) as CatalogProduct[]).sort((a, b) => a.price - b.price), []) || [];
+  // nama pembeda antarvarian, mis. "50 x 80cm 2mm · Biasa · Full Bunga" → "Biasa"
+  const bagian = (p: CatalogProduct) => p.catalog!.varian.split(' · ');
+  const namaSewa = (p: CatalogProduct) => bagian(p).filter((x) => !papanSewa.every((q) => bagian(q).includes(x))).join(' ') || p.catalog!.varian || 'papan';
   if (!c) return null;
   const L = c.loyalty, E = c.engage, D = c.delivery;
   const setL = (p: Partial<typeof L>) => setC({ ...c, loyalty: { ...L, ...p } });
@@ -487,20 +491,22 @@ function PromoTab() {
           <p className="calc">Ongkir = maks({rp(D.min)}, km × {rp(D.rate)}, dibulatkan ke atas {rp(D.round)}). km = jarak rute jalan kendaraan, dibulatkan ke atas 0,1 km. Pengaman: titik lebih dari {D.max_km ?? 60} km garis lurus dari cabang ditolak; rute lebih dari {Math.round((D.max_km ?? 60) * 1.5)} km atau lebih dari 3 × garis lurus harus dikonfirmasi kasir.</p>
         </section>
         <section className="card" data-testid="tujuan-sewa">
-          <h3>Tujuan sewa papan, antar-jemput tetap</h3>
-          <p className="muted small">Biaya antar + jemput dihitung sekali per papan dan masuk harga item. Tujuan di luar daftar memakai ongkir × 2 menurut jarak.</p>
+          <h3>Tujuan sewa papan, harga tetap</h3>
+          <p className="muted small">Semua angka bisa diubah. Sewa dihitung per 24 jam, antar-jemput sekali per papan. Kasir memilih tujuannya saat menambah sewa papan.</p>
           <div className="stack">
             {tujuan.map((x, i) => (
               <div className="tujuan-row" key={i} data-testid="tujuan-row">
-                <input value={x.nama} maxLength={40} onChange={(e) => setT(i, { nama: e.target.value })} placeholder="Nama tujuan" aria-label={`Nama tujuan ${i + 1}`} />
-                <MoneyInput value={x.antar} onChange={(antar) => setT(i, { antar })} ariaLabel={`Antar-jemput ${x.nama || i + 1}`} />
-                <label className="check"><input type="checkbox" checked={x.khusus} onChange={(e) => setT(i, { khusus: e.target.checked })} />Tarif khusus</label>
+                <Field label="Tujuan"><input value={x.nama} maxLength={40} onChange={(e) => setT(i, { nama: e.target.value })} placeholder="Nama tujuan" aria-label={`Nama tujuan ${i + 1}`} /></Field>
                 <button className="icon-btn red" onClick={() => setD({ tujuan: tujuan.filter((_, k) => k !== i) })} aria-label={`Hapus tujuan ${x.nama || i + 1}`}><Icon name="trash" /></button>
+                <div className="tujuan-harga">
+                  {papanSewa.map((p) => <Field key={p.id} label={`Sewa ${namaSewa(p)}`} hint={`Total ${rp(tarifSewa(x, p) + x.antar)}`}><MoneyInput value={tarifSewa(x, p)} onChange={(v) => setT(i, { sewa: { ...x.sewa, [skuKey(p.id)]: v } })} ariaLabel={`Sewa ${namaSewa(p)} ${x.nama || i + 1}`} /></Field>)}
+                  <Field label="Antar-jemput"><MoneyInput value={x.antar} onChange={(antar) => setT(i, { antar })} ariaLabel={`Antar-jemput ${x.nama || i + 1}`} /></Field>
+                </div>
               </div>
             ))}
-            <button className="btn" onClick={() => setD({ tujuan: [...tujuan, { nama: '', antar: 30000, khusus: false }] })} data-testid="tujuan-tambah">Tambah tujuan</button>
+            <button className="btn" onClick={() => setD({ tujuan: [...tujuan, { nama: '', antar: 30000, khusus: true }] })} data-testid="tujuan-tambah">Tambah tujuan</button>
           </div>
-          <p className="calc">Tarif khusus = sewa memakai "Tarif sewa khusus" di tiap varian (Produk). Tanpa centang = Harga dasar.</p>
+          <p className="calc">Tujuan lain atau ambil sendiri: {papanSewa.map((p) => `${namaSewa(p)} ${rp(p.price)}`).join(', ') || 'harga dasar varian'}, ongkir × 2 menurut jarak. Harga dasar ini diubah di Produk.</p>
         </section>
         <RouteKeyCard />
       </div>

@@ -66,7 +66,6 @@ function onSend(text: string) {
   if (!text.trim()) return;
   me(text);
   const r = parseOrder(text, cat.products, tujuan().map((x) => x.nama));
-  if (r.choice.sewa) r.choice.sewa = sewaKe(r.choice.sewa.hari, r.choice.sewa.kampus, tujuan());
   if (cat.uang_toko === false) delete r.choice.uang;
   if (!r.candidates.length) { bot(`Maaf, belum ketemu${r.unknown.length ? ` untuk "${esc(r.unknown.join(' '))}"` : ''}. Pilih jenis buket:`, groupsOf(cat.products).map((g) => ({ label: g.group, act: () => choose(g.items, r.qty, r.choice) }))); return; }
   choose(r.candidates, r.qty, r.choice);
@@ -79,7 +78,7 @@ function configCard(): string {
   const p = pending.cands[0];
   const c = p.catalog!;
   const ch = pending.choice;
-  const pr = priceItem(c, p.price, { ...ch, ...(c.uang ? { uang: ch.uang || { sumber: 'pelanggan' } } : {}), ...(c.sewa ? { sewa: ch.sewa || { hari: 1, kampus: null } } : {}) }, { pembeda: isPembeda(c, cat.products) });
+  const pr = priceItem(c, p.price, { ...ch, ...(c.uang ? { uang: ch.uang || { sumber: 'pelanggan' } } : {}), ...(c.sewa ? { sewa: sewaKe(ch.sewa?.hari || 1, ch.sewa?.kampus, tujuan(), p) } : {}) }, { pembeda: isPembeda(c, cat.products) });
   const parts = visibleParts(pr.parts);
   return `<div class="card cfg" data-testid="pesan-cfg">
     <b>${esc(p.name)}</b>
@@ -153,12 +152,12 @@ function bind() {
     $<HTMLSelectElement>('[data-uang]')?.addEventListener('change', (e) => { ch.uang = { sumber: (e.target as HTMLSelectElement).value as 'pelanggan' | 'toko' }; render(); });
     $<HTMLSelectElement>('[data-pecahan]')?.addEventListener('change', (e) => { ch.uang = { sumber: 'toko', pecahan: Number((e.target as HTMLSelectElement).value) || undefined }; render(); });
     $<HTMLInputElement>('[data-hari]')?.addEventListener('change', (e) => { ch.sewa = { ...(ch.sewa || { kampus: null }), hari: Math.max(1, Number((e.target as HTMLInputElement).value) || 1) }; render(); });
-    $<HTMLSelectElement>('[data-kampus]')?.addEventListener('change', (e) => { ch.sewa = sewaKe(ch.sewa?.hari || 1, (e.target as HTMLSelectElement).value, tujuan()); render(); });
+    $<HTMLSelectElement>('[data-kampus]')?.addEventListener('change', (e) => { ch.sewa = { hari: ch.sewa?.hari || 1, kampus: (e.target as HTMLSelectElement).value || null }; render(); });
     $<HTMLInputElement>('[data-qty]')?.addEventListener('change', (e) => { pending!.qty = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); render(); });
     $('[data-add]')?.addEventListener('click', () => {
       const p = pending!.cands[0];
       const c = p.catalog!;
-      const choice: Choice = { ...ch, ...(c.uang ? { uang: ch.uang || { sumber: 'pelanggan' } } : {}), ...(c.sewa ? { sewa: ch.sewa || { hari: 1, kampus: null } } : {}) };
+      const choice: Choice = { ...ch, ...(c.uang ? { uang: ch.uang || { sumber: 'pelanggan' } } : {}), ...(c.sewa ? { sewa: sewaKe(ch.sewa?.hari || 1, ch.sewa?.kampus, tujuan(), p) } : {}) };
       lines.push(catalogItem(p, choice, pending!.qty, { pembeda: isPembeda(c, cat.products) }));
       pending = null;
       bot(`Ditambahkan: <b>${esc(p.name)}</b>. Ada lagi? Ketik buket berikutnya, atau isi nama lalu tekan <b>Kirim pesanan via WhatsApp</b>.`);

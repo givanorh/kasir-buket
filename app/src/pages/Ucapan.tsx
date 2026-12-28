@@ -8,7 +8,7 @@ import { isNative, useSession } from '../lib/session';
 import { ThermalPrinter } from '../lib/print';
 import { saveFile } from '../lib/share';
 import { cetakLembar, JENIS_KERTAS, kenali, printerWifi, simpanPrinter, type PrinterWifi } from '../lib/cetak';
-import { A4, bersihPapan, HURUF, isiPapan, isPapan, PAPAN, papanDari, ringkasPapan, tataPapan, UTUH_AWAL, type HurufId, type LatarId, type Papan, type PapanId, type Tata } from '../lib/papan';
+import { A4, bersihPapan, HURUF, isiPapan, isPapan, labelKertas, layakCetak, PAPAN, papanDari, ringkasPapan, tataPapan, tegakkan, UTUH_AWAL, type HurufId, type Kertas, type LatarId, type Papan, type PapanId, type Peran, type Tata } from '../lib/papan';
 import { gambarLembar, gambarPapan, LATAR, muatHuruf, ukurHuruf } from '../lib/papan-gambar';
 import { canEditText } from '../lib/rules';
 import { CardPrintModal } from '../components/CardPrint';
@@ -18,6 +18,12 @@ import { Empty, Field, Modal, Seg, toast } from '../components/ui';
 import type { Order } from '../lib/types';
 
 type Riwayat = { at: string; papan?: Papan; kartu?: string };
+const cm1 = (mm: number) => (mm / 10).toLocaleString('id-ID', { maximumFractionDigits: 1 });
+const NAMA_BAGIAN: Partial<Record<Peran, string>> = { nama: 'nama', acara: 'jenis acara', ucapan: 'ucapan', komentar: 'komentar', dari: 'pemesan' };
+/** Tinggi huruf kapital sebenarnya per bagian, dari yang paling besar. */
+const tinggiHuruf = (t: Tata) => (Object.keys(NAMA_BAGIAN) as Peran[]).flatMap((r) => { const b = t.baris.find((x) => x.peran === r && !x.kecil); return b ? [`${NAMA_BAGIAN[r]} ± ${cm1(t.em * b.k * ukurHuruf(b.font, 'H').a)} cm`] : []; }).join(', ');
+const susut = (penuh: number, em: number) => Math.max(0, Math.round((1 - em / penuh) * 100));
+const samaKertas = (a: Kertas, b: Kertas) => a.w === b.w && a.h === b.h;
 const papanPesanan = (o: Order): Papan => ({ ...UTUH_AWAL, papan: papanDari(o.items.find((i) => isPapan(i.name))?.name || ''), ...(o.papan || {}) });
 
 export default function Ucapan() {
@@ -29,28 +35,36 @@ export default function Ucapan() {
   const [kartu, setKartu] = useState('');
   const [cetakKartu, setCetakKartu] = useState<Pick<Order, 'no' | 'card_message'> | null>(null);
   const [q, setQ] = useState('');
-  const [tata, setTata] = useState<{ p: Papan; t: Tata; lembar: string[]; papan: string } | null>(null);
+  // `penuh` = tinggi huruf bila memakai A4 baru; `saran` = kertas sisa yang cukup tanpa mengecilkan huruf
+  const [tata, setTata] = useState<{ p: Papan; t: Tata; lembar: string[]; papan: string; penuh: number; saran?: { k: Kertas; susut: number } } | null>(null);
+  const [pakaiSisa, setPakaiSisa] = useState(false);
+  const [ukuran, setUkuran] = useState<Kertas>({ w: 0, h: 0 }); // kertas sisa yang dipakai (mm)
+  const [sisa, setSisa] = useState<Kertas[]>([]); // kertas sisa yang tercatat di perangkat ini
   const [busy, setBusy] = useState(false);
   const [atur, setAtur] = useState(false);
   const [printer, setPrinter] = useState<PrinterWifi | null>(null);
   const [riwayat, setRiwayat] = useState<Riwayat[]>([]);
-  useEffect(() => { void printerWifi().then(setPrinter); void getMeta<Riwayat[]>('ucapan_riwayat', []).then(setRiwayat); }, []);
+  useEffect(() => { void printerWifi().then(setPrinter); void getMeta<Riwayat[]>('ucapan_riwayat', []).then(setRiwayat); void getMeta<Kertas[]>('ucapan_sisa', []).then(setSisa); }, []);
   const orders = useLiveQuery(() => db.orders.orderBy('created_at').reverse().filter((o) => !o.void && !o.deleted && !o.history_hidden && (isiPapan(o.papan) || !!o.card_message?.trim() || o.items.some((i) => isPapan(i.name)))).limit(200).toArray(), []) || [];
   const buka = (o: Order) => { setMode('papan'); setAsal(o); setP(papanPesanan(o)); };
   useEffect(() => { const id = awal.get('o'); if (id) void db.orders.get(id).then((o) => o && buka(o)); }, []); // eslint-disable-line
 
+  const jenisSisa = sisa.filter((k, i) => sisa.findIndex((x) => samaKertas(x, k)) === i).sort((a, b) => a.w * a.h - b.w * b.h);
+  const aturSisa = (xs: Kertas[]) => { setSisa(xs); void setMeta('ucapan_sisa', xs); };
+  const tanpa = (k: Kertas) => { const i = sisa.findIndex((x) => samaKertas(x, k)); return i < 0 ? sisa : sisa.filter((_, n) => n !== i); };
   // susun ulang 0,2 detik setelah isian berhenti berubah
   useEffect(() => {
     let hidup = true;
     const jeda = setTimeout(async () => {
       try {
         await muatHuruf(p.huruf);
-        const t = tataPapan(p, ukurHuruf);
-        if (hidup) setTata(t && { p, t, lembar: t.lembar.map((_, n) => gambarLembar(p, t, n, 60).toDataURL()), papan: gambarPapan(p, t, 520).toDataURL() });
+        const baruA4 = tataPapan(p, ukurHuruf), t = pakaiSisa ? (layakCetak(ukuran) ? tataPapan(p, ukurHuruf, ukuran) : null) : baruA4;
+        const saran = baruA4 && !pakaiSisa ? jenisSisa.map((k) => ({ k, susut: susut(baruA4.em, tataPapan(p, ukurHuruf, k)?.em || 0) })).find((x) => x.susut <= 6) : undefined;
+        if (hidup) setTata(t && { p, t, penuh: baruA4?.em || t.em, saran, lembar: t.lembar.map((_, n) => gambarLembar(p, t, n, 60).toDataURL()), papan: gambarPapan(p, t, 520).toDataURL() });
       } catch (e) { toast((e as Error).message, 'err'); }
     }, 200);
     return () => { hidup = false; clearTimeout(jeda); };
-  }, [p]);
+  }, [p, pakaiSisa, ukuran.w, ukuran.h, sisa]); // eslint-disable-line
   const ubah = (x: Partial<Papan>) => setP((y) => ({ ...y, ...x }));
   const baru = () => { setAsal(null); setP({ ...UTUH_AWAL, papan: p.papan }); setKartu(''); };
   async function catat(x: Riwayat) {
@@ -67,8 +81,11 @@ export default function Ucapan() {
     try {
       if (berubah || (asal && !asal.papan)) await simpan();
       if (!asal) await catat({ at: new Date().toISOString(), papan: bersihPapan(p) });
-      const r = await cetakLembar({ halaman: tata.t.lembar.map((_, n) => async (dpi: number) => gambarLembar(tata.p, tata.t, n, dpi, true)), mm: { w: A4.w, h: A4.h }, nama: `Ucapan papan ${asal?.no || ''}`.trim(), jenis: 'a4', abu: p.latar === 'transparan' });
+      const r = await cetakLembar({ halaman: tata.t.lembar.map((_, n) => async (dpi: number) => gambarLembar(tata.p, tata.t, n, dpi, true)), mm: tata.t.kertas, nama: `Ucapan papan ${asal?.no || ''}`.trim(), jenis: 'a4', abu: p.latar === 'transparan' });
       if (r.masalah) toast(r.masalah, 'err'); else if (r.cara !== 'dialog') toast(`${tata.t.lembar.length} lembar dikirim ke printer`);
+      const tersisa = tata.t.potong.flatMap((x) => (x ? [x.sisa] : []));
+      aturSisa([...tersisa, ...(pakaiSisa ? tanpa(ukuran) : sisa)].slice(0, 30));
+      if (pakaiSisa) setPakaiSisa(false);
     } catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); }
   }
   async function unduh() {
@@ -97,23 +114,33 @@ export default function Ucapan() {
             <Field group label="Ukuran papan"><Seg value={p.papan} onChange={(papan) => ubah({ papan })} options={(Object.keys(PAPAN) as PapanId[]).map((value) => ({ value, label: PAPAN[value].label }))} /></Field>
             <Field group label="Cara tempel" hint={p.cara === 'potong' ? 'Tiap baris digunting sepanjang garis putus-putus lalu ditempel' : 'Satu lembar A4 ditempel utuh'}>
               <Seg value={p.cara} onChange={(cara) => ubah({ cara })} options={[{ value: 'potong', label: 'Gunting per baris' }, { value: 'utuh', label: 'Satu lembar utuh' }]} /></Field>
-            {p.cara === 'potong' && <Field group label="Jumlah kertas A4" hint="Makin banyak kertas, makin besar hurufnya"><Seg value={String(p.lembar)} onChange={(v) => ubah({ lembar: Number(v) })} options={['1', '2', '3'].map((value) => ({ value, label: value }))} /></Field>}
+            <Field group label="Kertas"><Seg value={pakaiSisa ? 'sisa' : 'a4'} onChange={(v) => { setPakaiSisa(v === 'sisa'); if (v === 'sisa' && !layakCetak(ukuran) && jenisSisa.length) setUkuran(jenisSisa.at(-1)!); }} options={[{ value: 'a4', label: 'A4 baru' }, { value: 'sisa', label: 'Kertas sisa' }]} /></Field>
+            {pakaiSisa && <div className="stack" data-testid="kertas-sisa">
+              {jenisSisa.length > 0 && <div className="chips small">{jenisSisa.map((k) => <button type="button" key={`${k.w}x${k.h}`} className={samaKertas(k, ukuran) ? 'on' : ''} onClick={() => setUkuran(k)} data-testid="sisa-chip">{labelKertas(k)}{sisa.filter((x) => samaKertas(x, k)).length > 1 ? ` (${sisa.filter((x) => samaKertas(x, k)).length})` : ''}</button>)}</div>}
+              <div className="cols">
+                {(['w', 'h'] as const).map((s) => <Field key={s} label={s === 'w' ? 'Lebar (cm)' : 'Panjang (cm)'}><input type="number" step="0.1" min="0" value={ukuran[s] ? ukuran[s] / 10 : ''} onChange={(e) => setUkuran({ ...ukuran, [s]: Math.round(Number(e.target.value) * 10) })} onBlur={() => setUkuran(tegakkan(ukuran.w, ukuran.h))} data-testid={`sisa-${s}`} /></Field>)}
+              </div>
+              <span className="muted small">Ukur potongannya, minimal 5,5 × 8,9 cm. Masukkan ke printer dari sisi pendeknya.{sisa.some((k) => samaKertas(k, ukuran)) && <> <button type="button" className="linklike" onClick={() => aturSisa(tanpa(ukuran))}>Hapus dari catatan</button></>}</span>
+            </div>}
+            {p.cara === 'potong' && !pakaiSisa && <Field group label="Jumlah kertas A4" hint="Makin banyak kertas, makin besar hurufnya"><Seg value={String(p.lembar)} onChange={(v) => ubah({ lembar: Number(v) })} options={['1', '2', '3'].map((value) => ({ value, label: value }))} /></Field>}
             <Field group label="Huruf"><Seg value={p.huruf} onChange={(huruf) => ubah({ huruf })} options={(Object.keys(HURUF) as HurufId[]).map((value) => ({ value, label: HURUF[value].label }))} /></Field>
             <Field group label="Latar"><Seg value={p.latar} onChange={(latar) => ubah({ latar })} options={(Object.keys(LATAR) as LatarId[]).map((value) => ({ value, label: LATAR[value].label }))} /></Field>
             <label className="check"><input type="checkbox" checked={p.watermark} onChange={(e) => ubah({ watermark: e.target.checked })} /> Sertakan @buketstabatlangkat</label>
           </>}
         </section>
         {mode === 'papan' && <section className="card stack ucapan-hasil" data-testid="papan-hasil">
-          {!tata ? <Empty>Pilih preset atau isi ucapan. Susunan muncul di sini.</Empty> : <>
+          {!tata ? <Empty>{!isiPapan(p) ? 'Pilih preset atau isi ucapan. Susunan muncul di sini.' : pakaiSisa && !layakCetak(ukuran) ? 'Isi ukuran kertas sisa.' : 'Tidak muat di kertas ini. Pakai A4 baru.'}</Empty> : <>
             <div className="ucapan-prev">
               <figure><img src={tata.papan} alt="Pratinjau di papan" data-testid="papan-pratinjau" /><figcaption>Di papan {PAPAN[tata.p.papan].label}</figcaption></figure>
-              {tata.lembar.map((src, n) => <figure key={n}><img className="kertas" src={src} alt={`Lembar ${n + 1}`} data-testid="papan-lembar" /><figcaption>Lembar {n + 1} dari {tata.lembar.length}</figcaption></figure>)}
+              {tata.lembar.map((src, n) => <figure key={n}><img className="kertas" src={src} alt={`Lembar ${n + 1}`} data-testid="papan-lembar" /><figcaption>Lembar {n + 1} dari {tata.lembar.length}{tata.t.potong[n] && <><br /><b data-testid="sisa-utuh">Sisa utuh {labelKertas(tata.t.potong[n]!.sisa)}</b></>}</figcaption></figure>)}
             </div>
-            <span className="muted small">Tinggi huruf ucapan ± {(tata.t.em / 10).toLocaleString('id-ID', { maximumFractionDigits: 1 })} cm. Ukuran disusun sebesar mungkin; di dialog cetak pilih A4 dan skala 100%.</span>
+            <span className="muted small">Tinggi huruf kapital {tinggiHuruf(tata.t)}. {tata.t.potong.some(Boolean) ? 'Potong lurus di garis putus-putus panjang; sisanya persegi panjang dan bisa dipakai lagi. ' : ''}Bila dialog cetak terbuka, pilih {pakaiSisa ? `ukuran ${labelKertas(tata.t.kertas)}` : 'A4'} dan skala 100%.</span>
+            {tata.saran && <div className="note ok small sisa-saran" data-testid="sisa-saran"><span>Muat di kertas sisa {labelKertas(tata.saran.k)}{tata.saran.susut ? `, huruf hanya mengecil ${tata.saran.susut}%` : ' tanpa mengecilkan huruf'}.</span><button className="btn small" onClick={() => { setUkuran(tata.saran!.k); setPakaiSisa(true); }}>Pakai sisa</button></div>}
+            {pakaiSisa && susut(tata.penuh, tata.t.em) > 6 && <div className="note warn small" data-testid="sisa-kecil">Di kertas ini huruf mengecil {susut(tata.penuh, tata.t.em)}% dibanding A4 baru.</div>}
             <div className="btns">
               <button className="btn" onClick={unduh}><Icon name="download" size={18} />Simpan gambar</button>
               {boleh && berubah && <button className="btn" onClick={() => simpan().then(() => toast('Ucapan disimpan ke pesanan'))} data-testid="papan-simpan">Simpan ke pesanan</button>}
-              <button className="btn primary grow" disabled={busy} onClick={print} data-testid="papan-print"><Icon name="print" size={18} />{busy ? 'Mengirim…' : `Print ${tata.t.lembar.length} lembar A4`}</button>
+              <button className="btn primary grow" disabled={busy} onClick={print} data-testid="papan-print"><Icon name="print" size={18} />{busy ? 'Mengirim…' : pakaiSisa ? 'Print di kertas sisa' : `Print ${tata.t.lembar.length} lembar A4`}</button>
             </div>
           </>}
         </section>}

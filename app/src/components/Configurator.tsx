@@ -5,7 +5,7 @@
 // SKU dan menjadikannya thumbnail kartu grup.
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { baseLabel, cardThumb, cascade, catalogItem, isMixed, isPembeda, kasirAddons, pathOf, skuKey, optionLabel, partRow, PECAHAN, photoFrom, priceItem, RENTAL, sewaKe, TUJUAN_SEWA, unitLabel, visibleParts, type CatalogProduct, type Choice, type TujuanSewa } from '../lib/catalog';
+import { baseLabel, cardThumb, cascade, catalogItem, isMixed, isPembeda, kasirAddons, pathOf, skuKey, optionLabel, partRow, PECAHAN, photoFrom, priceItem, RENTAL, sewaKe, tarifSewa, TUJUAN_SEWA, unitLabel, visibleParts, type CatalogProduct, type Choice, type TujuanSewa } from '../lib/catalog';
 import { num, rp } from '../lib/format';
 import { setGroupThumb, setSkuPhoto } from '../lib/photo';
 import { PhotoSource } from './PhotoSource';
@@ -34,7 +34,7 @@ export function Configurator({ card, items, initial, onAdd, onCancel, owner, thu
   const choice: Choice = {
     ...ch,
     ...(c?.uang ? { uang: ch.uang || { sumber: 'pelanggan' } } : {}),
-    ...(c?.sewa ? { sewa: ch.sewa || { hari: 1, kampus: null } } : {}),
+    ...(c?.sewa ? { sewa: sewaKe(ch.sewa?.hari || 1, ch.sewa?.kampus, tujuan, product!) } : {}),
     tanpa_bunga: (c?.uang && c.tanpa_bunga !== undefined && ch.tanpa_bunga) || undefined, // ukuran lain bisa tidak menawarkannya
   };
   const opts = { kasir: true, pembeda: !!c && isPembeda(c, items) };
@@ -164,9 +164,9 @@ export function Configurator({ card, items, initial, onAdd, onCancel, owner, thu
                   <input type="number" min={1} value={choice.sewa?.hari || 1} onChange={(e) => setCh({ ...ch, sewa: { ...choice.sewa!, hari: Math.max(1, Number(e.target.value) || 1) } })} data-testid="cfg-hari" />
                 </label>
                 <label className="field"><span>Tujuan</span>
-                  <select value={choice.sewa?.kampus || ''} onChange={(e) => setCh({ ...ch, sewa: sewaKe(choice.sewa!.hari, e.target.value, tujuan) })} data-testid="cfg-kampus">
+                  <select value={choice.sewa?.kampus || ''} onChange={(e) => setCh({ ...ch, sewa: { hari: choice.sewa!.hari, kampus: e.target.value || null } })} data-testid="cfg-kampus">
                     <option value="">Tujuan lain / ambil sendiri (sewa {num(product.price)}, ongkir × 2)</option>
-                    {tujuan.map((x) => <option key={x.nama} value={x.nama}>{x.nama} (sewa {num(x.khusus ? c.sewa_kampus ?? product.price : product.price)} + antar-jemput {num(x.antar)})</option>)}
+                    {tujuan.map((x) => <option key={x.nama} value={x.nama}>{x.nama} (sewa {num(tarifSewa(x, product))} + antar-jemput {num(x.antar)})</option>)}
                   </select>
                 </label>
               </div>

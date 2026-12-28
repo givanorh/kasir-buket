@@ -317,6 +317,7 @@ body { background-image: none; background-color: #f7f6f7 }
 .ucapan-baris.on { border-color: var(--plum); background: #faeff6 }
 @media (max-width: 1240px) { .ucapan-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) } .ucapan-grid > :last-child { grid-column: 1 / -1 } }
 @media (max-width: 760px) { .ucapan-grid { grid-template-columns: minmax(0, 1fr) } }
-.tujuan-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto auto; gap: 8px; align-items: center }
-.tujuan-row > * { min-width: 0 }
-@media (max-width: 760px) { .tujuan-row { grid-template-columns: minmax(0, 1fr) auto } .tujuan-row > :nth-child(3) { grid-row: 2; grid-column: 2 } .tujuan-row > :nth-child(4) { grid-row: 1; grid-column: 2; justify-self: end } }
+.tujuan-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; border-top: 1px solid var(--line); padding-top: 12px }
+.tujuan-harga { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: 8px; align-items: start }
+.ucapan .linklike { border: 0; background: none; padding: 0; color: var(--plum); text-decoration: underline; cursor: pointer; font: inherit }
+.sisa-saran { display: flex; align-items: center; justify-content: space-between; gap: 10px }

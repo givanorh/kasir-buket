@@ -498,10 +498,17 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 
 ## 8ze. Fitur Versi 1.28 (Print Ucapan, cetak langsung, hapus riwayat)
 ### Mengisi dan mencetak ucapan
-- Keranjang berisi Papan Ucapan: di Pembayaran muncul **Ucapan papan**. Pilih preset (Grand Opening, Wisuda, Pernikahan, Kelahiran, Duka cita), isi **Nama yang punya acara** dan **From**.
+- Keranjang berisi Papan Ucapan: di Pembayaran muncul **Ucapan papan**. Pilih preset (Grand Opening, Wisuda, Pernikahan, Kelahiran, Duka cita), isi **Nama yang punya acara**, **Komentar** (boleh kosong, mis. Semoga makmur sejahtera), dan **From**.
 - Menu **Print Ucapan** (owner, kasir, perangkai) mencetak dari pesanan, mencetak ulang, atau mencetak bebas tanpa pesanan. Tombol **Print papan** di kartu Produksi membuka pesanan itu langsung.
 - Aplikasi menyusun semua potongan di A4 sebesar mungkin, termasuk memutar yang perlu. Pilihannya: gunting per baris (1 sampai 3 lembar) atau satu lembar utuh, 3 kombinasi huruf, latar atau transparan, ukuran papan.
-- Pindah baris sendiri: tekan Enter di kolom Nama atau From.
+- Pindah baris sendiri: tekan Enter di kolom Nama, Komentar, atau From.
+- Urutan besar huruf: nama, jenis acara, ucapan, komentar dan pemesan, lalu tanda toko. Kata "Atas" sebesar tanda toko.
+
+### Memakai kertas sisa (v1.28.1)
+1. Setelah mencetak, potong lurus di garis putus-putus panjang. Sisanya persegi panjang utuh, ukurannya tercetak kecil di tepinya.
+2. Ukuran sisa tercatat otomatis di perangkat itu. Bila ucapan berikutnya muat, muncul tombol **Pakai sisa**. Bisa juga dipilih di **Kertas** › **Kertas sisa** atau diketik sendiri, minimal 5,5 × 8,9 cm.
+3. Masukkan kertas sisa ke printer dari sisi pendeknya, lalu **Print di kertas sisa**.
+4. Bila cetakan batal atau kertasnya dibuang, ketuk ukurannya lalu **Hapus dari catatan**.
 
 ### Menyambungkan Canon G570 ke WiFi toko (sekali saja)
 1. Pastikan router memancarkan WiFi 2,4 GHz. G570 tidak mendukung 5 GHz. Tablet memakai jaringan yang sama.
@@ -511,10 +518,10 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 
 Setelah itu tombol Print mengirim tugas langsung tanpa dialog. Bila printer tidak bisa dihubungi, dialog cetak Android terbuka sebagai cadangan. Di komputer selalu memakai dialog browser: kertas A4, margin tidak ada, skala 100%.
 
-### Tujuan sewa dengan antar-jemput tetap
-- Pengaturan › **Promo poin & ongkir** › **Tujuan sewa papan, antar-jemput tetap**: tambah, ubah nama, ubah biaya, atau hapus tujuan, lalu **Simpan pengaturan**. Bawaan: Almaksum, Akbid, Unipal, Stabat Kota, masing-masing Rp 30.000.
-- **Tarif khusus** dicentang = sewa memakai "Tarif sewa khusus" di tiap varian. Tidak dicentang = Harga dasar varian.
-- Contoh papan Biasa: Stabat Kota = 65.000 + 30.000 = Rp 95.000. Almaksum = 50.000 + 30.000 = Rp 80.000.
+### Tujuan sewa dengan harga tetap
+- Pengaturan › **Promo, poin & ongkir** › **Tujuan sewa papan, harga tetap**. Nama tujuan, harga sewa tiap varian, dan antar-jemput bisa diketik langsung. Tujuan bisa ditambah atau dihapus. Tekan **Simpan pengaturan**.
+- Nilai awal papan Biasa: Almaksum, Akbid, Unipal, Stabat Kota = 50.000 + 30.000 = Rp 80.000.
+- Tujuan lain atau ambil sendiri memakai Harga dasar varian, diubah di Produk.
 
 ### Transaksi yang dihapus dari Riwayat
 Transaksi itu ikut hilang dari Produksi, peringatan, dan antrean tiket di semua perangkat. Nilainya tetap dihitung di Laporan. Bila penjualannya memang batal, pakai **Batalkan transaksi**.

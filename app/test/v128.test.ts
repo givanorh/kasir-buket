@@ -1,8 +1,8 @@
 // v1.28: ucapan papan: teks → baris → lembar A4 sepadat mungkin (boleh diputar), dan komposisi di papan.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { A4, bersihPapan, HURUF, muatPapan, PAPAN, PRESET, papanDari, pecah, ringkasPapan, susun, tataPapan, UTUH_AWAL, type Papan } from '../src/lib/papan';
-import { priceItem, rapikanTujuan, sewaKe, TUJUAN_SEWA, type CatalogInfo } from '../src/lib/catalog';
+import { A4, bersihPapan, HURUF, layakCetak, muatPapan, PAPAN, PRESET, papanDari, pecah, rapat, ringkasPapan, susun, tampak, tataPapan, tegakkan, UTUH_AWAL, type Papan } from '../src/lib/papan';
+import { priceItem, rapikanTujuan, sewaKe, skuKey, TUJUAN_SEWA, type CatalogInfo } from '../src/lib/catalog';
 import { parseOrder } from '../src/lib/parse-order';
 import { storeCfg } from '../src/lib/settings';
 import type { Settings } from '../src/lib/types';
@@ -43,7 +43,24 @@ test('contoh toko (Grand Opening) memenuhi 2 lembar A4, setiap bagian tercetak t
   for (const l of t.lembar) for (const p of l) assert.ok(p.x >= A4.tepi - 1e-6 && p.y >= A4.tepi - 1e-6 && p.x + p.w <= A4.w - A4.tepi + 1e-6 && p.y + p.h <= A4.h - A4.tepi + 1e-6, 'di dalam area cetak printer');
   const isi = t.lembar.flat().reduce((s, p) => s + p.w * p.h, 0) / (2 * (A4.w - 2 * A4.tepi) * (A4.h - 2 * A4.tepi));
   assert.ok(isi > 0.6, `area terpakai ${(isi * 100).toFixed(0)}%`);
-  assert.ok(tataPapan({ ...contoh, lembar: 1 }, ukur)!.em < t.em && t.em < tataPapan({ ...contoh, lembar: 3 }, ukur)!.em, 'lembar lebih banyak = huruf lebih besar');
+  assert.ok(tataPapan({ ...contoh, lembar: 1 }, ukur)!.em < t.em, 'lembar lebih banyak = huruf lebih besar');
+  const tiga = tataPapan({ ...contoh, lembar: 3 }, ukur)!;
+  assert.ok(tiga.em >= t.em - 1e-9 && (tiga.lembar.length < 3 || tiga.em > 1.05 * t.em), 'lembar ketiga hanya dipakai bila hurufnya membesar > 5%');
+});
+
+test('v1.28.1 urutan besar huruf: nama > jenis acara > ucapan > komentar = pemesan > tanda toko = "Atas" = "From:"', () => {
+  const beda = (f: string, t: string) => ({ w: t.length * 0.5, a: (f === 'bevan' ? 0.7 : f === 'kaushan' ? 0.55 : 0.9) * (t === 'x' ? 0.6 : 1), d: 0.2 }); // jenis huruf dengan tinggi tampak berbeda
+  for (const papan of Object.keys(PAPAN)) for (const acara of ['Atas Grand Opening', 'Atas Berpulangnya', 'On Your Graduation', '']) for (const huruf of Object.keys(HURUF)) for (const lembar of [1, 2]) {
+    const t = tataPapan({ ...contoh, papan: papan as any, huruf: huruf as any, acara, lembar, komentar: 'Semoga makmur sejahtera langgeng selamanya' }, beda)!;
+    const besar = (cocok: (b: any) => boolean) => t.baris.filter(cocok).map((b) => b.k * tampak(beda, b.font));
+    const [nama, ac, uc, ko, da] = ['nama', 'acara', 'ucapan', 'komentar', 'dari'].map((r) => besar((b) => b.peran === r && !b.kecil)), kecil = besar((b) => b.kecil || b.peran === 'tanda');
+    const urut = [nama, ac, uc, ko, kecil].filter((x) => x.length);
+    urut.forEach((x, i) => { if (i) assert.ok(Math.max(...x) < Math.min(...urut[i - 1]), `${papan} ${acara} ${huruf}: ${urut.map((y) => y[0].toFixed(2))}`); });
+    assert.ok(Math.max(...da) <= Math.min(...ko) + 1e-9 && Math.min(...da) > Math.max(...kecil));
+    assert.ok(Math.max(...kecil) - Math.min(...kecil) < 1e-9, 'Atas, From:, dan tanda toko sama besar');
+    assert.equal(t.baris.some((b) => b.teks === 'Atas'), acara.startsWith('Atas'));
+    assert.match(t.baris.map((b) => b.teks).join(' '), /Sneakers Semoga makmur sejahtera langgeng selamanya From:/);
+  }
 });
 
 test('tidak pernah lebih besar daripada papannya (15 cm, 25 cm, 50 × 80 cm)', () => {
@@ -111,16 +128,72 @@ test('kemampuan printer AirPrint/Mopria dan pesan gangguan', () => {
   assert.equal(alasan(['none']), '');
 });
 
-test('tujuan sewa: Stabat Kota = harga dasar + antar-jemput 30.000; tujuan bertarif khusus = tarif kampus; setelan menang atas data varian lama', () => {
+test('tujuan sewa: Stabat Kota sama dengan kampus = tarif khusus + antar-jemput 30.000; tanpa tarif khusus = harga dasar; setelan menang atas data varian lama', () => {
   const c = { list: '2611', group: 'g', jenis: 'Papan Ucapan', bahan: '(Sewa) Acrylic', varian: 'Biasa', jumlah: 10, satuan: 'kuntum', wajib: [], opsional: [], plastik: 0, sewa: true, sewa_kampus: 50000, antar_kampus: 25000 } as unknown as CatalogInfo;
   const unit = (nama: string | null, hari = 1, daftar = TUJUAN_SEWA) => priceItem(c, 65000, { sewa: sewaKe(hari, nama, daftar) }, { kasir: true }).unit;
-  assert.equal(unit('Stabat Kota'), 95000);
+  assert.equal(unit('Stabat Kota'), 80000);
+  assert.equal(unit('Hinai', 1, [{ nama: 'Hinai', antar: 30000, khusus: false }]), 95000);
   assert.equal(unit('Almaksum'), 80000);
   assert.equal(unit('Almaksum', 3), 180000, '3 × 50.000 + 30.000');
   assert.equal(unit(null), 65000);
   assert.equal(unit('Stabat Kota', 1, [{ nama: 'Stabat Kota', antar: 40000, khusus: true }]), 90000);
   assert.equal(unit('Sudah dihapus'), 65000);
+  // harga sewa per tujuan dan per varian bisa diketik owner; kunci varian tetap berlaku setelah ganti versi daftar harga
+  const p = { id: 'pl2611-abc', price: 65000, catalog: c }, baru = { ...p, id: 'pl2701-abc' }, lain = { ...p, id: 'pl2611-xyz' };
+  const kota = [{ nama: 'Stabat Kota', antar: 35000, khusus: true, sewa: { [skuKey(p.id)]: 47000 } }];
+  const total = (x: typeof p) => priceItem(x.catalog, x.price, { sewa: sewaKe(1, 'Stabat Kota', kota, x) }, { kasir: true });
+  assert.deepEqual([total(p).unit, total(p).base, total(baru).unit, total(lain).unit], [82000, 47000, 82000, 85000]);
+  assert.deepEqual(rapikanTujuan([{ ...kota[0], sewa: { abc: 47000.6 } }])[0].sewa, { abc: 47001 });
   assert.deepEqual(rapikanTujuan([{ nama: '  Stabat   Kota ', antar: 30000.4, khusus: false }, { nama: 'stabat kota', antar: 1, khusus: true }, { nama: ' ', antar: 5, khusus: false }]), [{ nama: 'Stabat Kota', antar: 30000, khusus: false }]);
   assert.deepEqual(storeCfg({ id: 'toko', delivery: { rate: 3500 } } as Settings).delivery.tujuan!.map((x) => x.nama), ['Almaksum', 'Akbid', 'Unipal', 'Stabat Kota'], 'setelan lama tanpa daftar tetap mendapat bawaan');
   assert.equal(parseOrder('sewa akrilik ke stabat kota', []).choice.sewa?.kampus, 'Stabat Kota');
+});
+
+test('v1.28.1 rapat: pita selebar kertas, tanpa tumpang tindih, jauh lebih pendek daripada susunan lama', () => {
+  const r = [[111, 17], [93, 17], [103, 11], [83, 11], [56, 9], [52, 5], [18, 6], [16, 6]].map(([w, h]) => ({ w: w + 4, h: h + 4 })); // ukuran dari gambar toko, 28 Des 2026
+  const a = rapat(r, 204, 291)!, batas = r.reduce((s, x) => s + x.w * x.h, 0) / 204;
+  assert.equal(a.letak.length, r.length);
+  for (const [n, p] of a.letak.entries()) {
+    assert.ok(p.x >= 0 && p.y >= 0 && p.x + p.w <= 204 + 1e-6 && p.y + p.h <= a.tinggi + 1e-6);
+    for (const q of a.letak.slice(0, n)) assert.ok(!tumpang(p, q));
+  }
+  assert.ok(a.tinggi <= batas * 1.2, `pita ${a.tinggi.toFixed(0)} mm, batas teoretis ${batas.toFixed(0)} mm`);
+  assert.deepEqual(rapat(r, 204, 291), a, 'hasil selalu sama untuk isian yang sama');
+});
+
+test('v1.28.1 kertas sisa: persegi panjang bebas potongan di semua ukuran papan, cara, dan jumlah lembar', () => {
+  let ada = 0;
+  for (const papan of Object.keys(PAPAN)) for (const cara of ['potong', 'utuh'] as const) for (const lembar of [1, 2, 3]) for (const latar of ['transparan', 't2'] as const) {
+    const t = tataPapan({ ...contoh, papan: papan as any, cara, lembar, latar }, ukur)!, W = t.mendatar ? A4.h : A4.w, H = t.mendatar ? A4.w : A4.h;
+    assert.equal(t.potong.length, t.lembar.length);
+    t.lembar.forEach((l, n) => {
+      for (const p of l) assert.ok(p.x >= A4.tepi - 1e-6 && p.y >= A4.tepi - 1e-6 && p.x + p.w <= W - A4.tepi + 1e-6 && p.y + p.h <= H - A4.tepi + 1e-6, 'di dalam area cetak');
+      l.forEach((p, i) => l.slice(0, i).forEach((q) => assert.ok(!tumpang(p, q))));
+      const s = t.potong[n];
+      if (!s) return;
+      ada++;
+      assert.ok(layakCetak(s.sisa));
+      assert.ok(l.every((p) => (s.arah === 'y' ? p.y + p.h : p.x + p.w) <= s.di - 2 + 1e-6), 'garis potong berjarak 2 mm dari potongan');
+      assert.deepEqual(s.sisa, s.arah === 'y' ? tegakkan(W, H - s.di) : tegakkan(W - s.di, H));
+    });
+    if (cara === 'utuh' && latar === 't2' && papan !== '15') assert.deepEqual(t.potong, [null], 'latar penuh memakai seluruh lembar');
+  }
+  assert.ok(ada >= 12, `${ada} lembar menyisakan kertas utuh`);
+  const kecil = tataPapan({ ...contoh, papan: '25', lembar: 1 }, ukur)!;
+  assert.ok(kecil.potong[0]!.sisa.w * kecil.potong[0]!.sisa.h > 0.55 * A4.w * A4.h, `papan 25 cm: sisa utuh ${JSON.stringify(kecil.potong[0]!.sisa)}`);
+});
+
+test('v1.28.1 mencetak di kertas sisa: muat, huruf tidak mengecil bila cukup, bulat 15 cm utuh tidak dipaksakan', () => {
+  const p = { ...contoh, papan: '25' as const, lembar: 2 }, a = tataPapan(p, ukur)!, k = a.potong[0]!.sisa, b = tataPapan(p, ukur, k)!;
+  assert.deepEqual([b.lembar.length, b.kertas], [1, k]);
+  assert.ok(b.em >= 0.98 * a.em);
+  for (const l of b.lembar[0]) assert.ok(l.x + l.w <= k.w - A4.tepi + 1e-6 && l.y + l.h <= k.h - A4.tepi + 1e-6);
+  // papan 15 cm: satu A4 dipakai berulang sampai habis, huruf tetap sama besar
+  let kertas = { w: 210, h: 297 }, kali = 0;
+  for (const awal = tataPapan({ ...p, papan: '15' }, ukur)!.em; kertas; kali++) { const x = tataPapan({ ...p, papan: '15' }, ukur, kertas); if (!x || x.em < 0.98 * awal) break; kertas = x.potong[0]?.sisa as any; }
+  assert.ok(kali >= 4, `${kali} ucapan 15 cm dari satu A4`);
+  assert.ok(tataPapan(p, ukur, { w: 60, h: 120 })!.em < 0.6 * a.em);
+  assert.equal(tataPapan({ ...p, papan: '15', cara: 'utuh' }, ukur, { w: 140, h: 210 }), null);
+  assert.deepEqual(tegakkan(210, 123.9), { w: 123, h: 210 });
+  assert.ok(!layakCetak({ w: 50, h: 200 }) && !layakCetak({ w: 60, h: 80 }) && layakCetak({ w: 55, h: 89 }));
 });
