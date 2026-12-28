@@ -12,6 +12,7 @@ import exportScript from '../../../tools/ekspor-kasirpintar.js?raw';
 import { Badge, Empty, Field, Modal, MoneyInput, Seg, TabPanel, toast } from '../components/ui';
 import { Icon } from '../components/icons';
 import { DEFAULT_DRAWER_FLOAT, DEFAULT_PETTY_TARGET, DEFAULT_SURVEY, answerOf, storeCfg } from '../lib/settings';
+import { rapikanTujuan, type TujuanSewa } from '../lib/catalog';
 import { floristList } from '../lib/rules';
 import { DEFAULT_COSTS, bonusRule, bonusShare, monthsWorked, nameKey as firstName, pegawaiOf, tenureText } from '../lib/costs';
 import { REVIEW_ACCEPT_RATE, budgetLeft, budgetSuggestion, monthKey, monthStartIso, reviewTiers, reviewUsage, tierAmount } from '../lib/review';
@@ -435,9 +436,11 @@ function PromoTab() {
   const setL = (p: Partial<typeof L>) => setC({ ...c, loyalty: { ...L, ...p } });
   const setE = (p: Partial<typeof E>) => setC({ ...c, engage: { ...E, ...p } });
   const setD = (p: Partial<typeof D>) => setC({ ...c, delivery: { ...D, ...p } });
+  const tujuan = D.tujuan || [];
+  const setT = (i: number, p: Partial<TujuanSewa>) => setD({ tujuan: tujuan.map((x, k) => (k === i ? { ...x, ...p } : x)) });
   async function saveAll() {
     // bank survei diambil dari data terbaru agar perubahan di tab Survei tidak tertimpa
-    await save<Settings>('settings', 'toko', { loyalty: c!.loyalty, engagement: { ...c!.engage, survey: storeCfg(st).engage.survey, per_popup: storeCfg(st).engage.per_popup }, delivery: c!.delivery });
+    await save<Settings>('settings', 'toko', { loyalty: c!.loyalty, engagement: { ...c!.engage, survey: storeCfg(st).engage.survey, per_popup: storeCfg(st).engage.per_popup }, delivery: { ...c!.delivery, tujuan: rapikanTujuan(tujuan) } });
     toast('Pengaturan promo, poin, dan ongkir disimpan');
   }
   const numIn = (v: number, on: (n: number) => void, label: string) => <input type="number" min={0} value={v} onChange={(e) => on(Number(e.target.value))} aria-label={label} />;
@@ -482,6 +485,22 @@ function PromoTab() {
             <Field label="Radius layanan (km garis lurus)" hint="Titik di luar radius ditolak">{numIn(D.max_km ?? 60, (max_km) => setD({ max_km: Math.min(200, Math.max(5, max_km || 60)) }), 'Radius layanan')}</Field>
           </div>
           <p className="calc">Ongkir = maks({rp(D.min)}, km × {rp(D.rate)}, dibulatkan ke atas {rp(D.round)}). km = jarak rute jalan kendaraan, dibulatkan ke atas 0,1 km. Pengaman: titik lebih dari {D.max_km ?? 60} km garis lurus dari cabang ditolak; rute lebih dari {Math.round((D.max_km ?? 60) * 1.5)} km atau lebih dari 3 × garis lurus harus dikonfirmasi kasir.</p>
+        </section>
+        <section className="card" data-testid="tujuan-sewa">
+          <h3>Tujuan sewa papan, antar-jemput tetap</h3>
+          <p className="muted small">Biaya antar + jemput dihitung sekali per papan dan masuk harga item. Tujuan di luar daftar memakai ongkir × 2 menurut jarak.</p>
+          <div className="stack">
+            {tujuan.map((x, i) => (
+              <div className="tujuan-row" key={i} data-testid="tujuan-row">
+                <input value={x.nama} maxLength={40} onChange={(e) => setT(i, { nama: e.target.value })} placeholder="Nama tujuan" aria-label={`Nama tujuan ${i + 1}`} />
+                <MoneyInput value={x.antar} onChange={(antar) => setT(i, { antar })} ariaLabel={`Antar-jemput ${x.nama || i + 1}`} />
+                <label className="check"><input type="checkbox" checked={x.khusus} onChange={(e) => setT(i, { khusus: e.target.checked })} />Tarif khusus</label>
+                <button className="icon-btn red" onClick={() => setD({ tujuan: tujuan.filter((_, k) => k !== i) })} aria-label={`Hapus tujuan ${x.nama || i + 1}`}><Icon name="trash" /></button>
+              </div>
+            ))}
+            <button className="btn" onClick={() => setD({ tujuan: [...tujuan, { nama: '', antar: 30000, khusus: false }] })} data-testid="tujuan-tambah">Tambah tujuan</button>
+          </div>
+          <p className="calc">Tarif khusus = sewa memakai "Tarif sewa khusus" di tiap varian (Produk). Tanpa centang = Harga dasar.</p>
         </section>
         <RouteKeyCard />
       </div>

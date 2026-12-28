@@ -2,12 +2,12 @@
 // harga dihitung dari katalog toko (aturan sama dengan Kasir: add-on wajib/opsional, plastik gratis ≤ 300 rb,
 // uang dari toko, sewa akrilik), lalu ringkasan dikirim ke WhatsApp cabang pilihan. Tidak ada data yang disimpan di server.
 import './pesan.css';
-import { baseLabel, stepTitle, catalogItem, groupsOf, isPembeda, optionLabel, PECAHAN, priceItem, RENTAL, visibleParts, type CatalogProduct, type Choice } from '../lib/catalog';
+import { baseLabel, stepTitle, catalogItem, groupsOf, isPembeda, optionLabel, PECAHAN, priceItem, sewaKe, TUJUAN_SEWA, type TujuanSewa, visibleParts, type CatalogProduct, type Choice } from '../lib/catalog';
 import { narrow, nextQuestion, parseOrder } from '../lib/parse-order';
 import type { OrderItem } from '../lib/types';
 
 interface Outlet { id: string; name: string; address: string; wa: string }
-interface Catalog { store: string; outlets: Outlet[]; products: CatalogProduct[]; uang_toko?: boolean }
+interface Catalog { store: string; outlets: Outlet[]; products: CatalogProduct[]; uang_toko?: boolean; tujuan_sewa?: TujuanSewa[] }
 
 const rp = (n: number) => `Rp ${Math.round(n).toLocaleString('id-ID')}`;
 const num = (n: number) => Math.round(n).toLocaleString('id-ID');
@@ -65,12 +65,14 @@ function me(text: string) { msgs.push({ from: 'me', html: esc(text) }); }
 function onSend(text: string) {
   if (!text.trim()) return;
   me(text);
-  const r = parseOrder(text, cat.products);
+  const r = parseOrder(text, cat.products, tujuan().map((x) => x.nama));
+  if (r.choice.sewa) r.choice.sewa = sewaKe(r.choice.sewa.hari, r.choice.sewa.kampus, tujuan());
   if (cat.uang_toko === false) delete r.choice.uang;
   if (!r.candidates.length) { bot(`Maaf, belum ketemu${r.unknown.length ? ` untuk "${esc(r.unknown.join(' '))}"` : ''}. Pilih jenis buket:`, groupsOf(cat.products).map((g) => ({ label: g.group, act: () => choose(g.items, r.qty, r.choice) }))); return; }
   choose(r.candidates, r.qty, r.choice);
 }
 
+const tujuan = () => cat.tujuan_sewa || TUJUAN_SEWA;
 /** Kartu konfigurasi untuk satu SKU yang sudah pasti. */
 function configCard(): string {
   if (!pending || pending.cands.length !== 1) return '';
@@ -90,8 +92,8 @@ function configCard(): string {
     ${c.plastik_opsional ? `<label class="opt"><input type="checkbox" data-plastik ${ch.plastik ? 'checked' : ''}> Pakai plastik</label>` : ''}
     ${c.uang && cat.uang_toko !== false ? `<div class="opt">Uang: <select data-uang><option value="pelanggan">dari saya sendiri</option><option value="toko" ${ch.uang?.sumber === 'toko' ? 'selected' : ''}>disediakan toko (+15.000 + nominal)</option></select>
       ${ch.uang?.sumber === 'toko' ? `<select data-pecahan><option value="">pilih pecahan</option>${PECAHAN.map((x) => `<option value="${x}" ${ch.uang?.pecahan === x ? 'selected' : ''}>${num(x)}</option>`).join('')}</select>` : ''}</div>` : ''}
-    ${c.sewa ? `<div class="opt">Lama sewa <input type="number" min="1" value="${ch.sewa?.hari || 1}" data-hari> × 24 jam · Tujuan <select data-kampus><option value="">lainnya / ambil sendiri</option>${RENTAL.kampus.map((k) => `<option ${ch.sewa?.kampus === k ? 'selected' : ''}>${k}</option>`).join('')}</select>
-      <small>Wajib meninggalkan kartu identitas asli. Almaksum/Akbid/Unipal: antar + jemput ${num(c.antar_kampus ?? RENTAL.kampusDelivery)}. Tujuan lain: ongkir × 2 (antar + jemput) menurut jarak.</small></div>` : ''}
+    ${c.sewa ? `<div class="opt">Lama sewa <input type="number" min="1" value="${ch.sewa?.hari || 1}" data-hari> × 24 jam · Tujuan <select data-kampus><option value="">lainnya / ambil sendiri</option>${tujuan().map((x) => `<option value="${esc(x.nama)}" ${ch.sewa?.kampus === x.nama ? 'selected' : ''}>${esc(x.nama)} (antar + jemput ${num(x.antar)})</option>`).join('')}</select>
+      <small>Wajib meninggalkan kartu identitas asli. Tujuan lain: ongkir × 2 (antar + jemput) menurut jarak.</small></div>` : ''}
     <div class="row-total"><span>Jumlah <input type="number" min="1" value="${pending.qty}" data-qty></span><b data-testid="pesan-harga">${rp(pr.unit * pending.qty)}</b></div>
     <button class="primary" data-add ${c.uang && ch.uang?.sumber === 'toko' && !ch.uang.pecahan ? 'disabled' : ''}>Tambah ke pesanan</button>
   </div>`;
@@ -150,8 +152,8 @@ function bind() {
     $<HTMLInputElement>('[data-plastik]')?.addEventListener('change', (e) => { ch.plastik = (e.target as HTMLInputElement).checked; render(); });
     $<HTMLSelectElement>('[data-uang]')?.addEventListener('change', (e) => { ch.uang = { sumber: (e.target as HTMLSelectElement).value as 'pelanggan' | 'toko' }; render(); });
     $<HTMLSelectElement>('[data-pecahan]')?.addEventListener('change', (e) => { ch.uang = { sumber: 'toko', pecahan: Number((e.target as HTMLSelectElement).value) || undefined }; render(); });
-    $<HTMLInputElement>('[data-hari]')?.addEventListener('change', (e) => { ch.sewa = { hari: Math.max(1, Number((e.target as HTMLInputElement).value) || 1), kampus: ch.sewa?.kampus || null }; render(); });
-    $<HTMLSelectElement>('[data-kampus]')?.addEventListener('change', (e) => { ch.sewa = { hari: ch.sewa?.hari || 1, kampus: (e.target as HTMLSelectElement).value || null }; render(); });
+    $<HTMLInputElement>('[data-hari]')?.addEventListener('change', (e) => { ch.sewa = { ...(ch.sewa || { kampus: null }), hari: Math.max(1, Number((e.target as HTMLInputElement).value) || 1) }; render(); });
+    $<HTMLSelectElement>('[data-kampus]')?.addEventListener('change', (e) => { ch.sewa = sewaKe(ch.sewa?.hari || 1, (e.target as HTMLSelectElement).value, tujuan()); render(); });
     $<HTMLInputElement>('[data-qty]')?.addEventListener('change', (e) => { pending!.qty = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); render(); });
     $('[data-add]')?.addEventListener('click', () => {
       const p = pending!.cands[0];

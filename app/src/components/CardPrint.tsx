@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from '../lib/live';
 import { db } from '../lib/db';
 import { save } from '../lib/store';
-import { cardSizeMm, cardTemplates, cropToCard, FONT_LABEL, guessOrientation, printCard, renderCard, saveCardImage, type CardFont, type CardSettings, type CardTemplate } from '../lib/card';
+import { cardSizeMm, cardTemplates, cropToCard, FONT_LABEL, guessOrientation, POLOS, printCard, renderCard, saveCardImage, type CardFont, type CardSettings, type CardTemplate } from '../lib/card';
 import { Field, Modal, Seg, toast } from './ui';
 import { Icon } from './icons';
 import type { Order } from '../lib/types';
@@ -24,9 +24,9 @@ function CardCanvas({ tpl, text, scale, ptOverride, onReady, testid }: { tpl: Ca
   return <div className={`card-prev ${tpl.orientation}`} style={{ aspectRatio: `${mm.w} / ${mm.h}` }} data-testid={testid}>{src && <img src={src} alt={`Kartu ${tpl.name}`} />}</div>;
 }
 
-export function CardPrintModal({ order, onClose }: { order: Order; onClose: () => void }) {
+export function CardPrintModal({ order, onClose }: { order: Pick<Order, 'no' | 'card_message'>; onClose: () => void }) {
   const cs = useCardSettings();
-  const tpls = cardTemplates(cs);
+  const tpls = [...cardTemplates(cs), POLOS];
   const [sel, setSel] = useState<CardTemplate['id'] | null>(null);
   const [pt, setPt] = useState<number | null>(null); // null = otomatis
   const [busy, setBusy] = useState(false);
@@ -40,7 +40,7 @@ export function CardPrintModal({ order, onClose }: { order: Order; onClose: () =
     try {
       const c = await canvas();
       full.current = c;
-      const r = await printCard(tpl, text, c);
+      const r = await printCard(tpl, text, c, pt ?? undefined);
       if (r === 'logged') toast('Kartu ucapan dicetak (mode uji)');
     } catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); }
   }

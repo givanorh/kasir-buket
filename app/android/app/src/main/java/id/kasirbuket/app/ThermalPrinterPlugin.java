@@ -10,9 +10,7 @@ import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.provider.Settings;
-import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.pdf.PdfDocument;
@@ -25,6 +23,8 @@ import android.print.PrintDocumentAdapter;
 import android.print.PrintDocumentInfo;
 import android.print.PrintManager;
 import android.net.Uri;
+import android.net.nsd.NsdManager;
+import android.net.nsd.NsdServiceInfo;
 import android.os.Build;
 import android.util.Base64;
 import android.view.WindowManager;
@@ -49,14 +49,20 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.Inet4Address;
+import java.net.InetAddress;
 import java.net.URL;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -282,26 +288,32 @@ public class ThermalPrinterPlugin extends Plugin {
      * v1.14: cetak satu gambar (base64 PNG/JPG) sebagai satu halaman PDF berukuran widthMm × heightMm lewat layanan
      * cetak Android (printer WiFi/Mopria, plugin pabrik printer, atau "Simpan sebagai PDF"). Dipakai kartu ucapan 55 × 91 mm.
      * Hanya API framework (android.print, android.graphics.pdf), tanpa dependensi tambahan.
+     * v1.28: `images` = beberapa halaman (stiker papan A4).
      */
     @PluginMethod
     public void printImage(final PluginCall call) {
-        final String data = call.getString("data");
+        final List<byte[]> halaman = new ArrayList<>();
         final String name = call.getString("name", "Kartu ucapan");
         final Double wIn = call.getDouble("widthMm", 55.0);
         final Double hIn = call.getDouble("heightMm", 91.0);
         final double wMm = wIn == null ? 55.0 : wIn;
         final double hMm = hIn == null ? 91.0 : hIn;
-        if (data == null || data.isEmpty()) { call.reject("Data gambar kosong"); return; }
         if (wMm < 10 || hMm < 10 || wMm > 500 || hMm > 500) { call.reject("Ukuran kertas tidak valid"); return; }
-        final Bitmap bmp;
         try {
-            byte[] bytes = Base64.decode(data, Base64.DEFAULT);
-            bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            JSArray images = call.getArray("images");
+            if (images != null) for (int n = 0; n < images.length(); n++) halaman.add(Base64.decode(images.getString(n), Base64.DEFAULT));
+            else if (call.getString("data") != null) halaman.add(Base64.decode(call.getString("data"), Base64.DEFAULT));
+            for (byte[] b : halaman) {
+                BitmapFactory.Options cek = new BitmapFactory.Options();
+                cek.inJustDecodeBounds = true;
+                BitmapFactory.decodeByteArray(b, 0, b.length, cek);
+                if (cek.outWidth <= 0) { call.reject("Gambar tidak valid"); return; }
+            }
         } catch (Exception e) {
             call.reject("Gambar tidak valid", e);
             return;
         }
-        if (bmp == null) { call.reject("Gambar tidak valid"); return; }
+        if (halaman.isEmpty()) { call.reject("Data gambar kosong"); return; }
         final Activity act = getActivity();
         if (act == null) { call.reject("Aplikasi tidak aktif"); return; }
         final int wPt = (int) Math.round(wMm / 25.4 * 72.0);
@@ -319,7 +331,7 @@ public class ThermalPrinterPlugin extends Plugin {
                             if (cancellationSignal.isCanceled()) { callback.onLayoutCancelled(); return; }
                             PrintDocumentInfo info = new PrintDocumentInfo.Builder(jobName.replace(' ', '-') + ".pdf")
                                 .setContentType(PrintDocumentInfo.CONTENT_TYPE_PHOTO)
-                                .setPageCount(1)
+                                .setPageCount(halaman.size())
                                 .build();
                             callback.onLayoutFinished(info, true);
                         }
@@ -328,10 +340,12 @@ public class ThermalPrinterPlugin extends Plugin {
                         public void onWrite(PageRange[] pages, ParcelFileDescriptor destination, CancellationSignal cancellationSignal, WriteResultCallback callback) {
                             PdfDocument doc = new PdfDocument();
                             try {
-                                PdfDocument.Page page = doc.startPage(new PdfDocument.PageInfo.Builder(wPt, hPt, 1).create());
-                                Canvas canvas = page.getCanvas();
-                                canvas.drawBitmap(bmp, null, new Rect(0, 0, wPt, hPt), new Paint(Paint.FILTER_BITMAP_FLAG));
-                                doc.finishPage(page);
+                                for (int n = 0; n < halaman.size(); n++) { // semua halaman ditulis; layanan cetak yang memilih rentangnya
+                                    byte[] b = halaman.get(n);
+                                    PdfDocument.Page page = doc.startPage(new PdfDocument.PageInfo.Builder(wPt, hPt, n + 1).create());
+                                    page.getCanvas().drawBitmap(BitmapFactory.decodeByteArray(b, 0, b.length), null, new Rect(0, 0, wPt, hPt), new Paint(Paint.FILTER_BITMAP_FLAG));
+                                    doc.finishPage(page);
+                                }
                                 FileOutputStream out = new FileOutputStream(destination.getFileDescriptor());
                                 try {
                                     doc.writeTo(out);
@@ -339,7 +353,7 @@ public class ThermalPrinterPlugin extends Plugin {
                                     out.close();
                                 }
                                 callback.onWriteFinished(new PageRange[] { PageRange.ALL_PAGES });
-                            } catch (Exception e) {
+                            } catch (Exception | OutOfMemoryError e) {
                                 callback.onWriteFailed(e.getMessage());
                             } finally {
                                 doc.close();
@@ -347,7 +361,7 @@ public class ThermalPrinterPlugin extends Plugin {
                         }
                     };
                     PrintAttributes attrs = new PrintAttributes.Builder()
-                        .setMediaSize(new PrintAttributes.MediaSize("KB_KARTU", "Kartu " + Math.round(wMm) + " x " + Math.round(hMm) + " mm",
+                        .setMediaSize(wMm == 210 && hMm == 297 ? PrintAttributes.MediaSize.ISO_A4 : new PrintAttributes.MediaSize("KB_KARTU", "Kartu " + Math.round(wMm) + " x " + Math.round(hMm) + " mm",
                             (int) Math.round(wMm / 25.4 * 1000.0), (int) Math.round(hMm / 25.4 * 1000.0)))
                         .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
                         .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
@@ -359,6 +373,133 @@ public class ThermalPrinterPlugin extends Plugin {
                 }
             }
         });
+    }
+
+    // ---------- v1.28: cetak langsung ke printer WiFi (IPP), tanpa dialog ----------
+    private final ExecutorService wifiQueue = Executors.newSingleThreadExecutor(); // terpisah dari antrean printer thermal
+
+    /** Kirim pesan IPP (base64) lewat HTTP. Hanya ke alamat jaringan lokal; pengalihan tidak diikuti. */
+    @PluginMethod
+    public void httpPost(final PluginCall call) {
+        final String target = call.getString("url", "");
+        final String data = call.getString("data", "");
+        final Integer t = call.getInt("timeout", 30000);
+        final int timeout = Math.max(1000, Math.min(t == null ? 30000 : t, 120000));
+        wifiQueue.execute(new Runnable() {
+            @Override
+            public void run() {
+                HttpURLConnection c = null;
+                try {
+                    URL u = new URL(target);
+                    InetAddress ip = InetAddress.getByName(u.getHost());
+                    if (!"http".equals(u.getProtocol()) || !(ip.isSiteLocalAddress() || ip.isLinkLocalAddress())) { call.reject("Alamat printer harus di jaringan WiFi toko"); return; }
+                    byte[] body = Base64.decode(data, Base64.DEFAULT);
+                    c = (HttpURLConnection) u.openConnection();
+                    c.setConnectTimeout(Math.min(timeout, 5000));
+                    c.setReadTimeout(timeout);
+                    c.setInstanceFollowRedirects(false);
+                    c.setRequestMethod("POST");
+                    c.setDoOutput(true);
+                    c.setFixedLengthStreamingMode(body.length);
+                    c.setRequestProperty("Content-Type", "application/ipp");
+                    OutputStream out = c.getOutputStream();
+                    out.write(body);
+                    out.close();
+                    int status = c.getResponseCode();
+                    ByteArrayOutputStream res = new ByteArrayOutputStream();
+                    InputStream in = status < 400 ? c.getInputStream() : c.getErrorStream();
+                    if (in != null) {
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = in.read(buf)) > 0 && res.size() < 1048576) res.write(buf, 0, n);
+                        in.close();
+                    }
+                    JSObject ret = new JSObject();
+                    ret.put("status", status);
+                    ret.put("data", Base64.encodeToString(res.toByteArray(), Base64.NO_WRAP));
+                    call.resolve(ret);
+                } catch (Exception e) {
+                    call.reject("Printer tidak menjawab: " + e.getMessage(), e);
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+            }
+        });
+    }
+
+    private static String ipv4(NsdServiceInfo i) {
+        if (Build.VERSION.SDK_INT >= 34) for (InetAddress a : i.getHostAddresses()) if (a instanceof Inet4Address) return a.getHostAddress();
+        return i.getHost() instanceof Inet4Address ? i.getHost().getHostAddress() : null;
+    }
+
+    /** Cari printer WiFi lewat mDNS (_ipp._tcp) selama `ms`. Penerjemahan alamat dilakukan satu per satu (batasan NsdManager). */
+    @PluginMethod
+    public void discoverPrinters(final PluginCall call) {
+        final NsdManager nsd = (NsdManager) getContext().getSystemService(Context.NSD_SERVICE);
+        if (nsd == null) { call.reject("Pencarian printer tidak tersedia di perangkat ini"); return; }
+        final Integer t = call.getInt("ms", 5000);
+        final int ms = Math.max(1000, Math.min(t == null ? 5000 : t, 15000));
+        final Handler h = new Handler(Looper.getMainLooper());
+        final JSArray hasil = new JSArray();
+        final ArrayDeque<NsdServiceInfo> antre = new ArrayDeque<>();
+        final boolean[] st = { false, false }; // [0] sedang menerjemahkan, [1] selesai; hanya disentuh di utas utama
+        final Runnable[] lanjut = new Runnable[1];
+        lanjut[0] = new Runnable() {
+            @Override
+            public void run() {
+                if (st[0] || st[1] || antre.isEmpty()) return;
+                st[0] = true;
+                nsd.resolveService(antre.poll(), new NsdManager.ResolveListener() {
+                    @Override public void onResolveFailed(NsdServiceInfo i, int code) { h.post(new Runnable() { @Override public void run() { st[0] = false; lanjut[0].run(); } }); }
+
+                    @Override
+                    public void onServiceResolved(final NsdServiceInfo i) {
+                        h.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                st[0] = false;
+                                String host = ipv4(i);
+                                if (!st[1] && host != null) {
+                                    byte[] rp = i.getAttributes().get("rp");
+                                    JSObject o = new JSObject();
+                                    o.put("name", i.getServiceName());
+                                    o.put("host", host);
+                                    o.put("port", i.getPort());
+                                    o.put("path", rp == null || rp.length == 0 ? "ipp/print" : new String(rp));
+                                    hasil.put(o);
+                                }
+                                lanjut[0].run();
+                            }
+                        });
+                    }
+                });
+            }
+        };
+        final NsdManager.DiscoveryListener cari = new NsdManager.DiscoveryListener() {
+            @Override public void onStartDiscoveryFailed(String type, final int code) { h.post(new Runnable() { @Override public void run() { if (!st[1]) { st[1] = true; call.reject("Pencarian printer gagal (kode " + code + ")"); } } }); }
+            @Override public void onStopDiscoveryFailed(String type, int code) { }
+            @Override public void onDiscoveryStarted(String type) { }
+            @Override public void onDiscoveryStopped(String type) { }
+            @Override public void onServiceLost(NsdServiceInfo i) { }
+            @Override public void onServiceFound(final NsdServiceInfo i) { h.post(new Runnable() { @Override public void run() { antre.add(i); lanjut[0].run(); } }); }
+        };
+        try {
+            nsd.discoverServices("_ipp._tcp", NsdManager.PROTOCOL_DNS_SD, cari);
+        } catch (Exception e) {
+            call.reject("Pencarian printer gagal: " + e.getMessage(), e);
+            return;
+        }
+        h.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (st[1]) return;
+                st[1] = true;
+                try { nsd.stopServiceDiscovery(cari); } catch (Exception ignored) { /* sudah berhenti */ }
+                JSObject ret = new JSObject();
+                ret.put("printers", hasil);
+                call.resolve(ret);
+            }
+        }, ms);
     }
 
     // ---------- v1.17: titik pin dari link Google Maps ----------

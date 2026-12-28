@@ -5,7 +5,7 @@
 // SKU dan menjadikannya thumbnail kartu grup.
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { baseLabel, cardThumb, cascade, catalogItem, isMixed, isPembeda, kasirAddons, pathOf, skuKey, optionLabel, partRow, PECAHAN, photoFrom, priceItem, RENTAL, unitLabel, visibleParts, type CatalogProduct, type Choice } from '../lib/catalog';
+import { baseLabel, cardThumb, cascade, catalogItem, isMixed, isPembeda, kasirAddons, pathOf, skuKey, optionLabel, partRow, PECAHAN, photoFrom, priceItem, RENTAL, sewaKe, TUJUAN_SEWA, unitLabel, visibleParts, type CatalogProduct, type Choice, type TujuanSewa } from '../lib/catalog';
 import { num, rp } from '../lib/format';
 import { setGroupThumb, setSkuPhoto } from '../lib/photo';
 import { PhotoSource } from './PhotoSource';
@@ -13,7 +13,7 @@ import { Icon } from './icons';
 import { toast } from './ui';
 import type { OrderItem } from '../lib/types';
 
-export function Configurator({ card, items, initial, onAdd, onCancel, owner, thumbs, uangToko = true }: {
+export function Configurator({ card, items, initial, onAdd, onCancel, owner, thumbs, uangToko = true, tujuan = TUJUAN_SEWA }: {
   card: string; // nama kartu di Kasir (v1.25: bisa memuat beberapa bahan)
   items: CatalogProduct[];
   initial?: { product: CatalogProduct; choice?: Choice; qty?: number; note?: string };
@@ -22,6 +22,7 @@ export function Configurator({ card, items, initial, onAdd, onCancel, owner, thu
   owner?: boolean;
   thumbs: Record<string, string>;
   uangToko?: boolean; // v1.24.3: pilihan "Uang dari toko" ditawarkan
+  tujuan?: TujuanSewa[]; // v1.28: tujuan antar-jemput tetap dari setelan ongkir
 }) {
   const [sel, setSel] = useState<string[]>(() => (initial ? pathOf(initial.product, items) : []));
   const [ch, setCh] = useState<Choice>(initial?.choice || {});
@@ -163,9 +164,9 @@ export function Configurator({ card, items, initial, onAdd, onCancel, owner, thu
                   <input type="number" min={1} value={choice.sewa?.hari || 1} onChange={(e) => setCh({ ...ch, sewa: { ...choice.sewa!, hari: Math.max(1, Number(e.target.value) || 1) } })} data-testid="cfg-hari" />
                 </label>
                 <label className="field"><span>Tujuan</span>
-                  <select value={choice.sewa?.kampus || ''} onChange={(e) => setCh({ ...ch, sewa: { ...choice.sewa!, kampus: e.target.value || null } })} data-testid="cfg-kampus">
+                  <select value={choice.sewa?.kampus || ''} onChange={(e) => setCh({ ...ch, sewa: sewaKe(choice.sewa!.hari, e.target.value, tujuan) })} data-testid="cfg-kampus">
                     <option value="">Tujuan lain / ambil sendiri (sewa {num(product.price)}, ongkir × 2)</option>
-                    {RENTAL.kampus.map((k) => <option key={k} value={k}>{k} (sewa {num(c.sewa_kampus ?? product.price)} + antar-jemput {num(c.antar_kampus ?? RENTAL.kampusDelivery)})</option>)}
+                    {tujuan.map((x) => <option key={x.nama} value={x.nama}>{x.nama} (sewa {num(x.khusus ? c.sewa_kampus ?? product.price : product.price)} + antar-jemput {num(x.antar)})</option>)}
                   </select>
                 </label>
               </div>

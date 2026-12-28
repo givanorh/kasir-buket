@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useLiveQuery } from '../lib/live';
 import { db } from '../lib/db';
+import { isiPapan, ringkasPapan } from '../lib/papan';
 import { addPayment, checkout, decideCancel, editOrderText, markRentalReturned, requestCancel, setProductionStatus, voidOrder, withdrawCancel } from '../lib/store';
 import { RENTAL, rentalFines } from '../lib/catalog';
 import { fmtDateTime, fmtShort, num, rp } from '../lib/format';
@@ -154,6 +155,7 @@ export function OrderDetail({ order, onClose }: { order: Order; onClose: () => v
           {order.fulfillment === 'antar' && <div className="kv"><span>Penerima</span><b>{order.recipient_name} {order.recipient_phone} · {order.delivery_address}</b></div>}
           {canEdit && order.delivery?.km ? <div className="kv"><span>Jarak antar</span><b>{(Math.ceil(order.delivery.km * 10) / 10).toLocaleString('id-ID')} km · ongkir {rp(order.extra_fee)}</b></div> : null}
           {order.card_message && <div className="kv"><span>Kartu ucapan</span><b>“{order.card_message}”</b></div>}
+          {isiPapan(order.papan) && <div className="kv"><span>Ucapan papan</span><b>{ringkasPapan(order.papan!)}</b></div>}
           {order.notes && <div className="kv"><span>Catatan</span><b>{order.notes}</b></div>}
           {order.text_edited_at && <div className="muted small" data-testid="detail-diubah">Kartu/catatan diubah {fmtShort(order.text_edited_at)} oleh {order.text_edited_name || '-'}</div>}
           {canEditText(s.user, order) && <button className="btn small" onClick={() => setTextOpen(true)} data-testid="detail-edit-teks">Edit kartu &amp; catatan</button>}

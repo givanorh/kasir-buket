@@ -18,7 +18,11 @@ export interface ThermalPrinterPlugin {
   /** v1.11: bagikan gambar (base64 PNG) lewat lembar bagikan Android */
   shareImage(o: { data: string; name: string; text?: string }): Promise<void>;
   /** v1.14: cetak gambar (base64 PNG) satu halaman berukuran widthMm × heightMm lewat layanan cetak Android */
-  printImage(o: { data: string; name?: string; widthMm: number; heightMm: number }): Promise<void>;
+  printImage(o: { data?: string; images?: string[]; name?: string; widthMm: number; heightMm: number }): Promise<void>; // v1.28: `images` = beberapa halaman
+  /** v1.28: kirim pesan IPP (base64) ke printer di jaringan toko; hanya alamat lokal */
+  httpPost(o: { url: string; data: string; timeout?: number }): Promise<{ status: number; data: string }>;
+  /** v1.28: cari printer WiFi (mDNS _ipp._tcp) selama `ms` */
+  discoverPrinters(o: { ms?: number }): Promise<{ printers: { name: string; host: string; port: number; path: string }[] }>;
   /** v1.17: buka link Google Maps di WebView tersembunyi, tunggu JavaScript Google menulis pin (!3d…!4d…) ke URL */
   resolveMapsUrl(o: { url: string; timeoutMs?: number }): Promise<{ lat: number; lng: number; url: string }>;
   /** v1.18: unduh APK rilis (github.com) lalu buka layar Pasang Android; progres lewat event updateProgress { pct } */
@@ -224,7 +228,7 @@ export function stopPrintStation() {
 const STALE_MS = 2 * 60 * 1000;
 const isStale = (j: Pick<PrintJob, 'created_at'>, now = Date.now(), staleMs = STALE_MS) => now - new Date(j.created_at || now).getTime() > staleMs;
 /** Tiket produksi masih diperlukan perangkai? Tidak bila pesanannya Ready, selesai, batal, atau terhapus (murni, diuji). */
-export const ticketNeeded = (o?: Pick<Order, 'void' | 'deleted' | 'production_status' | 'fulfillment'>) => !o || (!o.void && !o.deleted && o.fulfillment !== 'sekarang' && o.production_status !== 'selesai');
+export const ticketNeeded = (o?: Pick<Order, 'void' | 'deleted' | 'history_hidden' | 'production_status' | 'fulfillment'>) => !o || (!o.void && !o.deleted && !o.history_hidden && o.fulfillment !== 'sekarang' && o.production_status !== 'selesai');
 /** Tiket produksi yang belum tercetak dan masih perlu ditindaklanjuti (murni, diuji). */
 export const openTickets = <J extends Pick<PrintJob, 'status' | 'created_at' | 'target' | 'order_id'>>(jobs: J[], orders: Map<string, Order>, now = Date.now()): J[] =>
   jobs.filter((j) => j.target === 'produksi' && j.status !== 'done' && (ticketNeeded(orders.get(j.order_id)) || !isStale(j, now)));

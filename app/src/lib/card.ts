@@ -1,15 +1,13 @@
 // v1.14: cetak kartu ucapan ukuran kartu nama 55 × 91 mm di atas template latar (3 slot, bisa diganti owner).
 // Gambar disusun di canvas 300 DPI: 55 mm = 55 / 25,4 × 300 ≈ 650 px; 91 mm ≈ 1075 px. Teks ucapan diperkecil
-// otomatis sampai muat di area teks template. Cetak: web = dialog cetak (@page 55 × 91 mm, margin 0);
-// Android = layanan cetak Android (PDF satu halaman ukuran kartu, `ThermalPrinter.printImage`).
-import { isNative } from './session';
-import { ThermalPrinter } from './print';
+// otomatis sampai muat di area teks template. Cetak: `cetakLembar` (lib/cetak.ts).
+import { cetakLembar } from './cetak';
 import { saveFile } from './share';
 
 export type CardFont = 'serif' | 'italic' | 'sans' | 'script';
 export type CardOrientation = 'tegak' | 'mendatar';
 export interface CardTemplate {
-  id: 't1' | 't2' | 't3';
+  id: 't0' | 't1' | 't2' | 't3';
   name: string;
   image?: string; // data URL PNG/JPG hasil unggah owner (sudah dipotong ke ukuran kartu); kosong = desain bawaan
   orientation: CardOrientation;
@@ -39,6 +37,9 @@ export const DEFAULT_CARD_TEMPLATES: CardTemplate[] = [
   { id: 't2', name: 'Bunga', orientation: 'tegak', box: { top: 24, bottom: 24, side: 14 }, font: 'italic', color: '#7a2a4a', maxPt: 13 },
   { id: 't3', name: 'Elegan', orientation: 'tegak', box: { top: 19, bottom: 19, side: 14 }, font: 'serif', color: '#f1dfb1', maxPt: 12 },
 ];
+
+/** v1.28: tanpa latar (hanya teks), untuk kertas bermotif atau stiker transparan. */
+export const POLOS: CardTemplate = { id: 't0', name: 'Transparan', orientation: 'tegak', box: { top: 8, bottom: 8, side: 8 }, font: 'serif', color: '#000000', maxPt: 14 };
 
 /** Template efektif per slot: isian owner (settings id "kartu") di atas bawaan. */
 export function cardTemplates(s?: CardSettings | null): CardTemplate[] {
@@ -121,7 +122,7 @@ function leaf(g: CanvasRenderingContext2D, x: number, y: number, len: number, ro
 }
 
 /** Desain latar bawaan (tanpa berkas gambar), digambar sesuai ukuran kartu. */
-function drawDefault(g: CanvasRenderingContext2D, id: CardTemplate['id'], W: number, H: number) {
+export function drawDefault(g: CanvasRenderingContext2D, id: CardTemplate['id'], W: number, H: number) {
   const u = Math.min(W, H) / 650; // satuan relatif terhadap sisi pendek 650 px
   if (id === 't1') {
     g.fillStyle = '#fbf7f1'; g.fillRect(0, 0, W, H);
@@ -167,7 +168,7 @@ export async function renderCard(tpl: CardTemplate, text: string, opt: { scale?:
     const img = await loadImg(tpl.image);
     const k = Math.max(W / img.width, H / img.height); // cover
     g.drawImage(img, (W - img.width * k) / 2, (H - img.height * k) / 2, img.width * k, img.height * k);
-  } else drawDefault(g, tpl.id, W, H);
+  } else if (tpl.id !== 't0') drawDefault(g, tpl.id, W, H);
   try { await document.fonts?.load(`${Math.round(ptToPx(12) * s)}px ${FONT_CSS[tpl.font].replace(/^italic /, '')}`); } catch { /* font sistem */ }
   const bx = (W * tpl.box.side) / 100, by = (H * tpl.box.top) / 100;
   const bw = W - 2 * bx, bh = H - by - (H * tpl.box.bottom) / 100;
@@ -220,37 +221,14 @@ const canvasBlob = (c: HTMLCanvasElement) => new Promise<Blob>((res, rej) => c.t
 export interface CardPrintLog { at: string; template: string; text: string; mm: { w: number; h: number }; width: number; height: number; px: number; png: string }
 
 /** Cetak kartu: mode uji dicatat di window.__KB_CARDLOG__; Android lewat layanan cetak; web lewat dialog cetak. */
-export async function printCard(tpl: CardTemplate, text: string, canvas: HTMLCanvasElement): Promise<'printed' | 'logged'> {
+export async function printCard(tpl: CardTemplate, text: string, canvas: HTMLCanvasElement, ptOverride?: number): Promise<'printed' | 'logged'> {
   const mm = cardSizeMm(tpl);
   const w = window as any;
   if (w.__KB_TEST__) {
     (w.__KB_CARDLOG__ ||= []).unshift({ at: new Date().toISOString(), template: tpl.id, text, mm, width: canvas.width, height: canvas.height, px: 0, png: canvas.toDataURL('image/png').split(',')[1] } satisfies CardPrintLog);
     return 'logged';
   }
-  if (isNative()) {
-    await ThermalPrinter.printImage({ data: canvas.toDataURL('image/png').split(',')[1], name: 'Kartu ucapan', widthMm: mm.w, heightMm: mm.h });
-    return 'printed';
-  }
-  const url = URL.createObjectURL(await canvasBlob(canvas));
-  await new Promise<void>((resolve) => {
-    const f = document.createElement('iframe');
-    f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
-    document.body.appendChild(f);
-    const d = f.contentWindow!.document;
-    d.open();
-    d.write(`<!doctype html><html><head><meta charset="utf-8"><title>Kartu ucapan</title><style>
-      @page { size: ${mm.w}mm ${mm.h}mm; margin: 0 }
-      html, body { margin: 0; padding: 0 }
-      img { display: block; width: ${mm.w}mm; height: ${mm.h}mm }
-    </style></head><body><img src="${url}"></body></html>`);
-    d.close();
-    const img = d.querySelector('img')!;
-    const go = () => setTimeout(() => {
-      try { f.contentWindow!.focus(); f.contentWindow!.print(); } catch { /* abaikan */ }
-      setTimeout(() => { f.remove(); URL.revokeObjectURL(url); resolve(); }, 1000);
-    }, 100);
-    if (img.complete) go(); else img.onload = go;
-  });
+  await cetakLembar({ halaman: [async (dpi) => (dpi === CARD_DPI ? canvas : renderCard(tpl, text, { scale: dpi / CARD_DPI, ptOverride }))], mm, nama: 'Kartu ucapan', jenis: 'kartu' });
   return 'printed';
 }
 

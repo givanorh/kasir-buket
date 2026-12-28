@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { catalogOptions, isPembeda, priceItem, PLASTIK_FREE_MAX, RENTAL, type Addon, type CatalogDraft, type CatalogInfo, type CatalogProduct } from '../lib/catalog';
+import { catalogOptions, isPembeda, priceItem, PLASTIK_FREE_MAX, type Addon, type CatalogDraft, type CatalogInfo, type CatalogProduct } from '../lib/catalog';
 import { num, rp } from '../lib/format';
 import { Field, MoneyInput } from './ui';
 import { Icon } from './icons';
@@ -122,8 +122,7 @@ export function CatalogEditor({ draft, setDraft, products, catalog, sizeOnly, va
         {draft.tanpa_bunga !== undefined && <Field label="Potongan tanpa bunga" hint="0 = harga tetap"><MoneyInput value={draft.tanpa_bunga} onChange={(tanpa_bunga) => up({ tanpa_bunga })} ariaLabel="Potongan tanpa bunga" /></Field>}
       </div>}
       {draft.sewa && <div className="cols">
-        <Field label="Tarif sewa kampus per 24 jam" hint={`Untuk ${RENTAL.kampus.join(', ')}. Tujuan lain memakai Harga dasar`}><MoneyInput value={draft.sewa_kampus ?? draft.harga} onChange={(sewa_kampus) => up({ sewa_kampus })} ariaLabel="Tarif sewa kampus" /></Field>
-        <Field label="Antar + jemput kampus" hint="Sekali per papan, masuk harga item"><MoneyInput value={draft.antar_kampus ?? RENTAL.kampusDelivery} onChange={(antar_kampus) => up({ antar_kampus })} ariaLabel="Antar jemput kampus" /></Field>
+        <Field label="Tarif sewa khusus per 24 jam" hint="Untuk tujuan bertanda Tarif khusus di Pengaturan › Promo poin & ongkir. Tujuan lain memakai Harga dasar"><MoneyInput value={draft.sewa_kampus ?? draft.harga} onChange={(sewa_kampus) => up({ sewa_kampus })} ariaLabel="Tarif sewa khusus" /></Field>
       </div>}
       </details>
       {priced && (

@@ -231,7 +231,7 @@ try {
   const overflows = [];
   for (const [width, height] of [[1100,622],[688,1024],[390,800],[1023,622],[1024,622],[1280,800]]) {
     await p.setViewportSize({ width, height });
-    for (const page of ['kasir','produksi','riwayat','pelanggan','produk','shift','laporan','kalender','pengaturan']) {
+    for (const page of ['kasir','produksi','riwayat','ucapan','pelanggan','produk','shift','laporan','kalender','pengaturan']) {
       await p.goto(base + '/#/' + page);
       await p.locator('nav a[aria-current="page"][href="#/' + page + '"]').waitFor({state:'attached'});
       await frames();
@@ -239,7 +239,7 @@ try {
       if (extra > 1) overflows.push({ width, page, extra });
       if (page === 'kasir' && width === 688) await shot('04-potret');
     }
-    console.log('9 halaman', width, height);
+    console.log('10 halaman', width, height);
   }
   console.log('Overflow', JSON.stringify(overflows), 'Errors', errors);
   assert.deepEqual(errors, []);

@@ -1,7 +1,7 @@
 // v1.12: pengenal teks pesanan pelanggan (halaman /pesan) berbasis aturan, tanpa AI.
 // Contoh: "buket uang 20 lembar pakai edelweiss" → kandidat SKU dari katalog + pilihan add-on.
 // Bila kandidat > 1, `ask` berisi tingkat pembeda (jenis › bahan › varian › jumlah › add-on wajib) untuk ditanyakan lewat tombol.
-import { levelsIn, levelsOf, unitLabel, unitOf, type CatalogProduct, type Choice } from './catalog';
+import { levelsIn, levelsOf, TUJUAN_SEWA, unitLabel, unitOf, type CatalogProduct, type Choice } from './catalog';
 
 const norm = (s: string) => ` ${s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9,.\s]/g, ' ').replace(/\s+/g, ' ').trim()} `;
 
@@ -80,7 +80,7 @@ export function narrow(cands: CatalogProduct[], level: number, value: string): C
   return cands.filter((p) => (level < 0 ? p.catalog!.group === value : (levelsIn(p, cands)[level] ?? '') === value));
 }
 
-export function parseOrder(text: string, catalog: CatalogProduct[]): Parsed {
+export function parseOrder(text: string, catalog: CatalogProduct[], tujuan: string[] = TUJUAN_SEWA.map((x) => x.nama)): Parsed {
   const t = normalize(text);
   const choice: Choice = {};
   // jumlah buket: "2x", "x2", "2 buket", "2 pcs"
@@ -100,16 +100,16 @@ export function parseOrder(text: string, catalog: CatalogProduct[]): Parsed {
     const pec = pm ? Number(pm[1]) * (pm[2] ? 1000 : 1) : undefined;
     choice.uang = { sumber: 'toko', pecahan: pec && pec >= 1000 ? pec : undefined };
   }
-  // sewa: hari & kampus
+  // sewa: hari & tujuan tetap
   if (/\bsewa\b/.test(t)) {
     const hm = t.match(/\b(\d{1,2})\s*(hari|x\s*24)\b/);
-    const kampus = ['Almaksum', 'Akbid', 'Unipal'].find((k) => t.includes(` ${k.toLowerCase()} `)) || null;
+    const kampus = tujuan.find((k) => t.includes(norm(k))) || null;
     choice.sewa = { hari: hm ? Number(hm[1]) : 1, kampus };
   }
   if (/\b(pakai plastik|plus plastik|dengan plastik)\b/.test(t)) choice.plastik = true;
 
   // skor kandidat: setiap kata pesan yang muncul di kunci produk menambah skor; kata kunci jenis yang disebut wajib cocok
-  const KNOWN = new Set(['kuntum', 'lembar', 'cm', 'm', 'meter', 'hari', 'pecahan', 'rb', 'ribu', 'toko', 'dari', 'disediakan', 'plastik', 'almaksum', 'akbid', 'unipal', 'pcs', 'x']);
+  const KNOWN = new Set(['kuntum', 'lembar', 'cm', 'm', 'meter', 'hari', 'pecahan', 'rb', 'ribu', 'toko', 'dari', 'disediakan', 'plastik', 'pcs', 'x', ...tujuan.flatMap((k) => norm(k).trim().split(' '))]);
   const words = t.trim().split(' ').filter((w) => w.length > 1 && !STOP.has(w) && !/^\d+([.,]\d+)?$/.test(w) && !KNOWN.has(w));
   const unknown: string[] = [];
   let best: { p: CatalogProduct; score: number }[] = [];

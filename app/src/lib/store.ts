@@ -1,4 +1,5 @@
 // Operasi data tingkat-domain. Semua tulis lewat save() → tabel lokal + outbox → sinkron otomatis.
+import { bersihPapan, isiPapan } from './papan';
 import { cashIssue } from './tender';
 import { db, getMeta, setMeta } from './db';
 import { getSession } from './session';
@@ -126,6 +127,7 @@ export interface CheckoutInput {
   recipientPhone: string;
   deliveryAddress: string;
   cardMessage: string;
+  papan?: Order['papan'];
   notes: string;
   payMethod: string;
   payAmount: number; // nominal yang dicatat sebagai pembayaran (≤ total)
@@ -203,6 +205,7 @@ export async function checkout(inp: CheckoutInput): Promise<Order> {
     recipient_phone: inp.recipientPhone,
     delivery_address: inp.deliveryAddress,
     card_message: inp.cardMessage,
+    ...(isiPapan(inp.papan) ? { papan: bersihPapan(inp.papan!) } : {}),
     notes: inp.notes,
     // Ready (buket jadi, langsung dibawa): tidak masuk antrean rangkai. Lunas = selesai; belum lunas = siap (tagih pelunasan).
     production_status: inp.fulfillment === 'sekarang' ? (payAmount >= t.total ? 'selesai' : 'siap') : 'antri',
@@ -279,6 +282,12 @@ export async function setProductionStatus(order: Order, status: ProductionStatus
 export async function editOrderText(order: Order, card: string, notes: string) {
   const u = getSession().user;
   await save<Order>('orders', order.id, { card_message: card.trim().slice(0, 500), notes: notes.trim().slice(0, 500), text_edited_at: nowIso(), text_edited_by: u?.id, text_edited_name: u?.name });
+}
+
+/** v1.28: simpan ucapan papan ke pesanan supaya bisa dicetak ulang dengan susunan yang sama. */
+export async function savePapan(order: Order, papan: NonNullable<Order['papan']>) {
+  const u = getSession().user;
+  await save<Order>('orders', order.id, { papan: bersihPapan(papan), text_edited_at: nowIso(), text_edited_by: u?.id, text_edited_name: u?.name });
 }
 
 /** v1.12: catat pengembalian sewa akrilik (denda, bila ada, dibuat sebagai transaksi tersendiri oleh pemanggil). */

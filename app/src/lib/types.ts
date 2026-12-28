@@ -52,7 +52,7 @@ export type HppMethod = 'produk' | 'belanja' | 'gabungan';
 
 /** pin = koordinat tepat; alamat = perkiraan dari geocoding alamat di link */
 export type PointSource = 'pin' | 'alamat';
-export interface DeliveryCfg { rate: number; min: number; round: number; /** v1.17: radius layanan, km garis lurus dari cabang */ max_km?: number }
+export interface DeliveryCfg { rate: number; min: number; round: number; /** v1.17: radius layanan, km garis lurus dari cabang */ max_km?: number; /** v1.28: tujuan sewa papan dengan antar-jemput tetap */ tujuan?: import('./catalog').TujuanSewa[] }
 export interface LoyaltyCfg {
   enabled: boolean;
   earn_per: number; // tiap Rp ini (setelah diskon, tanpa ongkir) = earn_points poin
@@ -155,6 +155,7 @@ export interface Order extends Base {
   recipient_phone?: string;
   delivery_address?: string;
   card_message?: string; // kartu ucapan
+  papan?: Partial<import('./papan').Papan>; // v1.28: ucapan papan akrilik + pilihan cetaknya (dicetak dari Print Ucapan)
   notes?: string; // catatan rangkaian
   production_status: ProductionStatus;
   production_note?: string;
@@ -189,7 +190,7 @@ export interface Rental {
   start: string; // mulai sewa (ISO)
   due_back: string; // batas kembali (ISO)
   days: number;
-  kampus?: string | null; // Almaksum / Akbid / Unipal: gratis antar-jemput
+  kampus?: string | null; // nama tujuan tetap (Almaksum, Stabat Kota, …): antar-jemput sudah di harga item
   id_type: string; // jenis identitas yang ditinggal (KTP/SIM/KTM/Kartu pelajar)
   id_name: string; // atas nama
   returned_at?: string | null;

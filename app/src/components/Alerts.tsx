@@ -21,7 +21,7 @@ export function useDueSoon() {
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
   }, []);
   const tomorrow = dayKey(addDays(new Date(), 1));
-  const xs = list.filter((o) => !o.void && !o.deleted && o.fulfillment !== 'sekarang' && o.due_at);
+  const xs = list.filter((o) => !o.void && !o.deleted && !o.history_hidden && o.fulfillment !== 'sekarang' && o.due_at);
   const sort = (a: Order, b: Order) => (a.due_at || '').localeCompare(b.due_at || '');
   return {
     today: xs.filter((o) => dayKey(o.due_at!) === today).sort(sort),

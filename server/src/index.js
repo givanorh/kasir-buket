@@ -25,7 +25,7 @@ import { createEventSync, KINDS as EV_KINDS } from './evsync.js';
 import { createLogger } from './log.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '1.27.0';
+export const VERSION = '1.28.0';
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const ROLES = ['owner', 'kasir', 'perangkai'];
@@ -88,7 +88,7 @@ const RULES = {
   orders: {
     write: ['owner', 'kasir', 'perangkai'],
     // v1.11: perangkai juga boleh mengedit kartu ucapan & catatan rangkaian (dicap server: text_edited_*)
-    fields: { perangkai: ['production_status', 'production_note', 'assigned_to', 'production_at', 'ready_at', 'done_at', 'card_message', 'notes', 'text_edited_at', 'text_edited_by', 'text_edited_name'] },
+    fields: { perangkai: ['production_status', 'production_note', 'assigned_to', 'production_at', 'ready_at', 'done_at', 'card_message', 'notes', 'papan', 'text_edited_at', 'text_edited_by', 'text_edited_name'] },
   },
   payments: { write: ['owner', 'kasir'] },
   stock_moves: { write: ['owner', 'kasir', 'perangkai'] },
@@ -751,17 +751,21 @@ export function createServer(opts = {}) {
    * Server mengecap siapa dan kapan mengubah (text_edited_*); klien tidak dipercaya untuk kolom ini.
    */
   const TEXT_MAX = 500;
+  /** v1.28: ucapan papan = objek datar berisi teks pendek dan pilihan cetak. */
+  const cleanPapan = (p) => (p && typeof p === 'object' ? Object.fromEntries(Object.entries(p).slice(0, 12).map(([k, v]) => [String(k).slice(0, 20), typeof v === 'string' ? v.slice(0, 160) : typeof v === 'number' || typeof v === 'boolean' ? v : null])) : null);
   function guardText(c, id, patch, user) {
     if (c !== 'orders') return null;
     for (const k of ['text_edited_at', 'text_edited_by', 'text_edited_name']) delete patch[k];
-    if (!('card_message' in patch) && !('notes' in patch)) return null;
+    if (!('card_message' in patch) && !('notes' in patch) && !('papan' in patch)) return null;
+    if ('papan' in patch) patch.papan = cleanPapan(patch.papan);
     const row = q.getRec.get('orders', id);
     if (!row) return null; // pesanan baru dari checkout
     const cur = JSON.parse(row.data);
-    const changed = ['card_message', 'notes'].filter((k) => k in patch && String(patch[k] ?? '') !== String(cur[k] ?? ''));
+    const teks = (v) => (typeof v === 'object' ? JSON.stringify(v ?? '') : String(v));
+    const changed = ['card_message', 'notes', 'papan'].filter((k) => k in patch && teks(patch[k] ?? '') !== teks(cur[k] ?? ''));
     if (!changed.length) return null;
     if (user.role !== 'owner' && (cur.void || cur.production_status === 'selesai' || cur.production_status === 'batal')) return 'Pesanan sudah selesai atau dibatalkan: kartu ucapan dan catatan hanya bisa diubah owner';
-    for (const k of changed) patch[k] = String(patch[k] ?? '').slice(0, TEXT_MAX);
+    for (const k of changed) if (k !== 'papan') patch[k] = String(patch[k] ?? '').slice(0, TEXT_MAX);
     patch.text_edited_at = now();
     patch.text_edited_by = user.id;
     patch.text_edited_name = user.name;
@@ -1045,7 +1049,7 @@ export function createServer(opts = {}) {
       .map((o) => ({ id: o.id, name: o.name, address: o.address || '', wa: o.wa || o.phone || '' }));
     const st = q.getRec.get('settings', 'toko');
     const toko = st ? JSON.parse(st.data) : {};
-    return { store: toko.store_name || '', outlets, products, uang_toko: toko.uang_toko !== false, at: nowIso };
+    return { store: toko.store_name || '', outlets, products, uang_toko: toko.uang_toko !== false, tujuan_sewa: Array.isArray(toko.delivery?.tujuan) ? toko.delivery.tujuan : undefined, at: nowIso };
   }
 
   function serveStatic(req, res, url) {

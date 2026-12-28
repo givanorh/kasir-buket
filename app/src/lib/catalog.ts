@@ -9,8 +9,8 @@
 //   plastik: harga dasar ≤ Rp 300.000 → gratis (tidak ditagih, tidak ditulis); > Rp 300.000 → ditagih & ditulis.
 //   tanpa bunga (v1.26, buket uang): − potongan per ukuran; harga dasar (`base_price`) tidak berubah.
 //   uang dari toko (Money Flower / Uang): + jumlah lembar × pecahan (uang titipan, HPP = nominal) + Rp 15.000 per buket.
-//   sewa akrilik (v1.20): tarif per 24 jam × jumlah hari. Kampus (Almaksum, Akbid, Unipal) = `sewa_kampus` + `antar_kampus` sekali
-//   (antar + jemput, ongkir Rp 0); tujuan lain = harga dasar, ongkir 2 × sekali jalan dihitung di checkout.
+//   sewa akrilik (v1.20): tarif per 24 jam × jumlah hari. Tujuan tetap (v1.28: `delivery.tujuan`, mis. Almaksum,
+//   Stabat Kota) = tarif (`sewa_kampus` bila tujuan bertarif khusus) + antar-jemput tujuan itu sekali, ongkir Rp 0; tujuan lain = harga dasar, ongkir 2 × sekali jalan dihitung di checkout.
 import { compositionSpec, type Ingredient } from './composition';
 import type { ItemPart, OrderItem } from './types';
 
@@ -31,8 +31,8 @@ export interface CatalogInfo {
   uang?: boolean; // buket uang: uang dari pelanggan atau toko
   tanpa_bunga?: number; // v1.26, buket uang: potongan bila pelanggan memilih tanpa bunga (0 = harga tetap); kosong = pilihan tidak ditawarkan
   sewa?: boolean; // sewa papan akrilik per 24 jam
-  sewa_kampus?: number; // v1.20: tarif per 24 jam untuk kampus terdekat; kosong = harga dasar
-  antar_kampus?: number; // v1.20: antar + jemput kampus, sekali per papan; kosong = RENTAL.kampusDelivery
+  sewa_kampus?: number; // v1.20: tarif per 24 jam untuk tujuan bertarif khusus (kampus); kosong = harga dasar
+  antar_kampus?: number; // data lama; sejak v1.28 antar-jemput diatur per tujuan di setelan ongkir
   deskripsi?: string;
   row?: number; // baris di Excel
 }
@@ -42,13 +42,23 @@ export interface Choice {
   plastik?: boolean; // hanya untuk plastik_opsional
   uang?: { sumber: 'pelanggan' | 'toko'; pecahan?: number };
   tanpa_bunga?: boolean; // hanya untuk SKU dengan `tanpa_bunga`
-  sewa?: { hari: number; kampus?: string | null };
+  sewa?: { hari: number; kampus?: string | null; antar?: number; khusus?: boolean }; // `kampus` = nama tujuan tetap; `antar` & `khusus` disalin dari setelan saat dipilih
 }
 
 export const PLASTIK_FREE_MAX = 300000;
 export const UANG_TOKO_FEE = 15000;
 export const PECAHAN = [1000, 2000, 5000, 10000, 20000, 50000, 100000];
-export const RENTAL = { kampus: ['Almaksum', 'Akbid', 'Unipal'], kampusDelivery: 30000, flowerFine: 10000, tripodFine: 100000, boardFine: 400000 };
+export const RENTAL = { flowerFine: 10000, tripodFine: 100000, boardFine: 400000 };
+/** Tujuan sewa dengan biaya antar + jemput tetap (sekali per papan). `khusus` = memakai tarif sewa khusus varian (`sewa_kampus`). */
+export interface TujuanSewa { nama: string; antar: number; khusus: boolean }
+export const TUJUAN_SEWA: TujuanSewa[] = [...['Almaksum', 'Akbid', 'Unipal'].map((nama) => ({ nama, antar: 30000, khusus: true })), { nama: 'Stabat Kota', antar: 30000, khusus: false }];
+export function sewaKe(hari: number, nama: string | null | undefined, daftar: TujuanSewa[] = TUJUAN_SEWA): NonNullable<Choice['sewa']> {
+  const t = daftar.find((x) => x.nama === nama);
+  return t ? { hari, kampus: t.nama, antar: t.antar, khusus: t.khusus } : { hari, kampus: null };
+}
+/** Isian setelan: nama dirapikan, baris kosong dan nama kembar dibuang. */
+export const rapikanTujuan = (xs: TujuanSewa[]) => xs.map((x) => ({ nama: x.nama.replace(/\s+/g, ' ').trim().slice(0, 40), antar: Math.max(0, Math.round(x.antar || 0)), khusus: !!x.khusus }))
+  .filter((x, i, all) => x.nama && all.findIndex((y) => y.nama.toLowerCase() === x.nama.toLowerCase()) === i);
 
 const rpN = (n: number) => Math.round(n).toLocaleString('id-ID');
 
@@ -65,7 +75,7 @@ export interface PriceOpts {
   pembeda?: boolean;
 }
 export function priceItem(c: CatalogInfo, price: number, ch: Choice = {}, opts: PriceOpts = {}): Priced {
-  const base = c.sewa && ch.sewa?.kampus ? c.sewa_kampus ?? price : price;
+  const base = c.sewa && ch.sewa?.kampus && ch.sewa.khusus !== false ? c.sewa_kampus ?? price : price;
   const parts: ItemPart[] = [];
   const spec: string[] = [];
   let cost = 0;
@@ -106,7 +116,7 @@ export function priceItem(c: CatalogInfo, price: number, ch: Choice = {}, opts: 
   if (c.sewa) {
     const hari = Math.max(1, Math.round(ch.sewa?.hari || 1));
     if (hari > 1) parts.push({ label: `Tambahan ${hari - 1} × 24 jam`, amount: base * (hari - 1), kind: 'sewa' });
-    if (ch.sewa?.kampus) parts.push({ label: `Antar + jemput ${ch.sewa.kampus}`, amount: c.antar_kampus ?? RENTAL.kampusDelivery, kind: 'sewa' });
+    if (ch.sewa?.kampus) parts.push({ label: `Antar + jemput ${ch.sewa.kampus}`, amount: ch.sewa.antar ?? c.antar_kampus ?? 30000, kind: 'sewa' });
     spec.push(`SEWA ${hari} x 24 jam${ch.sewa?.kampus ? ` (${ch.sewa.kampus})` : ''}`);
   }
   const unit = base + parts.reduce((s, p) => s + p.amount, 0);
@@ -162,11 +172,11 @@ export const searchText = (s: string) => s.toLowerCase().replace(/tangkai/g, 'ku
 /**
  * Kelompok untuk kartu Kasir & halaman pelanggan, urut sesuai baris Excel.
  * v1.25: jenis buket dengan lebih dari satu bahan (Hand Bouquet: Cello, Jute, Karton, Doff) = satu kartu; bahan dipilih sesudahnya.
- * Jenis lain (Papan Ucapan: Bloombox, beli, sewa) tetap satu kartu per bahan. `catalog.group` pada data tidak berubah.
+ * v1.28: Papan Ucapan (Bloombox, beli, sewa) ikut disatukan. Jenis lain tetap satu kartu per bahan. `catalog.group` pada data tidak berubah.
  */
 export function groupsOf<T extends CatalogProduct>(products: T[]): { group: string; jenis: string; items: T[]; min: number }[] {
   const bahan = new Map<string, Set<string>>();
-  for (const { catalog: c } of products) if (/bouquet|buket/i.test(c!.jenis)) bahan.set(c!.jenis, (bahan.get(c!.jenis) || new Set()).add(c!.group));
+  for (const { catalog: c } of products) if (/bouquet|buket|papan/i.test(c!.jenis)) bahan.set(c!.jenis, (bahan.get(c!.jenis) || new Set()).add(c!.group));
   const m = new Map<string, T[]>();
   for (const p of [...products].sort((a, b) => (a.catalog!.row || 0) - (b.catalog!.row || 0))) {
     const g = (bahan.get(p.catalog!.jenis)?.size || 0) > 1 ? p.catalog!.jenis : p.catalog!.group;
@@ -226,7 +236,7 @@ export function cascade(items: CatalogProduct[], sel: string[]) {
     const n = pool.every((p) => path(p).length - 2 === k) ? (v: string) => parseInt(v, 10) || 0 : () => 0;
     const options = [...vals.entries()].sort((a, b) => n(a[0]) - n(b[0]) || a[1].row - b[1].row).map(([value, x]) => ({ value, min: x.min }));
     const value = options.length === 1 ? options[0].value : sel[k] !== undefined && vals.has(sel[k]) ? sel[k] : null;
-    steps.push({ level: k, title: off && !k ? 'Bahan' : stepTitle(pool[0], k - off, options.map((o) => o.value), scope), show: options.length > 1 || (k - off === 1 && hasShape(scope) && !!value), options, value: value ?? '' });
+    steps.push({ level: k, title: off && !k ? (/papan/i.test(pool[0].catalog!.jenis) ? 'Beli atau sewa' : 'Bahan') : stepTitle(pool[0], k - off, options.map((o) => o.value), scope), show: options.length > 1 || (k - off === 1 && hasShape(scope) && !!value), options, value: value ?? '' });
     if (value === null) return { steps, product: null as CatalogProduct | null };
     pool = pool.filter((p) => (path(p)[k] ?? '') === value);
     if (off && !k) scope = pool;
@@ -236,7 +246,7 @@ export function cascade(items: CatalogProduct[], sel: string[]) {
 
 /** Label tombol pilihan: kosong pada tingkat pembeda add-on = "Tanpa <add-on>" (mis. Tanpa Lace). */
 export function optionLabel(value: string, options: { value: string }[]): string {
-  if (value) return value;
+  if (value) return value.replace(/^\((beli|sewa)\)\s*(\S+)$/i, '$1 papan akrilik'); // "(Sewa) Acrylic" di daftar harga
   const other = options.map((o) => o.value).filter(Boolean);
   return other.length === 1 ? `Tanpa ${other[0]}` : 'Standar';
 }
@@ -403,10 +413,10 @@ export function rentalDueBack(startIso: string, items: Pick<OrderItem, 'choice'>
   return { days, due: new Date(new Date(startIso).getTime() + days * 24 * 3600e3).toISOString() };
 }
 
-/** Kampus tujuan bila ada baris sewa bertarif kampus (antar + jemput sudah di dalam harga item). */
+/** Nama tujuan tetap bila ada baris sewa ke tujuan itu (antar + jemput sudah di dalam harga item). */
 export const rentalKampus = (items: Pick<OrderItem, 'choice'>[]) => items.find((i) => i.choice?.sewa?.kampus)?.choice?.sewa?.kampus || null;
 
-/** Ongkir sewa = antar + jemput (pulang pergi) = 2 × ongkir sekali jalan; kampus = 0 (sudah di dalam harga item). */
+/** Ongkir sewa = antar + jemput (pulang pergi) = 2 × ongkir sekali jalan; tujuan tetap = 0 (sudah di dalam harga item). */
 export const rentalFee = (oneWay: number, kampus: string | null) => (kampus ? 0 : 2 * oneWay);
 
 export interface FineInput { flowersLost: number; tripodLost: boolean; boardLost: boolean; lateMs: number; perDay: number }
@@ -498,7 +508,7 @@ export function cardThumb(items: CatalogProduct[], thumbs: Record<string, string
 }
 
 /** Judul kolom template daftar harga ideal (format datar, satu baris = satu SKU). */
-export const TEMPLATE_HEADER = ['Jenis', 'Bahan', 'Varian', 'Jumlah', 'Satuan', 'Harga Dasar', 'Add-On Wajib', 'Add-On Opsional', 'Plastik', 'Plastik Opsional', 'Sewa 24 Jam', 'Publik', 'Deskripsi', 'Tarif Kampus', 'Antar Jemput Kampus'];
+export const TEMPLATE_HEADER = ['Jenis', 'Bahan', 'Varian', 'Jumlah', 'Satuan', 'Harga Dasar', 'Add-On Wajib', 'Add-On Opsional', 'Plastik', 'Plastik Opsional', 'Sewa 24 Jam', 'Publik', 'Deskripsi', 'Tarif Kampus'];
 export const TEMPLATE_GUIDE: string[][] = [
   ['Kolom', 'Isi', 'Contoh'],
   ['Jenis', 'Wajib. Jenis produk; menjadi kategori di Kasir.', 'Hand Bouquet'],
@@ -514,8 +524,7 @@ export const TEMPLATE_GUIDE: string[][] = [
   ['Sewa 24 Jam', 'Ya untuk produk sewa: Harga Dasar = tarif per 24 jam di luar kampus (ongkir × 2 dihitung di checkout).', 'Ya'],
   ['Publik', 'Tidak = disembunyikan dari halaman pemesanan pelanggan /pesan. Kosong = tampil.', 'Tidak'],
   ['Deskripsi', 'Keterangan yang tampil di panel Kasir dan halaman /pesan.', 'Bunga segar, wrapping 2 lapis'],
-  ['Tarif Kampus', 'Khusus sewa: tarif per 24 jam ke Almaksum, Akbid, Unipal. Kosong = Harga Dasar.', '50000'],
-  ['Antar Jemput Kampus', 'Khusus sewa: biaya antar + jemput ke kampus, sekali per papan. Kosong = 30.000.', '30000'],
+  ['Tarif Kampus', 'Khusus sewa: tarif per 24 jam untuk tujuan bertanda Tarif khusus (Pengaturan › Promo poin & ongkir). Kosong = Harga Dasar.', '50000'],
   ['', '', ''],
   ['Aturan', 'Satu baris = satu SKU (kombinasi varian + jumlah + add-on wajib). Jenis/Bahan kosong mengikuti baris di atasnya.', ''],
   ['', 'Impor ulang dengan tanggal berlaku baru membuat versi baru; versi lama diarsipkan, histori transaksi tetap, foto & deskripsi ikut pindah.', ''],
@@ -524,7 +533,7 @@ const EXAMPLE_ROWS: (string | number)[][] = [
   ['Hand Bouquet', 'Cello', 'Bunga Biasa', 3, 'kuntum', 35000, '', '', 3000, '', '', '', 'Contoh baris'],
   ['Hand Bouquet', 'Jute', 'Thumbelina', 10, 'kuntum', 120000, 'Lace=20000', '', 3000, '', '', '', ''],
   ['Hand Bouquet', 'Cello', 'Uang', 20, 'lembar', 90000, 'Bunga 3 kuntum=15000', '', 3000, '', '', '', ''],
-  ['Papan Ucapan', '(Sewa) Acrylic', '50 x 80cm 2mm > Biasa > Full Bunga', 10, 'kuntum', 65000, '', '', '', '', 'Ya', '', 'Wajib meninggalkan kartu identitas', 50000, 30000],
+  ['Papan Ucapan', '(Sewa) Acrylic', '50 x 80cm 2mm > Biasa > Full Bunga', 10, 'kuntum', 65000, '', '', '', '', 'Ya', '', 'Wajib meninggalkan kartu identitas', 50000],
 ];
 /** Isi lembar "Daftar Harga": katalog yang sedang dijual (urut baris), atau contoh bila belum ada. */
 export function templateGrid(items: CatalogProduct[]): (string | number)[][] {
@@ -532,7 +541,7 @@ export function templateGrid(items: CatalogProduct[]): (string | number)[][] {
     const c = p.catalog!;
     return [c.jenis, c.bahan, c.varian.split(' · ').join(' > '), c.jumlah || '', c.jumlah ? unitOf(c) : '', p.price, formatAddons(c.wajib), formatAddons(c.opsional),
       c.plastik || '', c.plastik_opsional ? 'Ya' : '', c.sewa ? 'Ya' : '', p.public === false ? 'Tidak' : '', p.description || c.deskripsi || '',
-      c.sewa_kampus ?? '', c.antar_kampus ?? ''];
+      c.sewa_kampus ?? ''];
   });
   return [TEMPLATE_HEADER, ...(rows.length ? rows : EXAMPLE_ROWS)];
 }

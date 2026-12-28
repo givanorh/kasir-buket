@@ -100,8 +100,8 @@ export default function Riwayat() {
           <button disabled={busy} data-testid="history-confirm" className={`btn grow ${confirming.history_hidden ? 'primary' : 'danger'}`} onClick={changeHistory}>{confirming.history_hidden ? 'Pulihkan' : 'Hapus dari riwayat'}</button></>}>
         <div className="stack">
           <b>{confirming.no} · {confirming.customer_name || 'Umum'} · {rp(confirming.total)}</b>
-          <span>{confirming.history_hidden ? 'Transaksi akan muncul kembali sesuai tanggal aslinya.' : 'Transaksi disembunyikan dari Riwayat di semua perangkat. Owner bisa memulihkannya di tab Dihapus.'}</span>
-          <span className="muted">Pembayaran, laporan, stok, dan produksi tetap sama.</span>
+          <span>{confirming.history_hidden ? 'Transaksi akan muncul kembali sesuai tanggal aslinya.' : 'Transaksi hilang dari Riwayat dan Produksi di semua perangkat. Owner bisa memulihkannya di tab Dihapus. Nilainya tetap dihitung di Laporan; bila penjualannya memang batal, pakai Batalkan transaksi.'}</span>
+          <span className="muted">Pembayaran, laporan, dan stok tetap sama.</span>
         </div>
       </Modal>}
       {sel && (money ? <RiwayatDetail order={sel} onClose={() => setOpen(null)} /> : <RiwayatProduksi order={sel} onClose={() => setOpen(null)} />)}

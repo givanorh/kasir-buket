@@ -18,6 +18,7 @@ import Setup from './pages/Setup';
 import Kasir from './pages/Kasir';
 import Riwayat from './pages/Pesanan';
 import Produksi from './pages/Produksi';
+import Ucapan from './pages/Ucapan';
 import Produk from './pages/Produk';
 import Pelanggan from './pages/Pelanggan';
 import Laporan from './pages/Laporan';
@@ -33,6 +34,7 @@ const PAGES: { key: string; label: string; roles: Role[]; el: () => ReactElement
   { key: 'kasir', label: 'Kasir', roles: ['owner', 'kasir'], el: () => <Kasir /> },
   { key: 'produksi', label: 'Produksi', roles: ['owner', 'kasir', 'perangkai'], el: () => <Produksi /> },
   { key: 'riwayat', label: 'Riwayat', roles: ['owner', 'kasir', 'perangkai'], el: () => <Riwayat /> },
+  { key: 'ucapan', label: 'Print Ucapan', roles: ['owner', 'kasir', 'perangkai'], el: () => <Ucapan /> },
   { key: 'pelanggan', label: 'Pelanggan', roles: ['owner', 'kasir'], el: () => <Pelanggan /> },
   { key: 'produk', label: 'Produk', roles: ['owner'], el: () => <Produk /> },
   { key: 'shift', label: 'Shift', roles: ['owner', 'kasir'], el: () => <ShiftPage /> },
@@ -200,7 +202,7 @@ function Shell() {
             {p.key === 'produksi' && role === 'owner' && pendingCancels > 0 && <em className="navbadge" title="Pengajuan pembatalan menunggu persetujuan">{pendingCancels}</em>}</a>
         ))}
       </nav>
-      <div className={`main ${page.key === 'kasir' || page.key === 'produksi' ? 'wide' : ''}`}>
+      <div className={`main ${['kasir', 'produksi', 'ucapan'].includes(page.key) ? 'wide' : ''}`}>
         <header className="top">
           <div className="title-row">
             <button ref={trigger} className="icon-btn nav-trigger" aria-label="Buka menu" aria-controls="app-nav" aria-expanded={open} onClick={() => setOpen(true)}><Icon name="menu" /></button>

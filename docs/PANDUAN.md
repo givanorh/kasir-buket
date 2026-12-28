@@ -496,6 +496,29 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 - Pilihan yang sama tetap ada di Pembayaran › Add-on › **Tambah** untuk pembelian bersama buket.
 - Harga satuan: kain tile memakai harga pertama (25.000), kupu-kupu kecil dibayar sejak pcs pertama. Add-on berharga 0 tidak dijual satuan.
 
+## 8ze. Fitur Versi 1.28 (Print Ucapan, cetak langsung, hapus riwayat)
+### Mengisi dan mencetak ucapan
+- Keranjang berisi Papan Ucapan: di Pembayaran muncul **Ucapan papan**. Pilih preset (Grand Opening, Wisuda, Pernikahan, Kelahiran, Duka cita), isi **Nama yang punya acara** dan **From**.
+- Menu **Print Ucapan** (owner, kasir, perangkai) mencetak dari pesanan, mencetak ulang, atau mencetak bebas tanpa pesanan. Tombol **Print papan** di kartu Produksi membuka pesanan itu langsung.
+- Aplikasi menyusun semua potongan di A4 sebesar mungkin, termasuk memutar yang perlu. Pilihannya: gunting per baris (1 sampai 3 lembar) atau satu lembar utuh, 3 kombinasi huruf, latar atau transparan, ukuran papan.
+- Pindah baris sendiri: tekan Enter di kolom Nama atau From.
+
+### Menyambungkan Canon G570 ke WiFi toko (sekali saja)
+1. Pastikan router memancarkan WiFi 2,4 GHz. G570 tidak mendukung 5 GHz. Tablet memakai jaringan yang sama.
+2. Di printer: tahan tombol **Wireless connect** ± 3 detik, lalu ikuti petunjuk aplikasi **Canon PRINT** di HP. Bila router punya tombol WPS: **Setup** › **Wi-Fi setup** › **OK** › pilih **WPS (Push button)** › **OK**, tahan tombol WPS di router, lalu tekan **OK** di printer dalam 2 menit.
+3. Di tablet: **Print Ucapan** › **Printer** › **Cari printer di WiFi toko** › ketuk nama printer. Bila tidak muncul, cetak alamatnya (**Setup** › **Device settings** › **LAN settings** › **Print LAN details**), lalu ketik IP address-nya.
+4. Pilih jenis kertas untuk stiker A4 dan kartu.
+
+Setelah itu tombol Print mengirim tugas langsung tanpa dialog. Bila printer tidak bisa dihubungi, dialog cetak Android terbuka sebagai cadangan. Di komputer selalu memakai dialog browser: kertas A4, margin tidak ada, skala 100%.
+
+### Tujuan sewa dengan antar-jemput tetap
+- Pengaturan › **Promo poin & ongkir** › **Tujuan sewa papan, antar-jemput tetap**: tambah, ubah nama, ubah biaya, atau hapus tujuan, lalu **Simpan pengaturan**. Bawaan: Almaksum, Akbid, Unipal, Stabat Kota, masing-masing Rp 30.000.
+- **Tarif khusus** dicentang = sewa memakai "Tarif sewa khusus" di tiap varian. Tidak dicentang = Harga dasar varian.
+- Contoh papan Biasa: Stabat Kota = 65.000 + 30.000 = Rp 95.000. Almaksum = 50.000 + 30.000 = Rp 80.000.
+
+### Transaksi yang dihapus dari Riwayat
+Transaksi itu ikut hilang dari Produksi, peringatan, dan antrean tiket di semua perangkat. Nilainya tetap dihitung di Laporan. Bila penjualannya memang batal, pakai **Batalkan transaksi**.
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.

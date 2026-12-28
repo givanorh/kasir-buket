@@ -489,6 +489,24 @@ test('v1.11 kartu ucapan & catatan: perangkai mana pun boleh mengedit, server me
   assert.equal((await pull()).card_message, 'Koreksi owner');
 });
 
+test('v1.28 ucapan papan: perangkai boleh mengisi, server memotong isian dan mengecap pengubah; selesai dikunci kecuali owner', async () => {
+  const push = (tok, id, patch) => json('POST', '/api/sync/push', { changes: [{ c: 'orders', id, patch }] }, tok).then((r) => r.body.results[0]);
+  const pull = async () => (await json('GET', '/api/sync/pull?since=0', null, owner)).body.changes.filter((c) => c.id === 'o-papan').pop().data;
+  const papan = { ucapan: 'Selamat dan Sukses', acara: 'Atas Grand Opening', nama: 'Toko Sepatu Akira', dari: 'Toko Zayyan', lembar: 2, watermark: true };
+  assert.ok((await push(kasir, 'o-papan', { no: '261228-KK950', total: 80000, production_status: 'antri', fulfillment: 'ambil', papan })).seq);
+  let o = await pull();
+  assert.deepEqual(o.papan, papan);
+  assert.equal(o.text_edited_at, undefined);
+  assert.ok((await push(kasir, 'o-papan', { papan })).seq);
+  assert.equal((await pull()).text_edited_at, undefined, 'isi sama tidak dicap');
+  assert.ok((await push(perangkai, 'o-papan', { papan: { ...papan, nama: 'x'.repeat(400), nested: { a: 1 } }, total: 1 })).seq);
+  o = await pull();
+  assert.deepEqual([o.papan.nama.length, o.papan.nested, o.total, o.text_edited_name], [160, null, 80000, 'Perangkai 1']);
+  await push(kasir, 'o-papan', { production_status: 'selesai' });
+  assert.match((await push(kasir, 'o-papan', { papan })).error, /hanya bisa diubah owner/);
+  assert.ok((await push(owner, 'o-papan', { papan })).seq);
+});
+
 test('v1.12 katalog publik /api/public/catalog: tanpa login, hanya produk daftar harga aktif & publik, tanpa HPP', async () => {
   const push = (c, id, patch) => json('POST', '/api/sync/push', { changes: [{ c, id, patch }] }, owner).then((r) => r.body.results[0]);
   const cat = { list: '2612', group: 'Round Bouquet · Cello', jenis: 'Round Bouquet', bahan: 'Cello', varian: 'Bunga', jumlah: 20, satuan: 'tangkai', wajib: [], opsional: [{ name: 'Edelweiss + Tile', price: 50000 }, { name: 'Edelweiss', price: 60000, kasir: true, cost: 12345 }], plastik: 5000, row: 5 };

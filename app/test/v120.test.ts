@@ -75,7 +75,7 @@ test('v1.20: sewa akrilik kampus = tarif kampus + antar-jemput 30.000; luar kamp
 test('v1.20: tarif kampus ikut template Excel, editor varian, dan parser "al maksum"', () => {
   const grid = templateGrid([biasa, stiker]).map((r) => r.map(String));
   const back = productsFromRows(parsePriceList(grid).rows, '2701').products;
-  assert.deepEqual(back.map((p) => [p.price, p.catalog.sewa_kampus, p.catalog.antar_kampus]), [[65000, 50000, 30000], [120000, 105000, 30000]]);
+  assert.deepEqual(back.map((p) => [p.price, p.catalog.sewa_kampus, p.catalog.antar_kampus]), [[65000, 50000, undefined], [120000, 105000, undefined]], 'v1.28: antar-jemput pindah ke setelan ongkir');
   const b = buildCatalogProduct({ ...draftOf(biasa), sewa_kampus: 55000, antar_kampus: 0 }, [biasa, stiker], biasa);
   assert.deepEqual([b.errors, b.product.catalog.sewa_kampus, b.product.catalog.antar_kampus], [[], 55000, 0]);
   assert.equal(priceItem(b.product.catalog, b.product.price, { sewa: { hari: 1, kampus: 'Unipal' } }).unit, 55000, 'antar-jemput Rp 0 dihormati');

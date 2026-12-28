@@ -1,10 +1,11 @@
 // Nilai bawaan pengaturan toko. Pengaturan lama yang belum punya kolom baru tetap berjalan dengan nilai ini.
 import { addonPrices } from './addons';
+import { TUJUAN_SEWA } from './catalog';
 import type { DeliveryCfg, EngageCfg, LoyaltyCfg, Outlet, Settings, SurveyQuestion } from './types';
 import { DEFAULT_REVIEW_BUDGET, DEFAULT_REVIEW_MIN_SPEND } from './review';
 
 export const DEFAULT_FLORISTS = ['Iin Ruslinda', 'Nazra', 'Fira', 'Mirna'];
-export const DEFAULT_DELIVERY: DeliveryCfg = { rate: 3000, min: 15000, round: 1000, max_km: 60 };
+export const DEFAULT_DELIVERY: DeliveryCfg = { rate: 3000, min: 15000, round: 1000, max_km: 60, tujuan: TUJUAN_SEWA };
 export const DEFAULT_LOYALTY: LoyaltyCfg = {
   enabled: true, earn_per: 10000, earn_points: 1, point_value: 100, min_redeem: 50, tier_silver: 1_000_000, tier_gold: 3_000_000,
 };

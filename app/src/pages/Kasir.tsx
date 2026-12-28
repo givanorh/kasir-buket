@@ -13,6 +13,8 @@ import { buildStruk, buildTiket } from '../lib/print/receipts';
 import { pickSurvey, storeCfg } from '../lib/settings';
 import { addonHigh, addonLines, addonOptions, defaultPlastikQty, EMPTY_PICK, inCheckout, inKatalog, type AddonPick } from '../lib/addons';
 import { AddonPicker } from '../components/AddonPicker';
+import { PapanIsian } from '../components/PapanIsian';
+import { isiPapan, isPapan, papanDari, UTUH_AWAL, type Papan } from '../lib/papan';
 import { CheckoutAddons } from '../components/CheckoutAddons';
 import { compositionSpec } from '../lib/composition';
 import { budgetLeft, monthKey, monthStartIso, reviewTiers, reviewUsage, tierOffer } from '../lib/review';
@@ -351,7 +353,7 @@ export default function Kasir() {
       {createPortal(side, document.body)}
       {satuan !== null && createPortal(<AddonPicker options={addonOps} initialQuery={satuan} onAdd={addSatuan} onCancel={() => setSatuan(null)} />, document.body)}
       {config && createPortal(
-          <Configurator key={`${config.group}-${config.productId || ''}-${config.editIdx ?? ''}`} card={config.group} items={configItems} owner={owner} thumbs={thumbs} uangToko={settings?.uang_toko !== false}
+          <Configurator key={`${config.group}-${config.productId || ''}-${config.editIdx ?? ''}`} card={config.group} items={configItems} owner={owner} thumbs={thumbs} uangToko={settings?.uang_toko !== false} tujuan={storeCfg(settings).delivery.tujuan}
             initial={editing && editProduct ? { product: editProduct, choice: editing.choice, qty: editing.qty, note: editing.note } : editProduct ? { product: editProduct } : undefined}
             onAdd={(it) => addConfigured(it, config.editIdx)} onCancel={() => setConfig(null)} />, document.body)}
       {!cart.length && !drawer && <div className="tag-wrap cs-tag">
@@ -590,7 +592,7 @@ function Checkout({ items, engage, onClose, onDone, onSaving }: { onSaving: (bus
   const outlet = outlets.find((o) => o.id === outletId);
   const [f, setF] = useState({
     name: '', phone: '', customerId: '' as string, fulfillment: 'sekarang' as Fulfillment, due: toLocalInput(new Date(Date.now() + 3 * 3600e3)),
-    recipient: '', recipientPhone: '', address: '', mapsInput: '', fee: 0, card: '', notes: '', disc: 0, florist: '', floristId: '',
+    recipient: '', recipientPhone: '', address: '', mapsInput: '', fee: 0, card: '', notes: '', papan: null as Partial<Papan> | null, disc: 0, florist: '', floristId: '',
     method: 'Tunai', payType: 'lunas' as 'lunas' | 'dp' | 'nanti', dp: 0, received: 0, usePoints: false, register: false,
     idType: '', idName: '',
   });
@@ -606,9 +608,10 @@ function Checkout({ items, engage, onClose, onDone, onSaving }: { onSaving: (bus
   const lainUrut = useMemo(() => [...(lain || [])].sort((a, b) => a.name.localeCompare(b.name)), [lain]);
   const extras = useMemo(() => addonLines(pick, prices, high, lainUrut), [pick, prices, high, lainUrut]);
   const allItems = useMemo(() => [...items, ...extras], [items, extras]);
-  // v1.12: sewa papan akrilik (jaminan identitas, batas kembali, ongkir pulang-pergi / gratis ke kampus)
+  // v1.12: sewa papan akrilik (jaminan identitas, batas kembali, ongkir pulang-pergi / tujuan tetap sudah di harga item)
   const kampus = rentalKampus(items);
   const hasRental = items.some((i) => i.choice?.sewa);
+  const papanItem = items.find((i) => isPapan(i.name)); // v1.28: ucapan papan diisi saat pembayaran, dicetak dari Print Ucapan
   const ready = f.fulfillment === 'sekarang';
   const [geo, setGeo] = useState<GeoState | null>(null);
   // v1.17: hasil yang tertahan pengaman (di luar radius / rute janggal); ongkir tidak diisi sampai kasir memutuskan
@@ -754,7 +757,7 @@ function Checkout({ items, engage, onClose, onDone, onSaving }: { onSaving: (bus
         items: allItems, outletId: outletId || undefined, orderDiscount: f.disc + engage.reviewDiscount + pointsDisc, extraFee: fee,
         customer: { id: cust?.id || null, name: f.name, phone: f.phone || cust?.phone || '', registerMember: f.register && !cust?.member }, fulfillment: f.fulfillment, dueAt: dueIso,
         recipientName: f.recipient, recipientPhone: f.recipientPhone, deliveryAddress: f.address,
-        cardMessage: f.card, notes: ready ? '' : f.notes, payMethod: f.method, payAmount, cashReceived: f.method === 'Tunai' && payAmount > 0 ? f.received : payAmount,
+        cardMessage: f.card, papan: papanItem && f.papan ? f.papan : undefined, notes: ready ? '' : f.notes, payMethod: f.method, payAmount, cashReceived: f.method === 'Tunai' && payAmount > 0 ? f.received : payAmount,
         // Ready = buket jadi, langsung diserahkan: tanpa perangkai
         florist: ready ? '' : f.florist, floristId: ready ? '' : f.floristId, manualDiscount: f.disc, reviewDiscount: engage.reviewDiscount, reviewTier: engage.reviewTier, survey: engage.survey,
         pointsRedeemed: redeem, pointsDiscount: pointsDisc, pointsEarned: earn,
@@ -943,6 +946,10 @@ function Checkout({ items, engage, onClose, onDone, onSaving }: { onSaving: (bus
               if ('kartu' in patch) touched.current.kartu = true;
               setP(patch);
             }} />
+          {papanItem && <details className="cash-choice" open data-testid="greeting-papan">
+            <summary>Ucapan papan{isiPapan(f.papan) && <Icon name="check" />}</summary>
+            <PapanIsian value={f.papan || {}} onChange={(x) => setF((y) => ({ ...y, papan: { ...UTUH_AWAL, papan: papanDari(papanItem.name), ...(y.papan || {}), ...x } }))} />
+          </details>}
           <details className="cash-choice" data-testid="greeting">
             <summary>Kartu ucapan{!ready && ' & catatan'}{(f.card || (!ready && f.notes)) && <Icon name="check" />}</summary>
             <Field label="Kartu ucapan"><textarea rows={2} value={f.card} onChange={(e) => { const v = e.target.value; setF({ ...f, card: v }); if (!touched.current.kartu && !kartuSatuan) setP({ kartu: !!v.trim() }); }} placeholder="Happy graduation, Rina!" data-testid="card" /></Field>

@@ -113,8 +113,8 @@ test('filter Kasir: Thumbelina = 8 SKU lintas grup; terlaris 30 hari lintas vers
   assert.deepEqual(top.map((x) => [x.product.id, x.qty]), [[a.id, 3], [b.id, 2]], 'Σ qty: A = 3 (versi lama), B = 1 + 1 (batal & > 30 hari tidak dihitung)');
 });
 
-test('kelompok Kasir 8 kartu (v1.25: lima bahan Hand Bouquet = satu kartu); pelapor galat mengirim pesan sama sekali per 60 detik', () => {
-  assert.equal(groupsOf(products).length, 8);
+test('kelompok Kasir 6 kartu (v1.25: lima bahan Hand Bouquet = satu kartu; v1.28: tiga Papan Ucapan = satu kartu); pelapor galat mengirim pesan sama sekali per 60 detik', () => {
+  assert.equal(groupsOf(products).length, 6);
   const k = errorKey('TypeError: x', 'at A\nat B\nat C');
   assert.equal(seenRecently(k, 1000), false);
   assert.equal(seenRecently(k, 30_000), true);

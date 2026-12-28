@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from '../lib/live';
 import { db } from '../lib/db';
+import { isiPapan, isPapan, ringkasPapan } from '../lib/papan';
 import { addDays, dayKey, fmtDate, fmtShort, fmtTime, rp } from '../lib/format';
 import { getDeviceConfig, setProductionStatus, type DeviceConfig } from '../lib/store';
 import { retryJob } from '../lib/print';
@@ -53,7 +54,7 @@ export default function Produksi() {
   const [cardFor, setCardFor] = useState<string | null>(null);
   const [returnFor, setReturnFor] = useState<string | null>(null);
   // v1.12: sewa papan akrilik yang belum dikembalikan (kasir/owner)
-  const rentals = useLiveQuery(async () => (money ? (await db.orders.filter((o) => !!o.rental && !o.rental.returned_at && !o.void && !o.deleted).toArray()).sort((a, b) => a.rental!.due_back.localeCompare(b.rental!.due_back)) : []), [money]) || [];
+  const rentals = useLiveQuery(async () => (money ? (await db.orders.filter((o) => !!o.rental && !o.rental.returned_at && !o.void && !o.deleted && !o.history_hidden).toArray()).sort((a, b) => a.rental!.due_back.localeCompare(b.rental!.due_back)) : []), [money]) || [];
   const returnOrder = useLiveQuery(() => (returnFor ? db.orders.get(returnFor) : undefined), [returnFor]);
   const [flor, setFlor] = useState('');
   const florists = useFlorists();
@@ -74,7 +75,7 @@ export default function Produksi() {
   // pesanan yang sudah diambil tetapi masih bersisa tagihan (data lama atau bayar nanti): tetap bisa dilunasi di sini
   const unpaidDone = useLiveQuery(async () => {
     if (!money) return [];
-    const os = (await db.orders.where('production_status').equals('selesai').toArray()).filter((o) => !o.void && !o.deleted);
+    const os = (await db.orders.where('production_status').equals('selesai').toArray()).filter((o) => !o.void && !o.deleted && !o.history_hidden);
     if (!os.length) return [];
     const paid = sumPaid(await db.payments.where('order_id').anyOf(os.map((o) => o.id)).toArray());
     return os.map((o) => ({ o, due: Math.max(0, o.total - (paid.get(o.id) || 0)) })).filter((x) => x.due > 0)
@@ -92,7 +93,7 @@ export default function Produksi() {
     const today = dayKey(new Date());
     const tomorrow = dayKey(addDays(new Date(), 1));
     return orders
-      .filter((o) => !o.void && !o.deleted)
+      .filter((o) => !o.void && !o.deleted && !o.history_hidden) // v1.28: yang dihapus owner dari Riwayat ikut keluar dari Produksi
       .filter((o) => !flor || (flor === '-' ? assigneeOf(o, florists) === null : (o.florist_id ? o.florist_id === flor : o.florist === flor || assigneeOf(o, florists) === flor)))
       .filter((o) => when === 'aktif' || dayKey(o.due_at || o.created_at!) === (when === 'hari' ? today : tomorrow))
       .sort((a, b) => (a.due_at || a.created_at || '').localeCompare(b.due_at || b.created_at || ''));
@@ -214,11 +215,13 @@ function Card({ o, col, me, florists, due, onOpen, onPay, onAssign, onEditText, 
         </div>
         {o.notes && <div className="bc-note"><b>Catatan:</b> {o.notes}</div>}
         {o.card_message && <div className="bc-note"><b>Kartu:</b> “{o.card_message}”</div>}
+        {isiPapan(o.papan) && <div className="bc-note"><b>Papan:</b> {ringkasPapan(o.papan!)}</div>}
         {recentlyEdited(o) && <div className="bc-edited" data-testid="teks-diubah">Diubah {fmtTime(o.text_edited_at)} oleh {o.text_edited_name || '-'}</div>}
         {money && due !== null && due > 0 && <div className="bc-pay"><Badge tone={due < o.total ? 'amber' : 'red'}>{due < o.total ? 'DP' : 'Belum bayar'}</Badge> sisa {rp(due)}</div>}
       </div>
       {canEditText(me, o) && <button className="btn ghost small bc-edit" onClick={onEditText} data-testid="btn-edit-teks">Edit kartu &amp; catatan</button>}
       {col.st === 'siap' && !!o.card_message?.trim() && <button className="btn small bc-edit" onClick={onPrintCard} data-testid="btn-print-ucapan"><Icon name="print" size={15} />Print ucapan</button>}
+      {(isiPapan(o.papan) || o.items.some((i) => isPapan(i.name))) && <a className="btn small bc-edit" href={`#/ucapan?o=${o.id}`} data-testid="btn-print-papan"><Icon name="print" size={15} />{isiPapan(o.papan) ? 'Print papan' : 'Isi ucapan papan'}</a>}
       {unassigned && canAssign && <button className="btn" onClick={onAssign} data-testid="btn-tunjuk">Tunjuk perangkai</button>}
       {needPay
         ? <button className="btn primary" onClick={onPay} data-testid="btn-bayar-pelunasan">Bayar pelunasan · {rp(due!)}</button>

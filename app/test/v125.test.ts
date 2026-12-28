@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { cardThumb, cascade, groupsOf, parsePriceList, pathOf, productsFromRows, type CatalogProduct } from '../src/lib/catalog';
+import { optionLabel, cardThumb, cascade, groupsOf, parsePriceList, pathOf, productsFromRows, type CatalogProduct } from '../src/lib/catalog';
 import { parseXlsxGrid } from '../src/lib/sheet';
 import { narrow, nextQuestion } from '../src/lib/parse-order';
 
@@ -15,7 +15,11 @@ const load = async () => {
 test('Hand Bouquet lima bahan menjadi satu kartu; jenis lain tidak berubah', async () => {
   const all = await load();
   const g = groupsOf(all);
-  assert.deepEqual(g.map((x) => x.group), ['Round Bouquet · Cello', 'Boneka Jumbo · Cello', 'Hand Bouquet', 'Selempang · Kain', 'Bingkai Foto · Fiber/Kayu', 'Papan Ucapan · Bloombox', 'Papan Ucapan · (Beli) Akrilik', 'Papan Ucapan · (Sewa) Acrylic']);
+  assert.deepEqual(g.map((x) => x.group), ['Round Bouquet · Cello', 'Boneka Jumbo · Cello', 'Hand Bouquet', 'Selempang · Kain', 'Bingkai Foto · Fiber/Kayu', 'Papan Ucapan'], 'v1.28: Papan Ucapan ikut satu kartu');
+  const papan = g[5];
+  assert.equal(papan.items.length, 12 + 4 + 2);
+  const s = cascade(papan.items, []).steps[0];
+  assert.deepEqual([s.title, ...s.options.map((o) => optionLabel(o.value, s.options))], ['Beli atau sewa', 'Bloombox', 'Beli papan akrilik', 'Sewa papan akrilik']);
   const hand = g[2];
   assert.equal(hand.items.length, 18 + 2 + 1 + 2 + 2);
   assert.equal(g.reduce((s, x) => s + x.items.length, 0), all.length, 'tidak ada SKU yang hilang');

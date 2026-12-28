@@ -1,4 +1,5 @@
 // Isi struk pelanggan (printer kasir, gaya struk minimarket) dan tiket produksi (printer ruang perangkai).
+import { isiPapan, ringkasPapan } from '../papan';
 import type { Line } from './escpos';
 import type { Order, Payment, Settings } from '../types';
 import { fmtDate, fmtTime, num } from '../format';
@@ -137,6 +138,11 @@ export function buildTiket(order: Order, st: Settings | undefined, opts: { copyL
     L.push({ t: 'hr' });
     L.push({ t: 'text', text: 'KARTU UCAPAN', bold: true });
     L.push({ t: 'text', text: `"${order.card_message}"` });
+  }
+  if (isiPapan(order.papan)) {
+    L.push({ t: 'hr' });
+    L.push({ t: 'text', text: 'UCAPAN PAPAN', bold: true });
+    L.push({ t: 'text', text: ringkasPapan(order.papan!).replace(/ · /g, ' / ') });
   }
   L.push({ t: 'hr' });
   if (order.customer_name || order.customer_phone) L.push({ t: 'text', text: `PEMESAN : ${[order.customer_name, order.customer_phone].filter(Boolean).join(' / ')}` });
