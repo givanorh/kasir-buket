@@ -13,7 +13,6 @@ import { Badge, Empty, Field, Modal, MoneyInput, Seg, TabPanel, toast } from '..
 import { Icon } from '../components/icons';
 import { DEFAULT_DRAWER_FLOAT, DEFAULT_PETTY_TARGET, DEFAULT_SURVEY, answerOf, storeCfg } from '../lib/settings';
 import { isSellable, rapikanTujuan, skuKey, tarifSewa, type CatalogProduct, type TujuanSewa } from '../lib/catalog';
-import { floristList } from '../lib/rules';
 import { DEFAULT_COSTS, bonusRule, bonusShare, monthsWorked, nameKey as firstName, pegawaiOf, tenureText } from '../lib/costs';
 import { REVIEW_ACCEPT_RATE, budgetLeft, budgetSuggestion, monthKey, monthStartIso, reviewTiers, reviewUsage, tierAmount } from '../lib/review';
 import { parseLocalInput } from '../lib/geo';
@@ -29,14 +28,14 @@ import { CardTemplatesTab } from '../components/CardPrint';
 export default function Pengaturan() {
   const s = useSession();
   const owner = s.user?.role === 'owner';
-  type Tab = 'perangkat' | 'printer' | 'reset' | 'toko' | 'promo' | 'perangkai' | 'survei' | 'pengguna' | 'email' | 'impor' | 'hapus' | 'kartu' | 'log';
+  type Tab = 'perangkat' | 'printer' | 'reset' | 'toko' | 'promo' | 'survei' | 'pengguna' | 'email' | 'impor' | 'hapus' | 'kartu' | 'log';
   const [tab, setTab] = useState<Tab>('perangkat');
   const tabs: { value: Tab; label: string }[] = [
     { value: 'perangkat', label: 'Perangkat' },
     { value: 'printer', label: 'Printer' },
     ...(!owner ? [{ value: 'reset', label: 'Reset Password' }] as { value: Tab; label: string }[] : []),
     ...(owner ? [
-      { value: 'toko', label: 'Toko & cabang' }, { value: 'promo', label: 'Promo, poin & ongkir' }, { value: 'perangkai', label: 'Perangkai' },
+      { value: 'toko', label: 'Toko & cabang' }, { value: 'promo', label: 'Promo, poin & ongkir' },
       { value: 'survei', label: 'Survei' }, { value: 'pengguna', label: 'Staff' }, { value: 'email', label: 'Reset Password' }, { value: 'impor', label: 'Impor Kasir Pintar' }, { value: 'hapus', label: 'Hapus transaksi' }, { value: 'kartu', label: 'Kartu ucapan' }, { value: 'log', label: 'Log server' },
     ] as { value: Tab; label: string }[] : []),
   ];
@@ -50,7 +49,6 @@ export default function Pengaturan() {
       {tab === 'toko' && owner && <StoreTab />}
       {tab === 'pengguna' && owner && <UsersTab />}
       {tab === 'promo' && owner && <PromoTab />}
-      {tab === 'perangkai' && owner && <FloristTab />}
       {tab === 'survei' && owner && <SurveyTab />}
       {tab === 'email' && owner && <EmailTab />}
       {tab === 'impor' && owner && <ImportTab />}
@@ -529,7 +527,7 @@ function PersonalModal({ u, start: start0, onClose, onSave }: { u: UserRow; star
         <Field label="No HP"><input value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} inputMode="tel" placeholder="08…" aria-label="No HP" /></Field>
         <Field label="Tanggal lahir"><input type="date" value={v.birth_date} onChange={(e) => setV({ ...v, birth_date: e.target.value })} aria-label="Tanggal lahir" /></Field>
         {u.role !== 'owner' && <StartField value={start} onChange={setStart} />}
-        <p className="muted small">{u.role === 'owner' ? 'Email owner menerima kode “Lupa kata sandi?” dan kalender event.' : 'Ketiganya dipakai sebagai verifikasi saat pengguna ini memakai menu Reset Password di Pengaturan akunnya; sandi baru dikirim ke email pribadi ini.'} Data hanya tersimpan di server, tidak dikirim ke perangkat lain.</p>
+        <p className="muted small">{u.role === 'owner' ? 'Email owner menerima kode “Lupa kata sandi?” dan kalender event.' : 'Ketiganya dipakai sebagai verifikasi saat pengguna ini memakai menu Reset Password di Pengaturan akunnya; sandi baru dikirim ke email pribadi ini. Bila ia perangkai, tugas rangkai juga dikirim ke email ini.'} Data hanya tersimpan di server, tidak dikirim ke perangkat lain.</p>
       </div>
     </Modal>
   );
@@ -690,6 +688,7 @@ function UsersTab() {
         <p className="muted small"><b>Lihat</b> menampilkan sandi yang diatur owner (saat membuat pengguna atau lewat tombol Sandi). Sandi yang diganti pengguna sendiri lewat “Lupa kata sandi?” tidak disimpan, jadi tidak bisa dilihat; atur ulang lewat Sandi bila perlu.</p>
         <p className="muted small">Peran: <b>Owner</b> semua menu (tidak bisa digabung); <b>Admin</b> kasir, riwayat, pelanggan, shift; <b>Perangkai</b> papan produksi, dan hanya perangkai yang ditunjuk yang bisa mengonfirmasi Antri → Dirangkai → Siap. Pegawai boleh punya dua peran (Admin + Perangkai). Satu pegawai = satu akun. Cabang menentukan stok dan laporan saat pengguna masuk.</p>
       </section>
+      <TaskMailCard florists={users.filter((u) => u.active && uRoles(u).includes('perangkai'))} onEdit={setPersonal} />
       {noAccount.length > 0 && (
         <section className="card" data-testid="pegawai-tanpa-akun">
           <h3>Pegawai belum punya akun · {noAccount.length}</h3>
@@ -717,7 +716,7 @@ function UsersTab() {
         <div className="formgrid">
           <Field label="Nama"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
           <Field label="Username"><input value={f.username} onChange={(e) => setF({ ...f, username: e.target.value.toLowerCase() })} autoCapitalize="none" autoComplete="off" name="kb-new-username" data-lpignore="true" /></Field>
-          <Field label="Email pribadi (untuk reset kata sandi)"><input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoCapitalize="none" autoComplete="off" /></Field>
+          <Field label="Email pribadi (tugas rangkai & reset kata sandi)"><input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoCapitalize="none" autoComplete="off" /></Field>
           <Field label="No HP"><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" autoComplete="off" placeholder="08…" /></Field>
           <Field label="Tanggal lahir"><input type="date" value={f.birth_date} onChange={(e) => setF({ ...f, birth_date: e.target.value })} /></Field>
           {!f.roles.owner && <StartField required value={f.start} onChange={(start) => setF({ ...f, start })} />}
@@ -1052,86 +1051,52 @@ function RouteKeyCard() {
 }
 
 interface NotifyJob { id: number; order_id: string; email: string; florist: string; label: string; kind: 'request' | 'cancel'; seq: number; status: 'pending' | 'sent' | 'failed' | 'expired'; attempts: number; last_error?: string | null; created_at: string; sent_at?: string | null }
-interface NotifyView { enabled: boolean; leadMinutes: number; contacts: { name: string; email: string }[]; smtp: { configured: boolean; from: string | null }; jobs: NotifyJob[] }
+interface NotifyView { enabled: boolean; leadMinutes: number; smtp: { configured: boolean; from: string | null }; jobs: NotifyJob[] }
 const JOB_STATUS: Record<NotifyJob['status'], [string, 'green' | 'amber' | 'red' | 'gray']> = { sent: ['Terkirim', 'green'], pending: ['Menunggu', 'amber'], failed: ['Gagal', 'red'], expired: ['Kedaluwarsa', 'gray'] };
 
-/** Daftar perangkai + email Google mereka untuk notifikasi Tugas di Google Calendar. */
-function FloristTab() {
-  const st = useLiveQuery(() => db.settings.get('toko'));
-  const staff = useLiveQuery(() => db.staff.toArray(), []);
-  // v1.10: perangkai = akun berperan Perangkai (tab Staff); nama lama dipakai bila belum ada akun perangkai
-  const fromStaff = !!staff && floristList(staff, []).length > 0;
+/** v1.29: bagian tab Staff (dulu tab Perangkai). Alamat tugas = email akun, diubah lewat tombol Data; tidak ada daftar email kedua. */
+function TaskMailCard({ florists, onEdit }: { florists: UserRow[]; onEdit: (u: UserRow) => void }) {
   const [nv, setNv] = useState<NotifyView | null>(null);
-  const [rows, setRows] = useState<{ name: string; email: string }[] | null>(null);
-  const [opt, setOpt] = useState({ enabled: true, leadMinutes: 60 });
+  const [opt, setOpt] = useState<{ enabled: boolean; leadMinutes: number } | null>(null);
   const [busy, setBusy] = useState('');
-  const load = () => api<NotifyView>('/api/notify').then(setNv).catch((e) => toast(e.message, 'err'));
-  useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, []);
   useEffect(() => {
-    if (!st || !nv || !staff || rows) return;
-    const n0 = (n: string) => n.trim().toLowerCase();
-    const email = (n: string) => (nv.contacts.find((c) => n0(c.name) === n0(n)) || nv.contacts.find((c) => n0(c.name).split(/\s+/)[0] === n0(n).split(/\s+/)[0]))?.email || '';
-    setRows(floristList(staff, storeCfg(st).florists).map((f) => ({ name: f.name, email: email(f.name) })));
-    setOpt({ enabled: nv.enabled, leadMinutes: nv.leadMinutes });
-  }, [st, nv, staff]); // eslint-disable-line
-  if (!rows || !nv) return null;
-  const setRow = (i: number, p: Partial<{ name: string; email: string }>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
-  async function saveAll() {
+    const load = () => api<NotifyView>('/api/notify').then((v) => { setNv(v); setOpt((o) => o || { enabled: v.enabled, leadMinutes: v.leadMinutes }); }).catch((e) => toast(e.message, 'err'));
+    load();
+    const t = setInterval(load, 10000);
+    return () => clearInterval(t);
+  }, []);
+  if (!nv || !opt) return null;
+  async function saveOpt() {
     setBusy('save');
-    try {
-      const clean = rows!.map((r) => ({ name: r.name.trim(), email: r.email.trim() })).filter((r) => r.name);
-      setNv(await api<NotifyView>('/api/notify', { body: { ...opt, contacts: clean } }));
-      if (!fromStaff) await save<Settings>('settings', 'toko', { florists: clean.map((r) => r.name) });
-      setRows(clean);
-      toast('Perangkai & notifikasi disimpan');
-    } catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(''); }
+    try { setNv(await api<NotifyView>('/api/notify', { body: opt! })); toast('Pengaturan email tugas disimpan'); }
+    catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(''); }
   }
   async function test(name: string, cancel: boolean) {
     setBusy(name);
-    try { const r = await api<{ email: string }>('/api/notify/test', { body: { name, cancel }, timeout: 40000 }); toast(cancel ? `Pembatalan Tugas uji dikirim ke ${r.email}` : `Tugas uji dikirim ke ${r.email}. Cek Google Calendar besok 09.00.`); }
+    try { const r = await api<{ email: string }>('/api/notify/test', { body: { name, cancel }, timeout: 40000 }); toast(cancel ? `Pembatalan tugas uji dikirim ke ${r.email}` : `Tugas uji dikirim ke ${r.email}. Cek Google Calendar besok 09.00.`); }
     catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(''); }
   }
-  const saved = (n: string) => nv.contacts.some((c) => c.name.trim().toLowerCase() === n.trim().toLowerCase());
   return (
-    <div className="stack">
-      <div className="split even">
-        <section className="card">
-          <h3>Daftar perangkai</h3>
-          <div className="flist">
-            <div className="fhead"><span>Nama</span><span>Gmail perangkai</span><span /></div>
-            {rows.map((r, i) => (
-              <div key={i} className="frow" data-testid="florist-row">
-                <input value={r.name} readOnly={fromStaff} onChange={(e) => setRow(i, { name: e.target.value })} aria-label={`Nama perangkai ${i + 1}`} />
-                <input type="email" value={r.email} onChange={(e) => setRow(i, { email: e.target.value.trim() })} placeholder="nama@gmail.com" autoCapitalize="none" aria-label={`Email ${r.name || 'perangkai'}`} />
-                <div className="uact">
-                  <button className="btn small ghost" disabled={!!busy || !saved(r.name) || !nv.smtp.configured} onClick={() => test(r.name, false)} title="Kirim Tugas uji">Uji</button>
-                  <button className="btn small ghost" disabled={!!busy || !saved(r.name) || !nv.smtp.configured} onClick={() => test(r.name, true)} title="Batalkan Tugas uji">Batalkan uji</button>
-                  {!fromStaff && <button className="icon-btn" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={`Hapus ${r.name}`}><Icon name="close" size={18} /></button>}
-                </div>
-              </div>
-            ))}
-          </div>
-          {fromStaff
-            ? <p className="muted small">Daftar diambil dari akun berperan Perangkai di tab <b>Staff</b> (tambah/ubah peran di sana). Email di sini hanya untuk notifikasi Tugas & Google Calendar, tersimpan di server.</p>
-            : <><button className="btn small" onClick={() => setRows([...rows, { name: '', email: '' }])}><Icon name="plus" size={16} />Perangkai</button>
-              <p className="muted small">Belum ada akun berperan Perangkai. Buat akun di tab <b>Staff</b> agar penunjukan terkunci ke akun perangkai. Email hanya tersimpan di server, tidak ikut ke HP kasir.</p></>}
-        </section>
-        <section className="card">
-          <h3>Notifikasi tugas & Google Calendar</h3>
-          <label className="check"><input type="checkbox" checked={opt.enabled} onChange={(e) => setOpt({ ...opt, enabled: e.target.checked })} data-testid="notif-aktif" />Kirim otomatis saat perangkai ditunjuk</label>
-          <Field label="Durasi rangkai di kalender (menit sebelum jadwal ambil/antar)"><input type="number" min={15} max={1440} step={15} value={opt.leadMinutes} onChange={(e) => setOpt({ ...opt, leadMinutes: Number(e.target.value) })} aria-label="Durasi rangkai" /></Field>
-          <dl className="dl">
-            <dt>Pengirim</dt><dd>{nv.smtp.configured ? nv.smtp.from : <span className="red">Belum diatur. Isi di tab Reset Password.</span>}</dd>
-            <dt>Ditunjuk</dt><dd>Email + Tugas di Google Calendar perangkai (±15 detik setelah tersimpan).</dd>
-            <dt>Jadwal/isi berubah</dt><dd>Tugas diperbarui.</dd>
-            <dt>Dipindah / batal</dt><dd>Tugas dibatalkan, acara hilang dari kalender perangkai.</dd>
-          </dl>
-          <div className="note warn small">Sekali per perangkai: simpan alamat {nv.smtp.from || 'email toko'} di Kontak Google mereka, atau di Google Calendar › Setelan › Setelan acara › “Tambahkan undangan ke kalender saya” pilih “Dari semua orang”. Tanpa ini Google bisa menahan Tugas dari pengirim yang belum dikenal. Pakai tombol Uji lalu Batalkan uji untuk memastikan.</div>
-        </section>
-      </div>
-      <button className="btn primary big" onClick={saveAll} disabled={busy === 'save'} data-testid="simpan-perangkai">Simpan perangkai & notifikasi</button>
-      <section className="card">
-        <h3>Riwayat notifikasi</h3>
+    <section className="card" data-testid="email-tugas">
+      <h3>Email tugas perangkai</h3>
+      <p className="muted small">Perangkai yang ditunjuk menerima email dan acara Google Calendar di email akunnya (± 15 detik). Jadwal berubah: acara diperbarui. Dipindah atau batal: acara dihapus.</p>
+      {florists.map((u) => (
+        <div key={u.id} className="row" data-testid="email-perangkai">
+          <span><b>{u.name}</b><span className="muted small"> · {u.email || <span className="red">email belum diisi, tidak dikirimi tugas</span>}</span></span>
+          <span className="uact">
+            <button className="btn small ghost" onClick={() => onEdit(u)}>{u.email ? 'Ubah' : 'Isi email'}</button>
+            <button className="btn small ghost" disabled={!!busy || !u.email || !nv.smtp.configured} onClick={() => test(u.name, false)} title="Kirim tugas uji">Uji</button>
+            <button className="btn small ghost" disabled={!!busy || !u.email || !nv.smtp.configured} onClick={() => test(u.name, true)} title="Batalkan tugas uji">Batalkan uji</button>
+          </span>
+        </div>
+      ))}
+      {!florists.length && <p className="muted small">Belum ada akun berperan Perangkai.</p>}
+      <label className="check"><input type="checkbox" checked={opt.enabled} onChange={(e) => setOpt({ ...opt, enabled: e.target.checked })} data-testid="notif-aktif" />Kirim otomatis saat perangkai ditunjuk</label>
+      <Field label="Durasi rangkai di kalender (menit sebelum jadwal ambil/antar)"><input type="number" min={15} max={1440} step={15} value={opt.leadMinutes} onChange={(e) => setOpt({ ...opt, leadMinutes: Number(e.target.value) })} aria-label="Durasi rangkai" style={{ maxWidth: 160 }} /></Field>
+      <button className="btn primary" style={{ alignSelf: 'flex-start' }} onClick={saveOpt} disabled={busy === 'save'} data-testid="simpan-email-tugas">Simpan</button>
+      <div className="note warn small">Pengirim: {nv.smtp.from || <b>belum diatur, isi di tab Reset Password</b>}. Sekali per perangkai: simpan alamat pengirim itu di Kontak Google mereka, atau di Google Calendar › Setelan › Setelan acara › “Tambahkan undangan ke kalender saya” pilih “Dari semua orang”. Tanpa ini Google bisa menahan acaranya.</div>
+      <details>
+        <summary data-testid="notif-riwayat">Riwayat kirim ({nv.jobs.length} terakhir)</summary>
         <div className="table flat" style={{ ['--cols' as string]: '130px 90px minmax(0,1fr) 130px 110px', ['--cols-sm' as string]: '70px minmax(0,1fr) auto' }}>
           <div className="thead"><div className="hide-sm">Waktu</div><div>Pesanan</div><div>Perangkai</div><div className="hide-sm">Jenis</div><div>Status</div></div>
           {nv.jobs.map((j) => (
@@ -1143,10 +1108,10 @@ function FloristTab() {
               <div><Badge tone={JOB_STATUS[j.status][1]}>{JOB_STATUS[j.status][0]}</Badge></div>
             </div>
           ))}
-          {!nv.jobs.length && <Empty>Belum ada notifikasi.</Empty>}
+          {!nv.jobs.length && <Empty>Belum ada email tugas.</Empty>}
         </div>
-      </section>
-    </div>
+      </details>
+    </section>
   );
 }
 

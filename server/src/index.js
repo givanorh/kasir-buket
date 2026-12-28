@@ -25,7 +25,7 @@ import { createEventSync, KINDS as EV_KINDS } from './evsync.js';
 import { createLogger } from './log.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '1.28.2';
+export const VERSION = '1.29.0';
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const ROLES = ['owner', 'kasir', 'perangkai'];
@@ -388,8 +388,12 @@ export function createServer(opts = {}) {
   }
   const notifier = createNotifier({
     store, sendMail: (cfg, msg) => sendMailFn(cfg, msg), smtpConfig: emailConfig, storeInfo, log: (msg) => log.warn('notifikasi', msg),
+    accounts: () => q.listUsers.all().filter((u) => u.active && rolesOf(u).includes('perangkai')),
     now: opts.now, delayMs: opts.notifyDelayMs ?? Number(process.env.NOTIFY_DELAY_MS ?? 15000),
   });
+
+  /** Akun perangkai atau emailnya berubah: undangan yang berjalan ikut pindah alamat. Aman diulang (keadaan di cal_events). */
+  const notifyReconcileAll = () => { try { notifier.reconcileAll(); } catch (e) { log.error('notifikasi', 'Penyesuaian tugas perangkai gagal', e.stack || e.message); } };
 
   const evsync = createEventSync({ store, smtpConfig: emailConfig, storeName, now: opts.now });
   const evReconcileAll = () => { try { evsync.reconcileAll(); } catch (e) { log.error('kalender', 'Sinkron kalender event gagal', e.stack || e.message); } };
@@ -429,7 +433,7 @@ export function createServer(opts = {}) {
       const smtp = emailConfig();
       return {
         enabled: c.enabled, leadMinutes: c.leadMinutes,
-        contacts: Object.entries(c.contacts).map(([name, email]) => ({ name, email })),
+        contacts: notifier.contacts(),
         smtp: { configured: !!smtp?.host, from: smtp?.from || null },
         jobs: notifier.recent(30),
       };
@@ -438,7 +442,7 @@ export function createServer(opts = {}) {
     if (method === 'POST' && parts[2] === 'test') return notifier.test(String(body.name || ''), !!body.cancel).catch((e) => { throw new HttpError(e.status || 502, e.status ? e.message : `Gagal mengirim: ${e.message}`); });
     if (method === 'POST') {
       const cur = notifier.config();
-      const contacts = {};
+      const contacts = Array.isArray(body.contacts) ? {} : cur.contacts; // hanya nama lama tanpa akun; email akun diubah lewat /api/users
       for (const c of Array.isArray(body.contacts) ? body.contacts : []) {
         const name = String(c?.name || '').trim();
         if (!name) continue;
@@ -451,7 +455,7 @@ export function createServer(opts = {}) {
         leadMinutes: Number.isFinite(lead) ? Math.min(24 * 60, Math.max(15, Math.round(lead))) : 60,
         contacts,
       });
-      notifier.reconcileAll();
+      notifyReconcileAll();
       return view();
     }
     throw new HttpError(405, 'Metode tidak didukung');
@@ -990,6 +994,7 @@ export function createServer(opts = {}) {
       });
       broadcast();
       if (role === 'owner') evReconcileAll();
+      if (pr.roles.includes('perangkai')) notifyReconcileAll();
       return { ok: true, id, username: uname, roles: pr.roles, ...(gen ? { password } : {}) };
     }
     if (method === 'PATCH' && parts[2]) {
@@ -1023,6 +1028,7 @@ export function createServer(opts = {}) {
       });
       broadcast();
       if (target.role === 'owner' || body.role === 'owner' || body.roles?.includes?.('owner')) evReconcileAll(); // email owner = penerima kalender event
+      if (rolesOf(target).includes('perangkai') || body.roles?.includes?.('perangkai') || body.role === 'perangkai') notifyReconcileAll();
       return { ok: true };
     }
     throw new HttpError(405, 'Metode tidak didukung');
@@ -1172,6 +1178,7 @@ export function createServer(opts = {}) {
     const msg = `event: seq\ndata: ${JSON.stringify({ seq: store.state.seq, beat: true })}\n\n`;
     for (const r of sseClients) r.write(msg);
   }, Number(process.env.SSE_BEAT_MS || 25000));
+  if (!opts.noNotifyTimer) notifyReconcileAll(); // sesudah pembaruan server: alamat lama di undangan yang berjalan diganti
   const notifyTimer = opts.noNotifyTimer ? null : setInterval(() => {
     try { evsync.remind(); } catch (e) { log.error('kalender', 'Pengingat kalender gagal', e.stack || e.message); }
     notifier.tick().catch((e) => log.error('notifikasi', 'Putaran notifikasi gagal', e.stack || e.message));

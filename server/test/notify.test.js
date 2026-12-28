@@ -292,3 +292,35 @@ test('belanja bahan & kalender event: hanya owner yang boleh menulis', async () 
   assert.ok((await push([{ c: 'events', id: 'ev-test', patch: { date: '2026-11-25', name: 'Hari Guru', kind: 'momen' } }])).body.results[0].seq);
   assert.match((await push([{ c: 'events', id: 'ev-test', patch: { name: 'x' } }], kasir)).body.results[0].error, /izin/);
 });
+
+test('v1.29: email tugas = email akun perangkai; kontak lama kalah, ganti email akun memindahkan undangan yang berjalan', async () => {
+  const ke = (n) => mails.slice(n).map((m) => [m.calendar.method, m.to]).sort();
+  const besok = { due_at: new Date(clock + 24 * 3600e3).toISOString() };
+  await json('POST', '/api/notify', { contacts: [{ name: 'Iin Ruslinda', email: 'uji-lama@gmail.com' }, { name: 'Nazra', email: 'nazra@gmail.com' }] }, owner);
+  while (await notifier.tick());
+  await push([order('ord-iin', { florist: 'Iin', ...besok }), order('ord-siap', { florist: 'Iin', production_status: 'siap', ...besok })]);
+  let n = mails.length;
+  await notifier.tick();
+  assert.deepEqual(ke(n), [['REQUEST', 'uji-lama@gmail.com']], 'belum ada akun: daftar kontak lama; yang sudah siap tidak diberi tugas baru');
+  // kasus toko 28 Des 2026: email diganti di tab Staff, tetapi tugas tetap ke alamat uji
+  n = mails.length;
+  assert.equal((await json('POST', '/api/users', { name: 'Iin', username: 'iin', password: 'iin12345', role: 'perangkai', email: 'Iin@Gmail.com' }, owner)).status, 200);
+  while (await notifier.tick());
+  assert.deepEqual(ke(n), [['CANCEL', 'uji-lama@gmail.com'], ['REQUEST', 'iin@gmail.com']]);
+  const v = (await json('GET', '/api/notify', null, owner)).body.contacts;
+  assert.deepEqual(v, [{ name: 'Iin', email: 'iin@gmail.com' }, { name: 'Nazra', email: 'nazra@gmail.com' }], 'layar menampilkan alamat yang benar-benar dipakai');
+  const id = (await json('GET', '/api/users', null, owner)).body.users.find((u) => u.username === 'iin').id;
+  n = mails.length;
+  await json('PATCH', `/api/users/${id}`, { email: 'iin.baru@gmail.com' }, owner);
+  while (await notifier.tick());
+  assert.deepEqual(ke(n), [['CANCEL', 'iin@gmail.com'], ['REQUEST', 'iin.baru@gmail.com']]);
+  // ditunjuk lewat id akun; akun nonaktif atau tanpa email tidak dikirimi, dan tidak jatuh ke kontak lama
+  n = mails.length;
+  await push([order('ord-id', { florist: 'Iin', florist_id: id, ...besok })]);
+  await notifier.tick();
+  assert.deepEqual(ke(n), [['REQUEST', 'iin.baru@gmail.com']]);
+  n = mails.length;
+  await json('PATCH', `/api/users/${id}`, { email: '' }, owner);
+  while (await notifier.tick());
+  assert.deepEqual(ke(n), [['CANCEL', 'iin.baru@gmail.com'], ['CANCEL', 'iin.baru@gmail.com']]);
+});

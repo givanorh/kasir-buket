@@ -12,6 +12,7 @@ import { assigneeOf, canEditText, canSetStatus, needsFlorist, recentlyEdited, ro
 import { useFlorists } from '../lib/staff';
 import type { SessionUser } from '../lib/session';
 import { CancelRequests } from '../components/Alerts';
+import { BebanPerangkai } from '../components/BebanPerangkai';
 import { CardPrintModal } from '../components/CardPrint';
 import { useSession } from '../lib/session';
 import type { Order, Payment, ProductionStatus } from '../lib/types';
@@ -105,6 +106,7 @@ export default function Produksi() {
   return (
     <div className="page">
       {isOwner && <CancelRequests onOpen={setOpen} />}
+      {isOwner && <BebanPerangkai florists={florists} />}
       <div className="toolbar">
         <Seg value={when} onChange={setWhen} options={[{ value: 'aktif', label: 'Semua aktif' }, { value: 'hari', label: 'Hari ini' }, { value: 'besok', label: 'Besok' }]} />
         <div className="chips small" data-testid="florist-filter">

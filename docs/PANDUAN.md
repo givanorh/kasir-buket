@@ -150,7 +150,7 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
    - Jarak = rute jalan kendaraan (profil mobil) dari OpenRouteService. Bila kunci belum ada atau kuota habis, server memakai OSRM sebagai cadangan.
    - Bila keduanya gagal, aplikasi meminta kasir mengisi km manual (lihat jarak rute di Google Maps). Tidak ada lagi perkiraan garis lurus.
    - Rumus: ongkir = maks(Rp 15.000, km × Rp 3.000), km dibulatkan ke atas 0,1 km, rupiah dibulatkan ke atas Rp 1.000. Contoh 7,38 km → 7,4 km × 3.000 = 22.200 → Rp 23.000.
-4. **Perangkai & notifikasi** (owner, Pengaturan › Perangkai): isi nama dan Gmail tiap perangkai › Simpan.
+4. **Email tugas perangkai** (owner, Pengaturan › Staff): isi email tiap perangkai lewat tombol **Data**. Alamat itu satu-satunya yang dipakai, untuk tugas rangkai dan reset sandi (v1.29).
    - Saat perangkai ditunjuk (di kasir atau di detail pesanan), server mengirim email berisi Tugas kalender ±15 detik kemudian. Acara muncul di Google Calendar perangkai, berakhir pada jadwal ambil/antar dan dimulai sesuai "durasi rangkai" (bawaan 60 menit).
    - Jadwal, item, catatan, atau kartu ucapan berubah: Tugas diperbarui. Perangkai diganti: Tugas lama dibatalkan dan perangkai baru menerima Tugas. Pesanan dibatalkan: Tugas dibatalkan dan acara hilang dari kalendernya.
    - Syarat: Akun GMAIL Toko sudah diatur (Pengaturan › Reset Password). Sekali per perangkai: simpan alamat Gmail toko di Kontak Google perangkai, atau di Google Calendar › Setelan › Setelan acara › "Tambahkan undangan ke kalender saya" pilih "Dari semua orang". Pastikan dengan tombol **Uji** lalu **Batalkan uji**.
@@ -278,7 +278,7 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
    - Kartu **Pegawai belum punya akun** mengambil nama dari daftar gaji (Laporan › Perhitungan HPP › Gaji & biaya), dicocokkan dengan nama depan akun yang sudah ada. Peran awal mengikuti daftar gaji (perangkai → Perangkai, admin → Admin) dan bisa diubah sebelum dibuat.
    - **Buat akun untuk N pegawai**: username = nama depan (huruf kecil; kembar diberi angka, mis. iin2), sandi awal 10 karakter dibuat acak oleh server. Buka lewat tombol **Lihat** untuk diberikan ke pegawai; pegawai bisa menggantinya lewat Reset Password atau owner lewat tombol Sandi.
    - Peran tiap akun diubah dengan tombol Admin/Perangkai di barisnya; akun yang sedang masuk ikut berubah saat sinkron, tanpa masuk ulang.
-3. **Daftar perangkai** di checkout, detail pesanan, filter Produksi, dan tab Perangkai = akun aktif berperan Perangkai. Daftar nama lama di tab Perangkai hanya dipakai bila belum ada satu pun akun perangkai. Email notifikasi Tugas tetap diatur di tab Perangkai; nama akun ("Iin") dan nama lama ("Iin Ruslinda") dicocokkan lewat nama depan.
+3. **Daftar perangkai** di checkout, detail pesanan, dan filter Produksi = akun aktif berperan Perangkai. Sejak v1.29 tab Perangkai dilebur ke tab Staff dan email tugas = email akun.
 4. **Hanya perangkai yang ditunjuk** yang bisa menekan **Mulai rangkai** dan **Selesai dirangkai** (juga status Antri/Dirangkai/Siap di detail). Admin, owner, dan perangkai lain melihat tombol abu-abu. Aturan ini juga diperiksa server, jadi tidak bisa dilewati dari perangkat lain. Siap → Sudah diambil tetap dikonfirmasi Admin/owner setelah lunas.
 5. **Belum ditunjuk**: bila kasir/owner memilih "Belum ditunjuk" saat checkout, muncul peringatan di formulir, dan kartu pesanan di kolom Antri diberi label merah **Perangkai belum ditunjuk** dengan tombol **Tunjuk perangkai** (hanya Admin/owner). Perangkai tidak bisa menunjuk dirinya sendiri.
 6. Pesanan lama yang perangkainya tercatat sebagai nama (tanpa akun) dicocokkan ke akun lewat nama depan; bila tidak ada akun yang cocok, akun berperan Perangkai mana pun bisa memprosesnya.
@@ -525,6 +525,18 @@ Setelah itu tombol Print mengirim tugas langsung tanpa dialog. Bila printer tida
 
 ### Transaksi yang dihapus dari Riwayat
 Transaksi itu ikut hilang dari Produksi, peringatan, dan antrean tiket di semua perangkat. Nilainya tetap dihitung di Laporan. Bila penjualannya memang batal, pakai **Batalkan transaksi**.
+
+## 8zf. Fitur Versi 1.29 (Beban perangkai khusus owner, email tugas)
+- Di atas papan **Produksi** tampil tabel **Beban perangkai**: jumlah buket tiap perangkai untuk hari ini, minggu ini (Senin sampai Minggu), dan tahun ini. Akun kasir dan perangkai tidak melihatnya.
+- Yang dihitung adalah buket menurut **jadwal ambil/antar**. Plastik, kartu ucapan, dan add-on lain tidak dihitung.
+- Angka **belum** = buket yang masih Antri atau Dirangkai. Kolom **Belum ditunjuk** muncul bila ada pesanan tanpa perangkai. Kolom **Semua** = jumlah semua kolom.
+- Pesanan Ready tidak ikut karena tidak mencatat perangkai. Pesanan batal dan yang dihapus dari Riwayat juga tidak ikut.
+- Ketuk judulnya untuk menutup atau membuka. Pilihan itu diingat di perangkat tersebut.
+
+### Tab Perangkai dilebur ke Staff
+- Pengaturan › **Staff** › **Email tugas perangkai** berisi alamat tiap perangkai, tombol Uji, sakelar kirim otomatis, durasi, dan riwayat kirim.
+- Email tugas selalu dikirim ke **email akun**. Sebelumnya ada daftar kedua di tab Perangkai, sehingga email yang diganti di Staff tidak berpengaruh.
+- Begitu email akun diganti, undangan yang masih berjalan dibatalkan di alamat lama dan dikirim ke alamat baru. Pesanan yang sudah Siap tidak dikirim sebagai tugas baru.
 
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.

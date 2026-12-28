@@ -429,6 +429,15 @@ try {
   const cardB = (no) => B.locator('[data-testid=prod-card]', { hasText: no.split('-').pop() });
   await A.goto(BASE + '/#/produksi');
   await cardA(no1).getByTestId('act-dirangkai').waitFor();
+  // v1.29: rekap beban perangkai hanya untuk owner; jumlah kolom = Semua, dan "belum" turun begitu perangkai menyelesaikan rangkaian
+  const sel = async (p, i) => { const td = A.getByTestId('beban-' + p).locator('td').nth(i); return [Number(await td.locator('b').textContent()), (await td.locator('span').count()) ? parseInt(await td.locator('span').textContent(), 10) : 0]; };
+  const kolom = await A.getByTestId('beban').locator('thead th').allTextContents();
+  const rekap = async (p) => Promise.all(kolom.map((_, i) => sel(p, i)));
+  await A.getByTestId('beban-tahun').waitFor();
+  const awalB = await rekap('tahun');
+  for (const p of ['hari', 'minggu', 'tahun']) { const r = await rekap(p), n = r.length - 1; for (const k of [0, 1]) if (r.slice(0, n).reduce((s, x) => s + x[k], 0) !== r[n][k]) assert(false, `v1.29: jumlah kolom ${p} tidak sama dengan Semua ${JSON.stringify(r)}`); }
+  assert(awalB.at(-1)[0] > 0 && (await B.getByTestId('beban').count()) === 0, `v1.29: owner melihat beban tiap perangkai (${kolom.map((k, i) => `${k} ${awalB[i].join('/')}`).join(', ')}), akun perangkai tidak`);
+  await A.screenshot({ path: path.join(SHOTS, '40-beban-perangkai.png') });
   await cardB(no1).getByTestId('act-dirangkai').click();
   await cardB(no1).getByTestId('act-siap').waitFor({ timeout: 15000 });
   assert(await cardB(no1).getByTestId('act-siap').isDisabled() && (await cardB(no1).getByTestId('btn-bayar-pelunasan').count()) === 0, 'perangkai: status Siap, tombol "Sudah diambil" abu-abu dan tanpa tombol bayar');
@@ -436,6 +445,8 @@ try {
   await B.screenshot({ path: path.join(SHOTS, '21-perangkai-siap-abu.png') });
   // pelunasan: pesanan Siap + DP → tombol "Bayar pelunasan" (bukan "Sudah diambil")
   await cardA(no1).getByTestId('btn-bayar-pelunasan').waitFor({ timeout: 15000 });
+  const akhirB = await rekap('tahun');
+  assert(akhirB.at(-1)[0] === awalB.at(-1)[0] && akhirB.at(-1)[1] === awalB.at(-1)[1] - 3, `v1.29: 3 buket selesai dirangkai → jumlah tetap ${akhirB.at(-1)[0]}, belum selesai ${awalB.at(-1)[1]} → ${akhirB.at(-1)[1]}`);
   assert((await cardA(no1).getByTestId('act-siap').count()) === 0, 'kasir: pesanan Siap yang masih DP menampilkan "Bayar pelunasan", bukan "Sudah diambil"');
   await cardA(no1).getByTestId('btn-bayar-pelunasan').click();
   await A.getByTestId('pelunasan').waitFor();
@@ -872,6 +883,8 @@ try {
   assert(nm.earned === 0 && nm.phone === phone.customer, `pelanggan bukan member bertransaksi (${noNm}): poin 0, HP pelanggan uji tercatat`);
   assert(nm.st === 'selesai' && !nm.florist, `transaksi Ready lunas (${noNm}): langsung Selesai, tanpa perangkai, tidak masuk antrean produksi`);
   await D.goto(BASE + '/#/produksi');
+  await D.getByTestId('florist-filter').waitFor();
+  assert((await D.getByTestId('beban').count()) === 0, 'v1.29: akun kasir tidak melihat rekap beban perangkai');
   const cardD = D.locator('[data-testid=prod-card]', { hasText: no2.split('-').pop() });
   await cardD.getByTestId('act-antri').waitFor({ timeout: 15000 });
   assert(await cardD.getByTestId('act-antri').isDisabled(), 'akun kasir (Admin): tombol "Mulai rangkai" abu-abu');
@@ -955,20 +968,24 @@ try {
   await ctxD.close();
 
   // ---------- notifikasi perangkai + undangan Google Calendar ----------
-  // pesanan 1 sudah selesai (v1.28.2); owner mengembalikannya ke Siap supaya undangan & pembatalannya bisa diuji
+  // pesanan 1 sudah selesai (v1.28.2); owner mengembalikannya ke Antri supaya undangan & pembatalannya bisa diuji
   const id1 = (await call('GET', '/api/sync/pull?since=0&limit=5000')).changes.find((r) => r.c === 'orders' && r.data.no === no1).id;
-  await call('POST', '/api/sync/push', { changes: [{ c: 'orders', id: id1, patch: { production_status: 'siap' } }] });
+  await call('POST', '/api/sync/push', { changes: [{ c: 'orders', id: id1, patch: { production_status: 'antri' } }] });
   await A.goto(BASE + '/#/pengaturan');
-  await A.getByRole('radio', { name: 'Perangkai', exact: true }).click();
-  await A.getByLabel('Email Nazra').fill('florist@example.invalid');
-  await A.getByTestId('simpan-perangkai').click();
+  assert((await A.getByRole('radio', { name: 'Perangkai', exact: true }).count()) === 0, 'v1.29: tab Perangkai dilebur ke tab Staff');
+  await A.getByRole('radio', { name: 'Staff' }).click();
+  await A.getByTestId('email-perangkai').filter({ hasText: 'Nazra' }).getByRole('button', { name: /Isi email|Ubah/ }).click();
+  await A.getByRole('dialog', { name: 'Data pribadi Nazra' }).getByLabel('Email pribadi').fill('florist@example.invalid');
+  await A.getByTestId('simpan-data-pribadi').click();
+  await A.getByTestId('email-perangkai').filter({ hasText: 'florist@example.invalid' }).waitFor();
   const mailTo = (to, method) => mails.some((m) => m.includes(`To: <${to}>`) && m.includes(`method=${method}`));
   for (let i = 0; i < 40 && !mailTo('florist@example.invalid', 'REQUEST'); i++) await A.waitForTimeout(250);
-  assert(mailTo('florist@example.invalid', 'REQUEST'), `email Nazra disimpan → undangan kalender pesanan ${no1} terkirim otomatis`);
+  assert(mailTo('florist@example.invalid', 'REQUEST'), `v1.29: email akun Nazra diisi di tab Staff → undangan kalender pesanan ${no1} terkirim otomatis`);
   const inv = mails.find((m) => m.includes('To: <florist@example.invalid>') && m.includes('method=REQUEST'));
   const icsB64 = inv.split('method=REQUEST')[1].split('\n\n')[1].split('--')[0].replace(/\s/g, '');
   const icsTxt = Buffer.from(icsB64, 'base64').toString();
   assert(/BEGIN:VEVENT/.test(icsTxt) && /SUMMARY:Rangkai #KK001/.test(icsTxt) && !/Rp/.test(icsTxt), 'isi undangan: VEVENT "Rangkai #KK001", tanpa harga');
+  await A.getByTestId('notif-riwayat').click();
   await A.getByTestId('notif-row').filter({ hasText: 'Terkirim' }).first().waitFor({ timeout: 15000 });
   await A.screenshot({ path: path.join(SHOTS, '13-perangkai-notifikasi.png'), fullPage: true });
   await A.goto(BASE + '/#/produksi');

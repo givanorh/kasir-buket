@@ -228,16 +228,15 @@ a { color: var(--plum) }
   .loginlog .row { flex-direction: column; align-items: flex-start; gap: 0 }
 }
 /* pengguna & perangkai */
-.ulist, .flist { display: flex; flex-direction: column; container-type: inline-size }
+.ulist { display: flex; flex-direction: column; container-type: inline-size }
 .formgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 16px; align-items: start }
 .uhead, .urow { display: grid; grid-template-columns: minmax(0, 1fr) 196px 170px 340px; gap: 12px; align-items: center }
 .rolechips { display: flex; gap: 4px; flex-wrap: wrap }
-.fhead, .frow { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(170px, 1.3fr) 186px; gap: 10px; align-items: center }
-.uhead, .fhead { font-size: 12px; color: var(--ink-2); font-weight: 700; padding-bottom: 6px; border-bottom: 1px solid var(--line-2) }
-.urow, .frow { padding: 10px 0; border-bottom: 1px solid var(--line-2) }
-.urow:last-child, .frow:last-child { border-bottom: 0 }
+.uhead { font-size: 12px; color: var(--ink-2); font-weight: 700; padding-bottom: 6px; border-bottom: 1px solid var(--line-2) }
+.urow { padding: 10px 0; border-bottom: 1px solid var(--line-2) }
+.urow:last-child { border-bottom: 0 }
 .urow.off { opacity: .6 }
-.urow select, .frow input { min-height: 38px; padding: 6px 10px }
+.urow select { min-height: 38px; padding: 6px 10px }
 .uwho { display: flex; gap: 10px; align-items: center; min-width: 0 }
 .uwho .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .uwho .badge { margin-left: 6px }
@@ -258,11 +257,6 @@ a { color: var(--plum) }
   .urow { grid-template-columns: 1fr 1fr }
   .uwho, .urow .uact { grid-column: 1 / -1 }
   .urow .uact { justify-content: flex-start }
-}
-@container (max-width: 520px) {
-  .fhead { display: none }
-  .frow { grid-template-columns: 1fr }
-  .frow .uact { justify-content: flex-start }
 }
 .box { border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px }
 .progress { position: relative; height: 24px; background: var(--line-2); border-radius: 99px; overflow: hidden }
@@ -387,6 +381,33 @@ button.trow:hover, .trow.click:hover { background: #faf9fa }
 .items { background: var(--paper); border-radius: var(--r-md); padding: 8px 14px }
 
 /* produksi */
+.beban { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px 18px }
+.beban summary { cursor: pointer; font-size: 15px }
+.beban summary span { margin-left: 10px; color: var(--ink-2); font-size: 13px }
+.beban-geser { overflow-x: auto; margin-top: 6px }
+.beban table { width: 100%; border-collapse: collapse; font-size: 13px }
+.beban th, .beban td { text-align: left; vertical-align: top; padding: 7px 14px 7px 0; min-width: 92px }
+.beban thead th { color: var(--ink-2); font-weight: 700; padding-bottom: 4px }
+.beban tbody tr { border-top: 1px solid var(--line-2) }
+.beban tbody th { position: sticky; left: 0; background: var(--surface); min-width: 128px; font-size: 14px }
+.beban tbody th span, .beban td span { display: block; font-size: 12px; font-weight: 500; color: var(--ink-2); white-space: nowrap }
+.beban td b { font-size: 19px; font-weight: 800; line-height: 1.2 }
+.beban td b.nol { color: var(--ink-3); font-weight: 600 }
+.beban td i { font-style: normal }
+.beban tbody tr:first-child td span { color: var(--amber); font-weight: 600 }
+@media (max-width: 1100px) { .beban td i { display: none } .beban th, .beban td { min-width: 72px } }
+/* HP: baris dan kolom ditukar (perangkai ke bawah, periode ke samping) supaya semua nama terlihat tanpa menggeser */
+@media (max-width: 760px) {
+  .beban { padding: 12px 14px }
+  .beban summary span { display: block; margin: 2px 0 0 }
+  .beban table { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--n), auto); grid-template-columns: minmax(0, 1.25fr) repeat(3, minmax(0, 1fr)) }
+  .beban thead, .beban tbody, .beban tr { display: contents }
+  .beban th, .beban td { min-width: 0; padding: 4px 6px 4px 0; border-top: 1px solid var(--line-2) }
+  .beban tbody th { position: static; min-width: 0; font-size: 13px; border-top: 0 }
+  .beban tbody th span { white-space: normal }
+  .beban thead td { border-top: 0 }
+  .beban thead th { font-size: 14px; color: var(--ink); align-self: stretch; padding-top: 8px }
+}
 .board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-items: start }
 .bcol { background: #e9e8e7; border-radius: var(--r-lg); padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 200px }
 .bhead { font-weight: 800; display: flex; justify-content: space-between; padding: 2px 4px }

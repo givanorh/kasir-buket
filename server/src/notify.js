@@ -62,11 +62,11 @@ export function describe(order, { storeName, address, leadMinutes }) {
 }
 
 /**
- * @param {{store:any, sendMail:Function, smtpConfig:()=>any, storeInfo:(order:any)=>{storeName:string,address:string},
+ * @param {{store:any, sendMail:Function, smtpConfig:()=>any, accounts?:()=>{id:string,name:string,email?:string|null}[], storeInfo:(order:any)=>{storeName:string,address:string},
  *   now?:()=>number, delayMs?:number, log?:(...a:any[])=>void}} deps
  */
 export function createNotifier(deps) {
-  const { store, sendMail, smtpConfig, storeInfo } = deps;
+  const { store, sendMail, smtpConfig, storeInfo, accounts = () => [] } = deps;
   const { db } = store;
   const now = deps.now || (() => Date.now());
   const delayMs = deps.delayMs ?? 15000;
@@ -97,14 +97,25 @@ export function createNotifier(deps) {
   function setConfig(next) {
     store.kvSet('notify', JSON.stringify(next));
   }
-  function emailFor(cfg, florist) {
-    const k = norm(florist);
-    if (!k) return null;
-    const list = Object.entries(cfg.contacts).filter(([, email]) => email);
-    const hit = list.find(([name]) => norm(name) === k)
-      // v1.10: nama akun ("Iin") dan nama lama di daftar perangkai ("Iin Ruslinda") dicocokkan lewat nama depan
-      || list.find(([name]) => norm(name).split(/\s+/)[0] === k.split(/\s+/)[0]);
-    return hit ? String(hit[1]).toLowerCase() : null;
+  // v1.10: nama akun ("Iin") dan nama lama ("Iin Ruslinda") dicocokkan lewat nama depan
+  const cocok = (list, name) => list.find((x) => norm(x.name) === norm(name)) || list.find((x) => norm(x.name).split(/\s+/)[0] === norm(name).split(/\s+/)[0]);
+  /**
+   * v1.29: alamat tugas = email akun perangkai (tab Staff). Sebelumnya ada daftar kedua (`contacts`) sehingga email yang diganti
+   * di Staff tidak berpengaruh (Iin, 28 Des 2026). `contacts` kini hanya untuk nama lama yang belum punya akun.
+   */
+  function emailFor(cfg, florist, floristId) {
+    if (!norm(florist) && !floristId) return null;
+    const akun = accounts();
+    const a = floristId ? akun.find((u) => u.id === floristId) : cocok(akun, florist);
+    if (a || floristId) return a?.email ? String(a.email).toLowerCase() : null;
+    const hit = cocok(Object.entries(cfg.contacts).filter(([, email]) => email).map(([name, email]) => ({ name, email })), florist);
+    return hit ? String(hit.email).toLowerCase() : null;
+  }
+  /** Alamat yang benar-benar dipakai: akun perangkai ber-email, lalu nama lama tanpa akun. */
+  function contacts() {
+    const akun = accounts();
+    return [...akun.filter((a) => a.email).map((a) => ({ name: a.name, email: String(a.email).toLowerCase() })),
+      ...Object.entries(config().contacts).filter(([name]) => !cocok(akun, name)).map(([name, email]) => ({ name, email }))];
   }
   const uidFor = (orderId, email) => `kb-${orderId}-${sha(email).slice(0, 10)}@kasir-buket`;
 
@@ -139,7 +150,7 @@ export function createNotifier(deps) {
     if (!cfg.enabled) return; // nonaktif = tidak ada email apa pun (undangan lama dibiarkan)
     const events = q.events.all(order.id);
     const live = !order.void && !order.deleted && order.production_status !== 'batal';
-    const email = live && order.florist ? emailFor(cfg, order.florist) : null;
+    const email = live && (order.florist || order.florist_id) ? emailFor(cfg, order.florist, order.florist_id) : null;
     const ts = new Date(now()).toISOString();
     store.tx(() => {
       for (const ev of events) {
@@ -159,7 +170,7 @@ export function createNotifier(deps) {
       const hash = contentHash(order, cfg.leadMinutes);
       const isNew = !ev || !ev.active;
       if (!isNew && ev.hash === hash) return; // isi sama: tidak perlu email
-      if (order.production_status === 'selesai') return;
+      if (order.production_status === 'selesai' || (isNew && order.production_status === 'siap')) return; // sudah dirangkai: tidak ada tugas baru
       if (isNew && eventWindow(order, cfg.leadMinutes).end < now() - HISTORIC_MS) return; // pesanan lama: lewati
       const seq = ev ? ev.seq + 1 : 0;
       q.dropPending.run(order.id, email);
@@ -236,5 +247,5 @@ export function createNotifier(deps) {
     return { ok: true, email };
   }
 
-  return { config, setConfig, reconcile, reconcileById, reconcileAll, tick, test, recent: (n = 30) => q.recent.all(n), emailFor };
+  return { config, contacts, setConfig, reconcile, reconcileById, reconcileAll, tick, test, recent: (n = 30) => q.recent.all(n), emailFor };
 }
