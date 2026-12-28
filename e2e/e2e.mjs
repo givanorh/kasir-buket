@@ -1258,6 +1258,36 @@ try {
   await A.reload();
   await A.getByPlaceholder('Cari buket atau kode').waitFor();
 
+  // ---------- v1.27: beli add-on satuan tanpa buket ----------
+  await A.goto(BASE + '/#/kasir');
+  assert((await A.getByTestId('cart-line').count()) === 0, 'v1.27: keranjang kosong sebelum membeli add-on satuan');
+  const kartuAddon = A.getByTestId('addon-card');
+  assert((await kartuAddon.count()) === 1 && (await A.getByTestId('product-card').filter({ hasText: 'Selip Uang' }).count()) === 0, 'v1.27: semua add-on terkumpul di satu kartu Add-on');
+  await A.getByPlaceholder('Cari buket atau kode').fill('selip');
+  await kartuAddon.click();
+  const opsi = (t) => A.getByTestId('satuan-opsi').filter({ hasText: t });
+  assert((await A.getByTestId('satuan-opsi').count()) === 1, 'v1.27: mencari "selip" di Kasir membuka kartu Add-on dengan hasil yang cocok');
+  await opsi('Selip Uang').getByRole('button').first().click();
+  await A.getByRole('button', { name: 'Tambah Selip Uang' }).click();
+  await A.getByLabel('Cari add-on').fill('');
+  await opsi('Kain tile').getByRole('button').first().click();
+  assert((await opsi('Kain tile').textContent()).includes('25.000') && (await opsi('buket > 300').count()) === 0, 'v1.27: kain tile satuan satu harga, 25.000');
+  await A.screenshot({ path: path.join(SHOTS, 'v127-addon-satuan.png') });
+  assert(/27\.000/.test(await A.getByTestId('satuan-tambah').textContent()), 'v1.27: 2 × 1.000 + 25.000 = 27.000');
+  await A.getByTestId('satuan-tambah').click();
+  await A.getByPlaceholder('Cari buket atau kode').fill('');
+  assert((await A.getByTestId('cart-line').count()) === 2, 'v1.27: dua baris masuk keranjang');
+  await A.screenshot({ path: path.join(SHOTS, 'v127-kartu-addon.png') });
+  await A.getByTestId('btn-bayar').click();
+  await A.waitForTimeout(400);
+  if (await A.getByTestId('engage').isVisible().catch(() => false)) await A.getByRole('button', { name: 'Lewati' }).click();
+  assert((await A.getByTestId('addon-box').count()) === 1, 'v1.27: Add-on › Tambah tetap ada di pembayaran');
+  await A.getByRole('button', { name: 'QRIS' }).click();
+  await A.getByTestId('btn-simpan').click();
+  await A.getByTestId('btn-baru').click();
+  const satuanOrder = await A.evaluate(async () => { const req = indexedDB.open('kasir-buket'); const dbx = await new Promise((r) => { req.onsuccess = () => r(req.result); }); const all = await new Promise((r) => { const q = dbx.transaction('orders').objectStore('orders').getAll(); q.onsuccess = () => r(q.result); }); dbx.close(); return all.sort((a, b) => b.created_at.localeCompare(a.created_at))[0]; });
+  assert(satuanOrder.total === 27000 && satuanOrder.items.every((i) => i.type === 'addon') && satuanOrder.production_status === 'selesai', `v1.27: transaksi add-on saja tersimpan: ${satuanOrder.items.map((i) => `${i.qty}× ${i.name}`).join(', ')} = 27.000`);
+
   // ---------- v1.24.4: tiket tertunda bisa ditindaklanjuti ----------
   const stasiunB = async (on) => {
     await B.goto(BASE + '/#/pengaturan');

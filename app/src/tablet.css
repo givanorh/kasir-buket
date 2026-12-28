@@ -131,6 +131,13 @@ body { background-image: none; background-color: #f7f6f7 }
 .extra-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 184px), 1fr)); gap: 8px }
 .extra-grid button { min-width: 0; display: flex; justify-content: space-between; align-items: center; text-align: left; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); background: white; border-radius: 12px; min-height: 68px; font-size: 14px; font-weight: 650; cursor: pointer }
 .extra-grid button[aria-pressed=true] { color: var(--plum); border-color: var(--plum); background: #faeff6 }
+.extra-grid.satuan-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 244px), 1fr)) }
+.satuan-grid small { white-space: nowrap }
+.satuan { display: flex; border: 1px solid var(--line); border-radius: 12px; background: white; min-width: 0 }
+.satuan.on { border-color: var(--plum); background: #faeff6 }
+.extra-grid .satuan > button { flex: 1; border: 0; background: none; min-height: 56px }
+.satuan .extra-qty { flex: none; align-self: center; gap: 2px; padding-right: 4px }
+.extra-grid .extra-qty button { width: 44px; height: 44px; padding: 0; justify-content: center; border: 0; background: none }
 .ingredient-row { display: grid; grid-template-columns: minmax(0,1fr) 74px 104px 48px; gap: 6px; align-items: center; margin-top: 10px }
 .ingredient-row > * { min-width: 0 }
 .ingredient-row input, .ingredient-row select { padding-inline: 8px }

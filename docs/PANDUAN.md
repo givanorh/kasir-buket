@@ -437,8 +437,8 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 
 ## 8v. Fitur Versi 1.23 (add-on buatan sendiri, tambah varian)
 
-- **Menambah add-on checkout**: Produk › **Kelola** › **Add-on checkout** › **Tambah add-on**, isi nama, harga, dan satuan (opsional), lalu Simpan. Kasir memilihnya di Pembayaran › Add-on › **Tambah** (kelompok **Lainnya**). Jalan lain dengan hasil sama: **＋ Produk** › **Add-on** › Tampil di **Checkout**.
-- **Tampil di**: Checkout (hanya saat pembayaran), Katalog (kartu tersendiri di Kasir, mis. kertas cello), atau Keduanya. Add-on lama tanpa pilihan ini tetap di Katalog. HPP (Harga Pokok Penjualan) dan stok diisi di detail produk seperti biasa.
+- **Menambah add-on checkout**: Produk › **Kelola** › **Add-on checkout** › **Tambah add-on**, isi nama, harga, dan satuan (opsional), lalu Simpan. Kasir memilihnya di Pembayaran › Add-on › **Tambah** (kelompok **Lainnya**). Jalan lain dengan hasil sama: **＋ Produk** › **Add-on** › Tampil di **Add-on**.
+- **Tampil di** (sejak v1.27): **Add-on** (kartu Add-on di Kasir dan saat pembayaran) atau **Kartu sendiri** (kartu tersendiri di Kasir, mis. kertas cello). Add-on lama tanpa pilihan ini tetap menjadi kartu sendiri. HPP (Harga Pokok Penjualan) dan stok diisi di detail produk seperti biasa.
 - **Menambah varian**: Produk › ketuk jenisnya (mis. Hand Bouquet · Cello) › **Tambah varian** › isi nama varian, harga, isi per buket, dan satuan. Ukuran berikutnya: pilih varian itu › **Tambah ukuran**.
 - Di formulir varian, istilah add-on diganti: **Pembeda varian** (mis. tanpa/dengan Lace) dan **Tambahan khusus varian ini** (mis. edelweiss per ukuran). Kolom Excel tetap bernama Add-On Wajib dan Add-On Opsional.
 
@@ -489,6 +489,12 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 - Harga = harga daftar − potongan ukuran itu. Contoh Uang 15 lembar: 80.000 − 15.000 = Rp 65.000. Bila bunganya gratis (potongan 0), harga tetap.
 - Struk menulis `Tanpa bunga -15.000`. Tiket perangkai menulis **TANPA BUNGA** sebagai pengganti `+ Bunga 3 kuntum`.
 - Mengatur potongan: Produk › pilih ukuran › **Pembeda harga, sewa & katalog pelanggan** › **Bisa dipesan tanpa bunga** › isi potongan. Ukuran baru belum punya tombol ini sampai diatur.
+
+## 8zd. Fitur Versi 1.27 (beli add-on satuan)
+- Kartu **Add-on** di Kasir memuat semua add-on checkout sebagai pilihan. Pelanggan bisa membeli, misalnya, cutting sticker saja tanpa buket.
+- Caranya: ketuk **Add-on**, ketuk barangnya, atur jumlah dengan − dan +, lalu **Tambah**. Beberapa barang bisa dipilih sekaligus. Mengetik nama barang di kolom cari juga memunculkan kartu ini.
+- Pilihan yang sama tetap ada di Pembayaran › Add-on › **Tambah** untuk pembelian bersama buket.
+- Harga satuan: kain tile memakai harga pertama (25.000), kupu-kupu kecil dibayar sejak pcs pertama. Add-on berharga 0 tidak dijual satuan.
 
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.

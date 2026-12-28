@@ -51,6 +51,10 @@ try {
   await id('btn-buka-shift').tap();
   await id('expected').waitFor();
   await p.waitForSelector('.sync.ok');
+  // v1.27: katalog masih kosong → pesan sinkron/belum ada produk tampil, tidak tertutup kartu Add-on
+  await p.goto(base + '/#/kasir');
+  await p.locator('.pos .empty').first().waitFor();
+  assert.equal(await id('addon-card').count(), 0);
   // Data setempat di profil sementara Chromium. Tidak mengirim data ke toko.
   await p.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
@@ -80,7 +84,8 @@ try {
   });
   await p.goto(base + '/#/kasir');
   await p.reload();
-  await p.waitForFunction(() => document.querySelectorAll('.pos .pcard').length === 240);
+  await p.waitForFunction(() => document.querySelectorAll('.pos [data-testid=product-card]').length === 240);
+  assert.equal(await id('addon-card').count(), 1);
   await p.evaluate(() => document.fonts.ready);
   await id('due-alert').waitFor();
   const dims = await p.evaluate(() => {

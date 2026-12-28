@@ -14,7 +14,7 @@ import { CompositionEditor } from '../components/CompositionEditor';
 import { CatalogEditor } from '../components/CatalogEditor';
 import { saveFile } from '../lib/share';
 import { useSession } from '../lib/session';
-import { ADDON_FREE, ADDON_KEYS, ADDON_LABEL, ADDON_UNIT, addonPrices, inCheckout, TAMPIL_LABEL, type AddonPrices } from '../lib/addons';
+import { ADDON_FREE, ADDON_KEYS, ADDON_LABEL, ADDON_UNIT, addonPrices, inCheckout, type AddonPrices } from '../lib/addons';
 import type { Category, Product, ProductType, StockMove } from '../lib/types';
 
 const TYPE_LABEL: Record<ProductType, string> = { buket: 'Buket', addon: 'Add-on', jasa: 'Jasa', bahan: 'Bahan baku' };
@@ -88,7 +88,7 @@ export default function Produk() {
 
   function productLine(p: Product,title: string,category: string,price=p.price) {
     const level = stock.get(p.id) || 0;
-    const meta = [category === '-' ? TYPE_LABEL[p.type] : category,inCheckout(p) ? (p.tampil === 'keduanya' ? 'checkout & katalog' : 'add-on checkout') : '',statusOf(p)].filter(Boolean).join(' · ');
+    const meta = [category === '-' ? TYPE_LABEL[p.type] : category,inCheckout(p) ? 'kartu Add-on & checkout' : '',statusOf(p)].filter(Boolean).join(' · ');
     return <>
       <button className="product-edit" aria-label={'Ubah '+p.name} onClick={()=>setEdit(p)}>
         <span><b>{title}</b>{meta && <span className="muted small">{meta}</span>}</span>
@@ -277,8 +277,8 @@ function ProductForm({ p, seed, variantOf, products, categories, onClose }: { p:
           setKind(next);
           setF({ ...f, type: next === 'addon' ? 'addon' : 'buket', tampil: next === 'addon' ? f.tampil || 'checkout' : undefined });
         }} options={[{ value: 'biasa', label: 'Produk satuan' }, { value: 'varian', label: 'Dengan varian' }, { value: 'addon', label: 'Add-on' }]} />}
-        {kind === 'addon' && <Field label="Tampil di" group hint={{checkout: 'Dipilih kasir saat pembayaran: Add-on › Tambah.', katalog: 'Dijual sebagai kartu tersendiri di Kasir.', keduanya: 'Ada di pembayaran dan juga sebagai kartu di Kasir.'}[f.tampil || 'katalog']}>
-          <Seg value={f.tampil || 'katalog'} onChange={tampil => setF({ ...f, tampil })} options={(['checkout', 'katalog', 'keduanya'] as const).map(value => ({ value, label: TAMPIL_LABEL[value] }))} />
+        {kind === 'addon' && <Field label="Tampil di" group hint={inCheckout({ type: 'addon', tampil: f.tampil }) ? 'Ada di dua tempat: kartu Add-on di Kasir (beli satuan) dan Add-on › Tambah saat pembayaran.' : 'Dijual sebagai kartu tersendiri di Kasir, tidak ditawarkan saat pembayaran.'}>
+          <Seg value={inCheckout({ type: 'addon', tampil: f.tampil }) ? 'checkout' : 'katalog'} onChange={(tampil) => setF({ ...f, tampil })} options={[{ value: 'checkout', label: 'Add-on' }, { value: 'katalog', label: 'Kartu sendiri' }]} />
         </Field>}
         {!seed && !variantOf && <div className="photo-row product-photo">
           <div className="stack" style={{ gap: 6 }}>
@@ -485,7 +485,7 @@ function AddonPriceModal({ extras, onAdd, onEdit, onClose }: { extras: Product[]
         </button>)}
         {!extras.length && <span className="muted small">Belum ada. Ketuk Tambah add-on, isi nama dan harga.</span>}
         <b>Bawaan</b>
-        <p className="muted small">Berlaku untuk semua pesanan. Harga kedua kain tile berlaku untuk buket di atas Rp300.000. Isi 0 untuk gratis.</p>
+        <p className="muted small">Berlaku saat pembayaran dan di kartu Add-on Kasir (beli satuan). Harga kedua kain tile hanya untuk buket di atas Rp300.000. Isi 0 untuk gratis; yang gratis tidak dijual satuan.</p>
         <label className="check"><input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} /> Tawarkan edelweiss per ikat</label>
         <div className="cols">
           {ADDON_KEYS.filter(k => enabled || k !== 'edelweiss').map((k) => (

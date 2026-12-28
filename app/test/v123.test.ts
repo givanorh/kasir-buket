@@ -16,6 +16,6 @@ test('v1.23: add-on buatan owner ikut ke baris transaksi dengan ID, harga, dan H
 
 test('v1.23: tempat tampil add-on; data lama (kosong) tetap di katalog', () => {
   const f = (type: 'addon' | 'buket', tampil?: 'checkout' | 'katalog' | 'keduanya') => [inCheckout({ type, tampil }), inKatalog({ type, tampil })];
-  assert.deepEqual([f('addon'), f('addon', 'katalog'), f('addon', 'checkout'), f('addon', 'keduanya')], [[false, true], [false, true], [true, false], [true, true]]);
+  assert.deepEqual([f('addon'), f('addon', 'katalog'), f('addon', 'checkout'), f('addon', 'keduanya')], [[false, true], [false, true], [true, false], [true, false]], 'v1.27: keduanya = kartu Add-on, bukan kartu sendiri');
   assert.deepEqual([f('buket'), f('buket', 'checkout')], [[false, true], [false, true]], 'hanya berlaku untuk produk jenis add-on');
 });

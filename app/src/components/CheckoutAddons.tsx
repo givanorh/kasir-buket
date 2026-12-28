@@ -1,18 +1,11 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ADDON_FREE, ADDON_LABEL, ADDON_UNIT, DECOR_KEYS, addonUnitPrice, type AddonPick, type AddonPrices, type DecorKey, type ExtraAddon } from '../lib/addons';
+import { ADDON_FREE, ADDON_GROUPS as groups, ADDON_LABEL, ADDON_UNIT, DECOR_KEYS, addonUnitPrice, type AddonPick, type AddonPrices, type DecorKey, type ExtraAddon } from '../lib/addons';
 import { rp } from '../lib/format';
 import { Field, Modal } from './ui';
 import { Icon } from './icons';
 
-const groups = {
-  Bunga: ['bungaBiasa', 'bungaPremium', 'satin', 'edelweiss', 'bunga', 'bungaL'],
-  Dekorasi: ['glitter', 'mahkotaK', 'mahkotaB', 'kupu', 'kupuB'],
-  Bungkus: ['pita', 'hologram', 'tile'],
-  Boneka: ['bonekaPolos', 'bonekaTentara', 'bonekaPerawat', 'bonekaWisuda'],
-} satisfies Record<string, DecorKey[]>;
-
-function Quantity({ name, label, count, set, min = 0 }: {
+export function Quantity({ name, label, count, set, min = 0 }: {
   name: string; label: string; count: number; set: (count: number) => void; min?: number;
 }) {
   return <span className="qty extra-qty">

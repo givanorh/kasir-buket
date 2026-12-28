@@ -51,9 +51,8 @@ export function addonPrices(raw?: Partial<AddonPrices> | null): AddonPrices {
 /** v1.23: add-on buatan owner = produk `type: 'addon'` dengan `tampil` checkout/keduanya (ID, HPP, stok, laporan mengikuti produk). */
 export type ExtraAddon = Pick<Product, 'id' | 'name' | 'price' | 'cost' | 'unit'>;
 export const inCheckout = (p: Pick<Product, 'type' | 'tampil'>) => p.type === 'addon' && (p.tampil === 'checkout' || p.tampil === 'keduanya');
-/** Tampil di katalog Kasir: semua produk selain add-on yang khusus checkout. */
-export const inKatalog = (p: Pick<Product, 'type' | 'tampil'>) => p.type !== 'addon' || p.tampil !== 'checkout';
-export const TAMPIL_LABEL = { checkout: 'Checkout', katalog: 'Katalog', keduanya: 'Keduanya' } as const;
+/** Kartu tersendiri di Kasir: semua produk selain add-on checkout, yang terkumpul di satu kartu "Add-on" (v1.27). */
+export const inKatalog = (p: Pick<Product, 'type' | 'tampil'>) => !inCheckout(p);
 
 /** `lain`: jumlah add-on buatan owner per ID produk. */
 export type AddonPick = { plastik: number; kartu: boolean; pitaWarna: string; lain: Record<string, number> } & Record<DecorKey, number>;
@@ -72,9 +71,13 @@ export function addonUnitPrice(k: AddonKey, prices: AddonPrices, high: boolean):
   return hi && high ? prices[hi] : prices[k];
 }
 
-/** Plastik tercentang otomatis untuk buket berharga dasar > Rp 300.000 (aturan lama: ≤ 300.000 plastik gratis). */
-export function defaultPlastikQty(items: Pick<OrderItem, 'qty' | 'price' | 'base_price' | 'type'>[], freeMax = 300000): number {
-  return items.filter((i) => (i.type || 'buket') === 'buket' && (i.base_price ?? i.price) > freeMax).reduce((s, i) => s + i.qty, 0);
+/**
+ * Plastik tercentang otomatis untuk buket berharga dasar > Rp 300.000 (aturan lama: ≤ 300.000 plastik gratis),
+ * dikurangi plastik yang sudah dibeli satuan di keranjang.
+ */
+export function defaultPlastikQty(items: Pick<OrderItem, 'product_id' | 'qty' | 'price' | 'base_price' | 'type'>[], freeMax = 300000): number {
+  const n = (f: (i: (typeof items)[number]) => boolean) => items.filter(f).reduce((s, i) => s + i.qty, 0);
+  return Math.max(0, n((i) => (i.type || 'buket') === 'buket' && (i.base_price ?? i.price) > freeMax) - n((i) => i.product_id === 'addon-plastik'));
 }
 
 /** Baris add-on yang ikut ke keranjang transaksi (struk, laporan, tiket produksi tanpa harga). */
@@ -98,3 +101,25 @@ export function addonLines(p: AddonPick, prices: AddonPrices, high = false, extr
   }
   return out;
 }
+
+// ---------------- v1.27: beli add-on satuan (kartu "Add-on" di Kasir) ----------------
+export const ADDON_GROUPS = {
+  Bunga: ['bungaBiasa', 'bungaPremium', 'satin', 'edelweiss', 'bunga', 'bungaL'],
+  Dekorasi: ['glitter', 'mahkotaK', 'mahkotaB', 'kupu', 'kupuB'],
+  Bungkus: ['pita', 'hologram', 'tile'],
+  Boneka: ['bonekaPolos', 'bonekaTentara', 'bonekaPerawat', 'bonekaWisuda'],
+} satisfies Record<string, DecorKey[]>;
+export interface AddonOption { id: string; name: string; price: number; cost: number; unit?: string; group: string }
+/**
+ * Semua add-on yang bisa dibeli satuan, tanpa buket. Harga satu tingkat (kain tile = harga pertama) dan tanpa jatah gratis;
+ * yang berharga 0 (gratis bila ikut buket) tidak dijual satuan.
+ */
+export function addonOptions(prices: AddonPrices, extras: ExtraAddon[]): AddonOption[] {
+  const own = (k: AddonKey, group: string): AddonOption => ({ id: `addon-${k}`, name: ADDON_LABEL[k], price: prices[k], cost: 0, unit: ADDON_UNIT[k], group });
+  return [
+    ...extras.map((x) => ({ id: x.id, name: x.name, price: x.price, cost: x.cost || 0, unit: x.unit, group: 'Lainnya' })), // buatan owner (mis. cutting sticker) paling atas
+    ...Object.entries(ADDON_GROUPS).flatMap(([g, keys]) => [...keys.map((k) => own(k, g)), ...(g === 'Bungkus' ? [own('plastik', g), own('kartu', g)] : [])]),
+  ].filter((o) => o.price > 0);
+}
+export const satuanLines = (options: AddonOption[], qty: Record<string, number>): OrderItem[] =>
+  options.filter((o) => qty[o.id] > 0).map((o) => ({ product_id: o.id, name: o.name, qty: qty[o.id], price: o.price, cost: o.cost, discount: 0, type: 'addon' }));

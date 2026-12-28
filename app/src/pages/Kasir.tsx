@@ -11,7 +11,8 @@ import { StationPanel } from '../components/StationPanel';
 import { notify, rowsFromItems, rpS, shareCart, shareDoc, SHARE_FOOTER, storeHeader } from '../lib/share';
 import { buildStruk, buildTiket } from '../lib/print/receipts';
 import { pickSurvey, storeCfg } from '../lib/settings';
-import { addonHigh, addonLines, defaultPlastikQty, EMPTY_PICK, inCheckout, inKatalog, type AddonPick } from '../lib/addons';
+import { addonHigh, addonLines, addonOptions, defaultPlastikQty, EMPTY_PICK, inCheckout, inKatalog, type AddonPick } from '../lib/addons';
+import { AddonPicker } from '../components/AddonPicker';
 import { CheckoutAddons } from '../components/CheckoutAddons';
 import { compositionSpec } from '../lib/composition';
 import { budgetLeft, monthKey, monthStartIso, reviewTiers, reviewUsage, tierOffer } from '../lib/review';
@@ -116,6 +117,13 @@ export default function Kasir() {
     .filter((p) => !words.length || hit(p)), [sellable, q, cat, filtered]); // eslint-disable-line
   const groupCards = words.length || filtered ? [] : groups.filter((g) => !cat || g.items[0].category_id === cat);
   const usedCats = new Set(sellable.map((p) => p.category_id));
+  // v1.27: semua add-on checkout terkumpul di satu kartu agar bisa dibeli satuan (mis. hanya cutting sticker)
+  const [satuan, setSatuan] = useState<string | null>(null); // null = tertutup; isi = kata cari awal
+  const addonOps = useMemo(() => addonOptions(storeCfg(settings).addons, products.filter((p) => inCheckout(p) && isSellable(p)).sort((a, b) => a.name.localeCompare(b.name))), [products, settings, nowIso]); // eslint-disable-line
+  const addonHits = words.length ? addonOps.filter((o) => words.every((w) => searchText(o.name).includes(w))) : addonOps;
+  const addonCard = sellable.length > 0 && !filtered && !cat && addonOps.length > 0 && // katalog kosong: biarkan pesan sinkron/belum ada produk tampil
+    (addonHits.length > 0 || words.every((w) => 'add-on addon satuan'.includes(w)));
+  const addonInCart = cart.filter((it) => addonOps.some((o) => o.id === it.product_id)).reduce((t, it) => t + it.qty, 0);
   const inCart = useMemo(() => {
     const m = new Map<string, number>();
     for (const it of cart) if (it.product_id) m.set(it.product_id, (m.get(it.product_id) || 0) + it.qty);
@@ -156,6 +164,16 @@ export default function Kasir() {
     }
     setConfig(null);
     setDrawer(true);
+  }
+  /** Add-on satuan: gabung dengan baris yang sama persis, selain itu tambah baris baru. */
+  function addSatuan(lines: OrderItem[]) {
+    const next = [...cart];
+    let at = 0;
+    for (const it of lines) {
+      at = next.findIndex((x) => x.product_id === it.product_id && x.price === it.price && !x.note && !x.discount);
+      if (at >= 0) next[at] = { ...next[at], qty: next[at].qty + it.qty }; else at = next.push(it) - 1;
+    }
+    setCart(next); setFlash(at); setSatuan(null); setDrawer(true);
   }
   const configItems = config ? groupItems.get(config.group) || [] : [];
   const editing = config?.editIdx !== undefined ? cart[config.editIdx] : undefined;
@@ -295,6 +313,19 @@ export default function Kasir() {
               </div>
             );
           })}
+          {addonCard && (
+            <div className={`pwrap ${addonInCart ? 'in' : ''}`} style={{ ['--i' as string]: groupCards.length }} data-testid="addon-card">
+              <button className="pcard" onClick={() => setSatuan(addonHits.length && words.length ? q.trim() : '')}>
+                <div className="pimg ph" style={{ backgroundColor: TINTS[groupCards.length % TINTS.length] }}>+</div>
+                <div className="pinfo">
+                  <span className="pname">Add-on</span>
+                  <span className="pprice">mulai {rp(Math.min(...addonHits.concat(addonHits.length ? [] : addonOps).map((o) => o.price)))}</span>
+                  <span className="pstock">{words.length && addonHits.length ? addonHits.slice(0, 2).map((o) => o.name).join(', ') : `${addonOps.length} pilihan satuan`}</span>
+                </div>
+              </button>
+              {addonInCart > 0 && <span className="pin-badge" aria-label={`${addonInCart} di keranjang`}><Icon name="check" size={14} />{addonInCart}</span>}
+            </div>
+          )}
           {list.map((p, i) => {
             const st = p.track_stock ? stock.get(p.id) || 0 : null;
             const n = inCart.get(p.id) || 0;
@@ -313,11 +344,12 @@ export default function Kasir() {
               </div>
             );
           })}
-          {!list.length && !groupCards.length && <div className="empty">{activeF ? (activeF.kind === 'terlaris' ? 'Belum ada penjualan pada periode ini.' : 'Tidak ada produk yang cocok dengan filter ini.') : <NoProducts loaded={!!loaded} />}</div>}
+          {!list.length && !groupCards.length && !addonCard && <div className="empty">{activeF ? (activeF.kind === 'terlaris' ? 'Belum ada penjualan pada periode ini.' : 'Tidak ada produk yang cocok dengan filter ini.') : <NoProducts loaded={!!loaded} />}</div>}
         </div>
       </div>
 
       {createPortal(side, document.body)}
+      {satuan !== null && createPortal(<AddonPicker options={addonOps} initialQuery={satuan} onAdd={addSatuan} onCancel={() => setSatuan(null)} />, document.body)}
       {config && createPortal(
           <Configurator key={`${config.group}-${config.productId || ''}-${config.editIdx ?? ''}`} card={config.group} items={configItems} owner={owner} thumbs={thumbs} uangToko={settings?.uang_toko !== false}
             initial={editing && editProduct ? { product: editProduct, choice: editing.choice, qty: editing.qty, note: editing.note } : editProduct ? { product: editProduct } : undefined}
@@ -568,6 +600,7 @@ function Checkout({ items, engage, onClose, onDone, onSaving }: { onSaving: (bus
   const itemsKey = items.map((i) => `${i.product_id}:${i.qty}:${i.base_price ?? i.price}`).join('|');
   useEffect(() => { if (!touched.current.plastik) setPick((x) => ({ ...x, plastik: defaultPlastikQty(items) })); }, [itemsKey]); // eslint-disable-line
   const setP = (patch: Partial<AddonPick>) => setPick((x) => ({ ...x, ...patch }));
+  const kartuSatuan = items.some((i) => i.product_id === 'addon-kartu'); // kartu ucapan sudah dibeli satuan: jangan ditagih lagi otomatis
   const high = addonHigh(items);
   const lain = useLiveQuery(() => db.products.filter((p) => inCheckout(p) && isSellable(p)).toArray(), []);
   const lainUrut = useMemo(() => [...(lain || [])].sort((a, b) => a.name.localeCompare(b.name)), [lain]);
@@ -912,7 +945,7 @@ function Checkout({ items, engage, onClose, onDone, onSaving }: { onSaving: (bus
             }} />
           <details className="cash-choice" data-testid="greeting">
             <summary>Kartu ucapan{!ready && ' & catatan'}{(f.card || (!ready && f.notes)) && <Icon name="check" />}</summary>
-            <Field label="Kartu ucapan"><textarea rows={2} value={f.card} onChange={(e) => { const v = e.target.value; setF({ ...f, card: v }); if (!touched.current.kartu) setP({ kartu: !!v.trim() }); }} placeholder="Happy graduation, Rina!" data-testid="card" /></Field>
+            <Field label="Kartu ucapan"><textarea rows={2} value={f.card} onChange={(e) => { const v = e.target.value; setF({ ...f, card: v }); if (!touched.current.kartu && !kartuSatuan) setP({ kartu: !!v.trim() }); }} placeholder="Happy graduation, Rina!" data-testid="card" /></Field>
             {!ready && <Field label="Catatan untuk perangkai"><textarea rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="warna dominan pink" data-testid="notes" /></Field>}
           </details>
         </div>
