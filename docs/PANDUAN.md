@@ -136,7 +136,7 @@ Catatan: Chrome mungkin meminta Anda mengetik “allow pasting” sebelum bisa m
 1. **Buka shift** (menu Shift, atau langsung di halaman Kasir): kas awal laci kasir terisi otomatis Rp 1.000.000 (modal kembalian, bisa diubah). Akun Admin dan Perangkai tidak bisa memakai Kasir sebelum shift dibuka; owner tetap bisa.
 2. **Transaksi**: pilih produk › Bayar › isi pelanggan, pengambilan, perangkai, kartu ucapan, catatan › pilih Lunas/DP › Simpan. Pesanan ambil nanti/diantar mencetak struk + tiket produksi; pengambilan **Ready** (buket jadi, langsung dibawa) hanya mencetak struk.
 3. **Ruang perangkai** (akun perangkai): menu Produksi, ketuk “Mulai rangkai” › “Selesai dirangkai” pada pesanan yang ditunjuk ke Anda. Pesanan perangkai lain tampil dengan tombol abu-abu. Status langsung terlihat di kasir.
-4. **Pengambilan & pelunasan DP** (akun kasir/Admin): Produksi › kolom Siap diambil/antar. Pesanan yang masih DP menampilkan **Bayar pelunasan** › pilih metode › Bayar; struk pelunasan tercetak otomatis. Setelah lunas, tombol berganti **Sudah diambil**.
+4. **Pengambilan & pelunasan DP** (akun kasir/Admin): Produksi › kolom Siap diambil/antar. Pesanan yang masih DP menampilkan **Bayar pelunasan** › pilih metode › Bayar; struk pelunasan tercetak otomatis dan pesanan langsung **Selesai**. Pesanan yang lunas sejak awal: tekan **Sudah diambil** saat buketnya diambil.
 5. **Kas keluar** (uang sampah, sumbangan, pembelian darurat): menu Shift › Laci meja kamar (kas kecil). Uang di laci kasir tidak dipakai untuk biaya, hanya untuk kembalian pelanggan.
 6. **Tutup shift**: hitung uang di laci kasir, isi kas aktual, tekan Tutup shift, periksa ringkasan selisih, lalu **Ya, tutup shift**.
 7. **Hari ramai** (Valentine, wisuda): isi kapasitas harian di Pengaturan › Toko. Kasir melihat peringatan saat tanggal pesanan sudah penuh; Laporan menampilkan jadwal 14 hari.
@@ -221,7 +221,7 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 | Antri → Dirangkai (Mulai rangkai) | ya | abu-abu | ya |
 | Dirangkai → Siap (Selesai dirangkai) | ya | abu-abu | ya |
 | Siap → Selesai (Sudah diambil) | abu-abu | ya, bila sisa tagihan = 0 | ya, bila sisa tagihan = 0 |
-| Siap + masih DP/belum bayar | abu-abu ("Sudah diambil") | **Bayar pelunasan** | **Bayar pelunasan** |
+| Siap + masih DP/belum bayar | abu-abu ("Sudah diambil") | **Bayar pelunasan**, lalu otomatis Selesai (v1.28.2) | **Bayar pelunasan**, lalu otomatis Selesai (v1.28.2) |
 
 3. **Jendela pelunasan**: riwayat pembayaran bertanggal, sisa tagihan, metode, nominal (bawaan = seluruh sisa; boleh sebagian), uang diterima dan kembalian untuk tunai. Bila sisa menjadi Rp 0, printer kasir mencetak **STRUK PELUNASAN** berisi DP (metode, nominal, tanggal), pelunasan (metode, nominal, tanggal), dan status LUNAS. Pesanan lama yang sudah diambil tetapi belum lunas tampil di bagian **Sudah diambil, belum lunas** di bawah papan Produksi.
 4. **Pembatalan & persetujuan owner** pindah ke detail kartu Produksi (ketuk nomor/isi kartu). Daftar pengajuan pembatalan untuk owner ada di atas papan Produksi; angka pengajuan tampil di menu Produksi.

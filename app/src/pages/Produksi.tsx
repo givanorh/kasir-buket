@@ -30,7 +30,7 @@ const sumPaid = (ps: Payment[]) => {
 
 /**
  * Papan ruang perangkai: urut jadwal, terlambat ditandai merah.
- * Antri → Dirangkai → Siap dikonfirmasi perangkai yang ditunjuk; Siap → Selesai (sudah diambil) dikonfirmasi kasir setelah lunas.
+ * Antri → Dirangkai → Siap dikonfirmasi perangkai yang ditunjuk; Siap → Selesai: otomatis saat dilunasi, atau "Sudah diambil" (kasir) bila lunas sejak awal.
  * Kartu antri tanpa perangkai diberi peringatan dan tombol "Tunjuk perangkai" (Admin/owner).
  */
 export default function Produksi() {
@@ -192,7 +192,7 @@ function Card({ o, col, me, florists, due, onOpen, onPay, onAssign, onEditText, 
   const soon = at && !late && at.getTime() - Date.now() < 2 * 3600e3;
   const h1 = !!at && o.fulfillment !== 'sekarang' && dayKey(at) === dayKey(addDays(new Date(), 1)) && (o.production_status === 'antri' || o.production_status === 'dirangkai');
   const money = role !== 'perangkai';
-  // Siap + masih ada sisa tagihan (DP / bayar nanti): kasir menagih pelunasan dulu, baru "Sudah diambil"
+  // Siap + masih ada sisa tagihan (DP / bayar nanti): kasir menagih pelunasan, pesanan langsung Selesai (selesaiSaatLunas)
   const needPay = money && col.st === 'siap' && due !== null && due > 0;
   const allowed = due !== null && canSetStatus(me, o, col.next, due, assignee);
   return (

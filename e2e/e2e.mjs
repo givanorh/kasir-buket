@@ -446,8 +446,9 @@ try {
   const strukL = await A.evaluate(() => window.__KB_PRINTLOG__[0].lines.join('\n'));
   assert(/\*\* STRUK PELUNASAN \*\*/.test(strukL) && /DP QRIS/.test(strukL) && /PELUNASAN TUNAI/.test(strukL) && /\n\s*LUNAS\s*\n/.test(strukL) && !/SISA TAGIHAN/.test(strukL) && (strukL.match(/TGL \d{2}\.\d{2}\.\d{2}/g) || []).length === 2, 'pelunasan DP mencetak struk pelunasan: DP + pelunasan bertanggal, status LUNAS');
   console.log(strukL);
-  await cardA(no1).getByTestId('act-siap').waitFor({ timeout: 10000 });
-  assert(!(await cardA(no1).getByTestId('act-siap').isDisabled()), 'setelah lunas, kasir dapat menekan "Sudah diambil"');
+  await cardA(no1).waitFor({ state: 'detached', timeout: 10000 });
+  await cardB(no1).waitFor({ state: 'detached', timeout: 15000 });
+  assert(true, 'v1.28.2: pelunasan di kolom Siap langsung menyelesaikan pesanan, kartunya keluar dari papan kasir dan HP perangkai tanpa "Sudah diambil"');
   // Riwayat: hanya invoice + status; DP dan pelunasan lengkap dengan nominal & tanggal, tanpa jendela pelunasan
   await A.goto(BASE + '/#/riwayat');
   await A.locator('.trow', { hasText: no1 }).click();
@@ -954,6 +955,9 @@ try {
   await ctxD.close();
 
   // ---------- notifikasi perangkai + undangan Google Calendar ----------
+  // pesanan 1 sudah selesai (v1.28.2); owner mengembalikannya ke Siap supaya undangan & pembatalannya bisa diuji
+  const id1 = (await call('GET', '/api/sync/pull?since=0&limit=5000')).changes.find((r) => r.c === 'orders' && r.data.no === no1).id;
+  await call('POST', '/api/sync/push', { changes: [{ c: 'orders', id: id1, patch: { production_status: 'siap' } }] });
   await A.goto(BASE + '/#/pengaturan');
   await A.getByRole('radio', { name: 'Perangkai', exact: true }).click();
   await A.getByLabel('Email Nazra').fill('florist@example.invalid');

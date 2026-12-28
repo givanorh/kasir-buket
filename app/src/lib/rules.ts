@@ -67,6 +67,13 @@ export function canSetStatus(
   return !!me.id && me.id === assignee;
 }
 
+/**
+ * v1.28.2: pesanan di kolom Siap yang dilunasi langsung Selesai (pelunasan dibayar saat buket diambil/diantar),
+ * tanpa tombol "Sudah diambil" lagi. Yang lunas sejak awal tetap dikonfirmasi lewat tombol itu.
+ */
+export const selesaiSaatLunas = (o: Pick<Order, 'void' | 'production_status' | 'total'>, dibayar: number) =>
+  !o.void && o.production_status === 'siap' && dibayar >= o.total;
+
 /** Pesan untuk balasan non-JSON dari perantara (tunnel). Kode ngrok dibaca dari header `ngrok-error-code` atau isi halaman. */
 export function proxyMessage(status: number, code: string | null, text: string): string {
   const c = code || text.match(/ERR_NGROK_\d+/)?.[0] || '';

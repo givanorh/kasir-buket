@@ -11,7 +11,7 @@ import { printOrder } from '../lib/print';
 import { useSession } from '../lib/session';
 import { storeCfg } from '../lib/settings';
 import { Badge, Field, Modal, MoneyInput, toast } from './ui';
-import { assigneeOf, canEditText, canSetStatus, matchFlorist, needsFlorist, rolesOf, type Florist } from '../lib/rules';
+import { assigneeOf, canEditText, canSetStatus, matchFlorist, needsFlorist, rolesOf, selesaiSaatLunas, type Florist } from '../lib/rules';
 import { assignFlorist, useFlorists } from '../lib/staff';
 import type { Order, Payment, ProductionStatus } from '../lib/types';
 
@@ -50,7 +50,7 @@ export function PelunasanModal({ order, onClose }: { order: Order; onClose: () =
       if (!a) { toast('Tidak ada sisa tagihan'); onClose(); return; }
       if (paid + a >= order.total) {
         const r = await printOrder(order, ['kasir'], { copyLabel: 'STRUK PELUNASAN' });
-        toast(`Lunas. Pelunasan ${rp(a)} dicatat${change ? `, kembalian ${rp(change)}` : ''}. ${r[0]?.ok ? 'Struk pelunasan dicetak.' : `Struk gagal dicetak: ${r[0]?.error}`}`, r[0]?.ok ? 'ok' : 'err');
+        toast(`Lunas${selesaiSaatLunas(order, paid + a) ? ', pesanan selesai' : ''}. Pelunasan ${rp(a)} dicatat${change ? `, kembalian ${rp(change)}` : ''}. ${r[0]?.ok ? 'Struk pelunasan dicetak.' : `Struk gagal dicetak: ${r[0]?.error}`}`, r[0]?.ok ? 'ok' : 'err');
       } else {
         toast(`Pembayaran ${rp(a)} dicatat. Sisa ${rp(order.total - paid - a)}.`);
       }
@@ -78,7 +78,7 @@ export function PelunasanModal({ order, onClose }: { order: Order; onClose: () =
             {received > 0 && <div className={`change ${short ? 'red' : ''}`}>{short ? `Kurang ${rp(pay - received)}` : `Kembalian ${rp(change)}`}</div>}
           </>
         )}
-        <p className="muted small">Setelah lunas, struk pelunasan (status LUNAS, tanggal DP dan pelunasan) otomatis dicetak ke printer kasir.</p>
+        <p className="muted small">Setelah lunas, struk pelunasan (status LUNAS, tanggal DP dan pelunasan) otomatis dicetak ke printer kasir.{order.production_status === 'siap' ? ' Pesanan langsung berstatus Selesai.' : ''}</p>
       </div>
     </Modal>
   );
@@ -139,7 +139,7 @@ export function OrderDetail({ order, onClose }: { order: Order; onClose: () => v
   }
   const assignedName = assignee ? florists.find((f) => f.id === assignee)?.name || order.florist : order.florist;
   const statusHint = assignee === null && needsFlorist(order) ? 'Perangkai belum ditunjuk: Antri → Dirangkai → Siap baru bisa dikonfirmasi setelah perangkai ditunjuk.'
-    : `Antri → Dirangkai → Siap dikonfirmasi ${assignedName ? `oleh ${assignedName}` : 'perangkai yang ditunjuk'}. Selesai (sudah diambil) dikonfirmasi Admin setelah lunas.`;
+    : `Antri → Dirangkai → Siap dikonfirmasi ${assignedName ? `oleh ${assignedName}` : 'perangkai yang ditunjuk'}. Pelunasan di status Siap langsung menyelesaikan pesanan; yang lunas sejak awal dikonfirmasi Admin saat diambil.`;
   // pilihan perangkai: akun aktif + nama lama yang masih tercatat di pesanan
   const options: Florist[] = order.florist && !florists.some((f) => (order.florist_id ? f.id === order.florist_id : f.name === order.florist))
     ? [...florists, { id: order.florist_id || undefined, name: order.florist }] : florists;

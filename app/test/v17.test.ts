@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canSetStatus, proxyMessage } from '../src/lib/rules';
+import { canSetStatus, proxyMessage, selesaiSaatLunas } from '../src/lib/rules';
 import { buildStruk } from '../src/lib/print/receipts';
 import { layout } from '../src/lib/print/escpos';
 import type { Order, Payment } from '../src/lib/types';
@@ -53,4 +53,14 @@ test('struk pelunasan: label, DP + pelunasan bertanggal, status LUNAS tanpa sisa
   assert.equal((txt.match(/TGL \d{2}\.\d{2}\.26-\d{2}:\d{2}/g) || []).length, 2, 'tanggal DP dan tanggal pelunasan');
   assert.match(txt, /^\s*LUNAS\s*$/m);
   assert.doesNotMatch(txt, /SISA TAGIHAN/);
+});
+
+test('v1.28.2 pelunasan di kolom Siap langsung menyelesaikan pesanan; sebagian, belum siap, dan batal tidak', () => {
+  const p = (st: Order['production_status'], extra: Partial<Order> = {}) => o(st, { total: 600_000, ...extra });
+  assert.equal(selesaiSaatLunas(p('siap'), 600_000), true);
+  assert.equal(selesaiSaatLunas(p('siap'), 599_999), false, 'bayar sebagian: masih ada sisa');
+  assert.equal(selesaiSaatLunas(p('antri'), 600_000), false, 'lunas sebelum dirangkai: tetap lewat ruang perangkai');
+  assert.equal(selesaiSaatLunas(p('dirangkai'), 600_000), false);
+  assert.equal(selesaiSaatLunas(p('selesai'), 600_000), false, 'sudah selesai: tanggal ambil tidak ditimpa');
+  assert.equal(selesaiSaatLunas(p('siap', { void: true }), 600_000), false);
 });

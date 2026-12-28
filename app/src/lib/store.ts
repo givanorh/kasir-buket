@@ -6,6 +6,7 @@ import { getSession } from './session';
 import { sync } from './sync';
 import { cartTotals, paidOf } from './calc';
 import { memberNo } from './format';
+import { selesaiSaatLunas } from './rules';
 import type {
   CashMove, Collection, Customer, Fulfillment, Order, OrderItem, Payment, PrintJob, PrintTarget, ProductionStatus, Shift, StockMove,
 } from './types';
@@ -262,10 +263,14 @@ export async function addPayment(order: Order, method: string, amount: number) {
   const paid = paidOf(order.id, await db.payments.where('order_id').equals(order.id).toArray());
   const amt = Math.max(0, Math.min(amount, order.total - paid));
   if (!amt) return 0;
-  await save<Payment>('payments', newId('p'), {
+  const pay: Omit<Payment, 'id'> = {
     order_id: order.id, outlet_id: order.outlet_id || cfg.outletId, method, amount: amt, kind: 'pelunasan',
     shift_id: shift?.id || null, user_id: s.user?.id,
-  });
+  };
+  const writes: { c: Collection; id: string; patch: Record<string, unknown> }[] = [{ c: 'payments', id: newId('p'), patch: pay as any }];
+  const cur = (await db.orders.get(order.id)) || order; // status terbaru, bukan yang tampil saat jendela dibuka
+  if (selesaiSaatLunas(cur, paid + amt)) writes.push({ c: 'orders', id: order.id, patch: { production_status: 'selesai', done_at: nowIso() } });
+  await saveMany(writes);
   return amt;
 }
 
