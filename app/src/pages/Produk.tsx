@@ -12,6 +12,7 @@ import { setGroupThumb } from '../lib/photo';
 import { PhotoSource } from '../components/PhotoSource';
 import { CompositionEditor } from '../components/CompositionEditor';
 import { CatalogEditor } from '../components/CatalogEditor';
+import { PohonProduk } from '../components/PohonProduk';
 import { saveFile } from '../lib/share';
 import { useSession } from '../lib/session';
 import { ADDON_FREE, ADDON_KEYS, ADDON_LABEL, ADDON_UNIT, addonPrices, inCheckout, type AddonPrices } from '../lib/addons';
@@ -34,6 +35,9 @@ function groupProducts(products: Product[]) {
   return groups;
 }
 
+const KUNCI_TAMPILAN = 'kb_produk_tampilan';
+const tampilanAwal = () => { try { return localStorage.getItem(KUNCI_TAMPILAN) === 'hierarki' ? 'hierarki' as const : 'simple' as const; } catch { return 'simple' as const; } };
+
 export default function Produk() {
   const loaded = useLiveQuery(() => db.products.toArray(), []);
   const products = loaded || [];
@@ -46,6 +50,7 @@ export default function Produk() {
   const [imp, setImp] = useState(false);
   const [view, setView] = useState<'aktif' | 'arsip' | 'semua'>('aktif');
   const [addonEdit, setAddonEdit] = useState(false);
+  const [tampilan, setTampilan] = useState<'simple' | 'hierarki'>(tampilanAwal); // v1.30, diingat per perangkat
   const catName = (id?: string) => categories.find((c) => c.id === id)?.name || '-';
   const list = useMemo(() => {
     const s = searchText(q);
@@ -104,6 +109,7 @@ export default function Produk() {
     <div className="page">
       <div className="toolbar product-tools">
         <div className="search grow"><Icon name="search" /><input placeholder="Cari produk" aria-label="Cari produk" value={q} onChange={e=>{setQ(e.target.value);setOpened(null);setChosen({})}} /></div>
+        <Seg value={tampilan} onChange={(v) => { setTampilan(v); try { localStorage.setItem(KUNCI_TAMPILAN, v); } catch { /* tetap berganti, hanya tidak diingat */ } }} options={[{ value: 'simple', label: 'Simple' }, { value: 'hierarki', label: 'Hierarki' }]} />
         <Seg value={view} onChange={setView} options={[{ value: 'aktif', label: 'Aktif' }, { value: 'arsip', label: 'Arsip' }, { value: 'semua', label: 'Semua' }]} />
         <button className="btn" data-testid="product-manage" onClick={() => setManage(true)}><Icon name="more" size={18}/>Kelola</button>
         <button className="btn primary" onClick={() => setEdit(blank())} data-testid="btn-produk-baru"><Icon name="plus" size={18}/>Produk</button>
@@ -123,6 +129,7 @@ export default function Produk() {
           <div style={{ marginTop: 8 }}><button className="btn small primary" onClick={applyFixes}>Perbaiki HPP {fixes.length} produk</button></div>
         </div>
       )}
+      {tampilan === 'hierarki' ? (loaded ? <PohonProduk products={products} categories={categories} thumbs={thumbs} list={list} cari={q} onRinci={setEdit} onStok={setAdj} onBaru={(category_id) => setEdit({ ...blank(), category_id })} /> : <Empty>Memuat produk…</Empty>) :
       <div className="product-list" data-testid="product-list">
         {Array.from(families, ([key, group]) => {
           const first = group[0], c = first.catalog;
@@ -170,7 +177,7 @@ export default function Produk() {
           </section>;
         })}
         {!list.length && <Empty>{!loaded ? 'Memuat produk…' : q ? 'Tidak ada produk yang cocok.' : 'Belum ada produk.'}</Empty>}
-      </div>
+      </div>}
       {edit && <ProductForm p={edit} seed={seed} variantOf={variantOf} products={products} categories={categories} onClose={saved => {
         setEdit(null); setSeed(null); setVariantOf(null);
         // varian baru langsung terbuka agar ukuran berikutnya bisa ditambah dari situ

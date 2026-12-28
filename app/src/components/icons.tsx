@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 
 const P: Record<string, ReactElement> = {
   trash: <path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" />,
+  pensil: <path d="M4 20l1-4.5L16.5 4a1.8 1.8 0 0 1 2.6 0l.9.9a1.8 1.8 0 0 1 0 2.6L8.5 19 4 20ZM14.5 6l3.5 3.5" />,
   menu: <path d="M3 6h18M3 12h18M3 18h18" />,
   warning: <><path d="M10.3 4a2 2 0 0 1 3.4 0l8.1 14a2 2 0 0 1-1.7 3H3.9a2 2 0 0 1-1.7-3Z"/><path d="M12 9v4m0 4h.01"/></>,
   right: <path d="m9 5 7 7-7 7"/>,

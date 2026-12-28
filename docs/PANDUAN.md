@@ -538,6 +538,15 @@ Transaksi itu ikut hilang dari Produksi, peringatan, dan antrean tiket di semua 
 - Email tugas selalu dikirim ke **email akun**. Sebelumnya ada daftar kedua di tab Perangkai, sehingga email yang diganti di Staff tidak berpengaruh.
 - Begitu email akun diganti, undangan yang masih berjalan dibatalkan di alamat lama dan dikirim ke alamat baru. Pesanan yang sudah Siap tidak dikirim sebagai tugas baru.
 
+## 8zg. Fitur Versi 1.30 (Hierarki produk)
+- Halaman **Produk** punya dua tampilan: **Simple** (seperti biasa) dan **Hierarki**. Pilihan terakhir diingat di perangkat itu.
+- Susunan Hierarki sama dengan urutan pilihan di Kasir: Jenis › Bahan › Bentuk (Biasa/Kriwil) › Jenis buket › Ukuran. Produk satuan dan add-on ada di bawah, dikelompokkan menurut kategori.
+- **Ubah di baris**: ketuk harga, modal, jumlah, atau nama, ketik, lalu Enter. Enter pada harga atau modal langsung pindah ke ukuran berikutnya; Escape membatalkan ketikan. Boleh mengetik `85rb`.
+- **Ikon pensil** mengganti nama cabang. Tanda `>` menambah tingkat, mis. `Kriwil > Satin`. Nama "Biasa" dan "Kriwil" tetap karena dikenali khusus oleh Kasir.
+- **Titik tiga** di ujung baris: tambah ukuran, varian, atau bahan; pindahkan ke cabang lain; geser urutan; nonaktifkan; hapus; dan rincian lengkap (foto, add-on, deskripsi).
+- Setiap perubahan langsung tersimpan dan sampai ke tablet. Tombol **Urungkan** di bawah layar mengembalikan sampai 30 langkah terakhir selama aplikasi belum ditutup. Bila data itu sudah diubah lagi setelahnya, langkah tersebut tidak bisa diurungkan.
+- Memindah atau mengganti nama cabang tidak mengubah harga, modal, foto, maupun riwayat transaksi. Ukuran yang akan menjadi kembar ditolak.
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.

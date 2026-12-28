@@ -595,7 +595,10 @@ export function buildCatalogProduct(d: CatalogDraft, all: (CatalogProduct & { ca
   const list = editing?.catalog?.list || currentList(all, now);
   const group = bahan ? `${jenis} · ${bahan}` : jenis;
   const jumlah = Math.max(0, Math.round(d.jumlah || 0));
-  const id = editing?.id || catalogId(list, { jenis, bahan, varian, jumlah, wajib });
+  // v1.30: ID dibentuk dari isi saat dibuat dan tidak ikut berubah. SKU yang pernah diganti namanya masih memegang ID isi lamanya,
+  // jadi SKU baru berisi nama lama itu memakai ID lain agar tidak menimpanya.
+  let id = editing?.id || catalogId(list, { jenis, bahan, varian, jumlah, wajib });
+  for (let n = 2; !editing && all.some((p) => p.id === id && !p.deleted); n++) id = catalogId(list, { jenis, bahan, varian: `${varian}#${n}`, jumlah, wajib });
   const sameKey = all.filter((p) => p.id !== editing?.id && p.catalog?.list === list && !p.deleted && p.catalog.jenis === jenis && p.catalog.bahan === bahan && p.catalog.varian === varian && (p.catalog.jumlah || 0) === jumlah);
   const clash = sameKey.find((p) => p.catalog!.wajib.map((w) => w.name).join('+') === wajib.map((w) => w.name).join('+'));
   if (clash) errors.push(`Kombinasi ini sudah ada: ${clash.name}`);

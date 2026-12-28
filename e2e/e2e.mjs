@@ -1081,6 +1081,64 @@ try {
   await A.getByTestId('btn-simpan-produk').click();
   await jr20.filter({hasText:'95.000'}).waitFor({timeout:8000}).catch(() => {});
   assert(await jr20.filter({hasText:'95.000'}).count() === 1, 'v1.24.1: varian yang pernah dihapus tampil lagi setelah ditambahkan ulang');
+  // v1.30: tampilan Hierarki: ubah di baris, pindah, tambah, ganti nama, hapus; semuanya sampai ke server dan bisa diurungkan
+  const katalogServer = async () => new Map((await call('GET', '/api/sync/pull?since=0&limit=2000&c=products')).changes.filter((x) => x.c === 'products' && !x.data.deleted).map((x) => [x.id, x.data]));
+  const beres = () => A.getByTestId('sync-badge').filter({ hasText: 'Tersinkron' }).waitFor({ timeout: 10000 });
+  const cabang = (...t) => A.getByTestId('ph-cabang').filter({ hasText: new RegExp('^' + t[0]) }).nth(t[1] || 0);
+  const menuPohon = async (n, tombol) => { await n.getByTestId('ph-menu').click(); await A.getByRole('dialog').getByRole('button', { name: tombol, exact: true }).click(); };
+  await beres();
+  const awalPohon = await katalogServer(), aktifAwal = [...awalPohon.values()].filter((x) => x.active !== false && !x.valid_until).length;
+  await A.getByRole('radio', { name: 'Hierarki' }).click();
+  await A.getByRole('button', { name: 'Buka semua' }).click();
+  assert(await A.getByTestId('ph-daun').count() === aktifAwal, `v1.30: Hierarki memuat setiap produk aktif tepat sekali (${aktifAwal})`);
+  const mf = A.getByTestId('ph-daun').filter({ has: A.locator('input[aria-label="Harga Round Bouquet Cello Money Flower 10 lembar"]') });
+  await mf.getByTestId('ph-harga').fill('85rb');
+  await mf.getByTestId('ph-harga').press('Enter');
+  assert(await A.evaluate(() => document.activeElement.getAttribute('aria-label')) === 'Harga Round Bouquet Cello Money Flower 15 lembar', 'v1.30: Enter menyimpan harga lalu pindah ke ukuran berikutnya');
+  await A.getByTestId('ph-urung').filter({ hasText: 'harga Money Flower 10 lembar 80.000 → 85.000' }).waitFor();
+  await mf.getByTestId('ph-harga').fill('0');
+  await mf.getByTestId('ph-harga').press('Escape');
+  assert(await mf.getByTestId('ph-harga').inputValue() === '85.000', 'v1.30: Escape membatalkan ketikan');
+  await menuPohon(cabang('Cello'), 'Tambah varian');
+  const isiTambah = A.getByTestId('ph-tambah');
+  await isiTambah.getByLabel('Nama varian').fill('Kriwil > Satin');
+  await isiTambah.getByLabel('Jumlah').fill('10');
+  await isiTambah.getByLabel('Harga dasar').fill('160000');
+  await isiTambah.getByRole('button', { name: 'Simpan' }).click();
+  await cabang('Kriwil').waitFor();
+  await isiTambah.getByLabel('Jumlah').fill('20'); // langsung menerima ukuran berikutnya
+  await isiTambah.getByLabel('Harga dasar').fill('250000');
+  await isiTambah.getByLabel('Harga dasar').press('Enter');
+  await A.getByLabel('Harga Round Bouquet Cello Kriwil Satin 20 kuntum', { exact: true }).waitFor();
+  await isiTambah.getByLabel('Jumlah').press('Escape');
+  await menuPohon(cabang('Money Flower'), 'Pindahkan ke…');
+  await A.getByTestId('ph-tujuan').filter({ hasText: /^Kriwil$/ }).click();
+  await A.screenshot({ path: path.join(SHOTS, 'hierarki-pindah.png') });
+  await A.getByTestId('ph-pindah-ok').click();
+  await A.getByLabel('Harga Round Bouquet Cello Kriwil Money Flower 10 lembar', { exact: true }).waitFor();
+  await beres();
+  await A.screenshot({ path: path.join(SHOTS, 'hierarki.png') });
+  const tengah = await katalogServer(), pindahan = [...tengah].filter(([, x]) => x.catalog?.varian === 'Kriwil · Money Flower');
+  assert(pindahan.length === 9 && pindahan.every(([k, x]) => awalPohon.get(k).catalog.varian === 'Money Flower' && awalPohon.get(k).cost === x.cost && x.catalog.row === awalPohon.get(k).catalog.row) && pindahan.find(([, x]) => x.catalog.jumlah === 10)[1].price === 85000,
+    'v1.30: 9 ukuran Money Flower pindah ke Kriwil di server dengan ID, modal, dan urutan yang sama');
+  assert(tengah.size === awalPohon.size + 2, 'v1.30: varian baru Kriwil › Satin membawa 2 ukuran');
+  await cabang('Money Flower').getByLabel('Ubah nama Money Flower').click();
+  await A.getByTestId('ph-ganti-nama').fill('Bunga Uang');
+  await A.getByTestId('ph-ganti-nama').press('Enter');
+  await A.getByLabel('Harga Round Bouquet Cello Kriwil Bunga Uang 10 lembar', { exact: true }).waitFor();
+  A.once('dialog', (d) => d.accept());
+  await menuPohon(cabang('Bunga Uang'), 'Hapus');
+  await cabang('Bunga Uang').waitFor({ state: 'detached' });
+  await menuPohon(cabang('Hand Bouquet'), 'Geser ke atas');
+  for (let i = 0; i < 20 && await A.getByTestId('ph-urung').count(); i++) { const t = await A.getByTestId('ph-urung').textContent(); await A.getByTestId('ph-urung').getByRole('button').click(); await A.waitForFunction((t) => document.querySelector('[data-testid="ph-urung"]')?.textContent !== t, t); }
+  await beres();
+  const polos = (m) => JSON.stringify([...m].map(([k, { updated_at, updated_by, ...x }]) => [k, Object.keys(x).sort().map((y) => [y, x[y] ?? null])]).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+  assert(polos(await katalogServer()) === polos(awalPohon), 'v1.30: Urungkan bertahap mengembalikan seluruh katalog di server persis seperti semula');
+  await A.reload();
+  await A.getByTestId('ph').waitFor();
+  await A.getByRole('radio', { name: 'Simple' }).click();
+  await A.getByTestId('family').first().waitFor();
+  assert(await A.getByTestId('family').count() === 12, 'v1.30: pilihan tampilan diingat; tampilan Simple tetap 12 keluarga');
   // v1.19: harga add-on toko diatur di halaman Produk
   await A.getByTestId('product-manage').click();
   await A.getByTestId('btn-harga-addon').click();
