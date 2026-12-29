@@ -1,7 +1,7 @@
 // v1.11: edit kartu/catatan, aturan DP 50%, stasiun cetak, gambar rincian, cabang aktif, WA bawaan.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { minDownPayment } from '../src/lib/calc.ts';
+import { minDownPayment } from '../src/lib/dp.ts';
 import { canEditText, recentlyEdited } from '../src/lib/rules.ts';
 import { autoRetryDue, stationHealth } from '../src/lib/print/index.ts';
 import { layoutShare, prettyPhone, rowsFromItems, wrap, type ShareDoc } from '../src/lib/share.ts';
@@ -28,7 +28,7 @@ test('DP minimal 50% hanya dari buket berharga dasar ≥ 300.000', () => {
   assert.equal(minDownPayment([it({ base_price: 250000, price: 305000 })]).min, 0);
   // pembulatan ke atas untuk nilai ganjil
   assert.equal(minDownPayment([it({ price: 300001 })]).min, 150001);
-  assert.deepEqual(storeCfg(undefined).dpRule, { threshold: 300000, percent: 50 });
+  assert.deepEqual(storeCfg(undefined).dpRule, { cara: 'persen', threshold: 300000, percent: 50, nominal: 100000 });
 });
 
 test('edit kartu & catatan: owner selalu; kasir/perangkai selama belum selesai/batal', () => {

@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { useLiveQuery } from '../lib/live';
 import qrcode from 'qrcode-generator';
 import { db, getMeta, setMeta } from '../lib/db';
-import { cartTotals, minDownPayment, pointsEarned, scheduledQtyOn } from '../lib/calc';
+import { cartTotals, pointsEarned, scheduledQtyOn } from '../lib/calc';
+import { dpAwal, dpPilihan, minDownPayment } from '../lib/dp';
 import { addDays, dayKey, fmtDate, fmtTime, fromLocalInput, memberNo, num, rp, toLocalInput } from '../lib/format';
 import { activeOutletId, activeShift, checkout, getDeviceConfig, newId, openShift, save, stockLevels, type CheckoutInput, type DeviceConfig } from '../lib/store';
 import { canBeStation, openTickets, printOrder, stationHealth, ThermalPrinter, type PrintResult } from '../lib/print';
@@ -645,8 +646,9 @@ function Checkout({ items, engage, onClose, onDone, onSaving }: { onSaving: (bus
   const t = cartTotals(allItems, f.disc + engage.reviewDiscount + pointsDisc, fee);
   const earn = isMember ? pointsEarned(t.total, fee, L) : 0; // poin hanya untuk member
   const payAmount = f.payType === 'lunas' ? t.total : f.payType === 'dp' ? Math.min(f.dp, t.total) : 0;
-  // v1.11: buket berharga dasar ≥ Rp 300.000 wajib DP 50% dari nilai buket tsb (owner boleh mengecualikan)
-  const dpRule = minDownPayment(items, cfg.dpRule.threshold, cfg.dpRule.percent);
+  // v1.31: DP minimal menurut Pengaturan › Toko & cabang (owner boleh mengecualikan), tidak melebihi total setelah diskon
+  const dpHit = minDownPayment(items, cfg.dpRule), dpRule = { ...dpHit, min: Math.min(dpHit.min, t.total) };
+  const dpSyarat = `buket dengan harga dasar ≥ ${rp(cfg.dpRule.threshold)}`;
   const dpShort = dpRule.min > 0 && payAmount < dpRule.min;
   const dpBlock = dpShort && !isOwner;
   const change = f.method === 'Tunai' ? Math.max(0, f.received - payAmount) : 0;
@@ -801,7 +803,7 @@ function Checkout({ items, engage, onClose, onDone, onSaving }: { onSaving: (bus
         { label: 'Pengambilan', value: fulLabel },
         ...(f.fulfillment === 'antar' && (f.recipient || f.address) ? [{ label: 'Penerima', value: [f.recipient, f.recipientPhone, f.address].filter(Boolean).join(' · ') }] : []),
         ...(f.card.trim() ? [{ label: 'Kartu ucapan', value: `"${f.card.trim()}"` }] : []),
-        ...(dpRule.min > 0 ? [{ label: 'Ketentuan DP', value: `Minimal ${rpS(dpRule.min)} (${cfg.dpRule.percent}% dari buket ≥ ${rpS(cfg.dpRule.threshold)})` }] : []),
+        ...(dpRule.min > 0 ? [{ label: 'Ketentuan DP', value: `Minimal ${rpS(dpRule.min)}${cfg.dpRule.cara === 'persen' ? ` (${cfg.dpRule.percent}% dari buket ≥ ${rpS(cfg.dpRule.threshold)})` : ''}` }] : []),
       ],
       footer: SHARE_FOOTER,
     });
@@ -970,17 +972,20 @@ function Checkout({ items, engage, onClose, onDone, onSaving }: { onSaving: (bus
             </div>
           </details>
           <div className="section-title">Pembayaran</div>
-          <Seg value={f.payType} onChange={(payType) => setF({ ...f, payType, received: 0, dp: payType === 'dp' && !f.dp ? Math.max(dpRule.min, Math.round((t.total * (settings?.dp_min_percent || 50)) / 100 / 1000) * 1000) : f.dp })}
+          <Seg value={f.payType} onChange={(payType) => setF({ ...f, payType, received: 0, dp: payType === 'dp' && !f.dp ? dpAwal(t.total, dpRule.min, cfg.dpRule) : f.dp })}
             options={[{ value: 'lunas', label: 'Lunas' }, { value: 'dp', label: 'DP' }, ...(dpRule.min > 0 && !isOwner ? [] : [{ value: 'nanti' as const, label: 'Bayar nanti' }])]} />
           {dpRule.min > 0 && (f.payType !== 'lunas' || dpShort) && (
             <div className={`note ${dpShort ? 'warn' : ''} small`} data-testid="dp-wajib">
               <details className="dp-info"><summary>DP min. <b>{rp(dpRule.min)}</b></summary>
-                {cfg.dpRule.percent}% × {rp(dpRule.base)} untuk {dpRule.lines} baris buket dengan harga dasar ≥ {rp(cfg.dpRule.threshold)}.
+                {cfg.dpRule.cara === 'nominal' ? `Per transaksi, karena ada ${dpRule.lines} baris ${dpSyarat}. Pelanggan boleh membayar lebih.` : `${cfg.dpRule.percent}% × ${rp(dpRule.base)} untuk ${dpRule.lines} baris ${dpSyarat}.`}
               </details>
               {dpShort && (isOwner ? ' Owner boleh melanjutkan sebagai pengecualian.' : ' Naikkan jumlah DP atau bayar lunas.')}
             </div>
           )}
-          {f.payType === 'dp' && <Field label="Jumlah DP" hint={`Sisa ditagih saat ambil: ${rp(t.total - payAmount)}`}><MoneyInput value={f.dp} onChange={(dp) => setF({ ...f, dp })} /></Field>}
+          {f.payType === 'dp' && <>
+            <Field label="Jumlah DP" hint={`Sisa ditagih saat ambil: ${rp(t.total - payAmount)}`}><MoneyInput value={f.dp} onChange={(dp) => setF({ ...f, dp })} ariaLabel="Jumlah DP" /></Field>
+            {dpPilihan(t.total, dpRule.min, cfg.dpRule).length > 1 && <div className="chips small" data-testid="dp-pilihan">{dpPilihan(t.total, dpRule.min, cfg.dpRule).map((x, i) => <button key={x} className={f.dp === x ? 'on' : ''} onClick={() => setF({ ...f, dp: x })}>{i ? `${cfg.dpRule.percent}%` : 'Minimal'} · {num(x)}</button>)}</div>}
+          </>}
           {f.payType !== 'nanti' && (
             <>
               <PaymentMethods methods={cfg.methods} value={f.method} onChange={method => setF({ ...f, method, received: method === f.method ? f.received : 0 })} />

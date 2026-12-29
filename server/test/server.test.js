@@ -527,6 +527,9 @@ test('v1.12 katalog publik /api/public/catalog: tanpa login, hanya produk daftar
   assert.ok((await push('settings', 'toko', { uang_toko: false })).seq);
   assert.equal((await json('GET', '/api/public/catalog')).body.uang_toko, false);
   assert.ok((await push('settings', 'toko', { uang_toko: true })).seq);
+  // v1.31: aturan DP ikut agar halaman pelanggan menulis DP minimal yang sama dengan Kasir
+  assert.ok((await push('settings', 'toko', { dp_cara: 'nominal', dp_nominal: 100000 })).seq);
+  assert.deepEqual((await json('GET', '/api/public/catalog')).body.dp, { dp_cara: 'nominal', dp_nominal: 100000, dp_min_percent: 50 });
   // tidak ada endpoint tulis publik
   assert.equal((await json('POST', '/api/public/catalog', {})).status, 401);
   assert.ok((await json('GET', '/api/public/catalog')).status === 200);

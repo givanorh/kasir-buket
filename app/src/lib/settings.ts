@@ -1,6 +1,7 @@
 // Nilai bawaan pengaturan toko. Pengaturan lama yang belum punya kolom baru tetap berjalan dengan nilai ini.
 import { addonPrices } from './addons';
 import { TUJUAN_SEWA } from './catalog';
+import { dpRuleOf, type DpRule } from './dp';
 import type { DeliveryCfg, EngageCfg, LoyaltyCfg, Outlet, Settings, SurveyQuestion } from './types';
 import { DEFAULT_REVIEW_BUDGET, DEFAULT_REVIEW_MIN_SPEND } from './review';
 
@@ -86,10 +87,7 @@ export const DEFAULT_PETTY_TARGET = 500_000;
 export const PETTY_CATEGORIES = ['Uang sampah', 'Sumbangan', 'Pembelian darurat'];
 export const PETTY_TOPUP = 'Isi ulang kas kecil';
 
-export interface StoreCfg { addons: import('./addons').AddonPrices; florists: string[]; delivery: DeliveryCfg; loyalty: LoyaltyCfg; engage: EngageCfg; methods: string[]; drawerFloat: number; pettyTarget: number; dpRule: { threshold: number; percent: number } }
-
-/** v1.11: buket berharga dasar ≥ Rp 300.000 wajib DP 50%. */
-export const DEFAULT_DP_RULE = { threshold: 300000, percent: 50 };
+export interface StoreCfg { addons: import('./addons').AddonPrices; florists: string[]; delivery: DeliveryCfg; loyalty: LoyaltyCfg; engage: EngageCfg; methods: string[]; drawerFloat: number; pettyTarget: number; dpRule: DpRule }
 
 export function storeCfg(st?: Settings | null): StoreCfg {
   return {
@@ -101,7 +99,7 @@ export function storeCfg(st?: Settings | null): StoreCfg {
     methods: st?.payment_methods?.length ? st.payment_methods : ['Tunai', 'QRIS', 'Transfer'],
     drawerFloat: st?.drawer_float && st.drawer_float > 0 ? st.drawer_float : DEFAULT_DRAWER_FLOAT,
     pettyTarget: st?.petty?.target && st.petty.target > 0 ? st.petty.target : DEFAULT_PETTY_TARGET,
-    dpRule: { threshold: st?.dp_threshold && st.dp_threshold > 0 ? st.dp_threshold : DEFAULT_DP_RULE.threshold, percent: st?.dp_min_percent && st.dp_min_percent > 0 ? st.dp_min_percent : DEFAULT_DP_RULE.percent },
+    dpRule: dpRuleOf(st),
   };
 }
 

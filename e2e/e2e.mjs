@@ -1130,6 +1130,7 @@ try {
   await menuPohon(cabang('Bunga Uang'), 'Hapus');
   await cabang('Bunga Uang').waitFor({ state: 'detached' });
   await menuPohon(cabang('Hand Bouquet'), 'Geser ke atas');
+  await A.getByTestId('ph-urung').filter({ hasText: 'urutan Hand Bouquet' }).waitFor();
   for (let i = 0; i < 20 && await A.getByTestId('ph-urung').count(); i++) { const t = await A.getByTestId('ph-urung').textContent(); await A.getByTestId('ph-urung').getByRole('button').click(); await A.waitForFunction((t) => document.querySelector('[data-testid="ph-urung"]')?.textContent !== t, t); }
   await beres();
   const polos = (m) => JSON.stringify([...m].map(([k, { updated_at, updated_by, ...x }]) => [k, Object.keys(x).sort().map((y) => [y, x[y] ?? null])]).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
@@ -1396,6 +1397,60 @@ try {
   await setUangToko(true);
   u30 = await bukaUang30(); pu = await pesanUang();
   assert(u30.tombol === 1 && pu.pilihan === 1 && pu.harga.includes('190.000'), 'v1.24.3: sakelar hidup lagi → pilihan kembali (115.000 + 60.000 + 15.000 = 190.000)');
+
+  // ---------- v1.31: DP minimal diatur owner ----------
+  const aturDp = async (cara, isi) => {
+    await A.goto(BASE + '/#/pengaturan');
+    await A.getByRole('radio', { name: 'Toko & cabang' }).click();
+    const k = A.getByTestId('dp-card');
+    await k.getByRole('radio', { name: cara }).click();
+    if (isi) await k.getByLabel('DP minimal per transaksi', { exact: true }).last().fill(isi);
+    if (cara === 'Nominal tetap') { await A.setViewportSize({ width: 1280, height: 1000 }); await A.screenshot({ path: path.join(SHOTS, 'dp-pengaturan.png') }); await A.setViewportSize({ width: 1280, height: 800 }); }
+    await k.getByTestId('dp-simpan').click();
+    await A.waitForFunction(() => document.querySelector('[data-testid="dp-simpan"]')?.disabled);
+    await A.getByTestId('sync-badge').filter({ hasText: 'Tersinkron' }).waitFor({ timeout: 10000 });
+  };
+  const bayarBesar = async () => {
+    await A.goto(BASE + '/#/kasir');
+    await A.getByPlaceholder('Cari buket atau kode').fill('round bouquet cello bunga 45');
+    await A.getByTestId('product-card').first().click();
+    await A.getByTestId('cfg-tambah').click();
+    await A.getByPlaceholder('Cari buket atau kode').fill('');
+    await A.getByTestId('btn-bayar').click();
+    await A.waitForTimeout(400);
+    if (await A.getByTestId('engage').isVisible().catch(() => false)) await A.getByRole('button', { name: 'Lewati' }).click();
+  };
+  const batalBesar = async () => { await A.getByTestId('kembali-keranjang').click(); await A.getByTestId('line-remove').first().click(); };
+  await aturDp('Nominal tetap', '100rb');
+  assert(/buket Rp\s?600\.000: DP minimal Rp\s?100\.000/.test(await A.getByTestId('dp-contoh').textContent()), 'v1.31: contoh di pengaturan: buket 600.000 → DP minimal 100.000');
+  await bayarBesar();
+  await A.getByRole('radio', { name: 'DP', exact: true }).click();
+  const dpT = await A.getByTestId('total').textContent(), pil = await A.getByTestId('dp-pilihan').getByRole('button').allInnerTexts();
+  assert(/505\.000/.test(dpT) && pil.join() === 'Minimal · 100.000,50% · 253.000' && await A.getByLabel('Jumlah DP', { exact: true }).last().inputValue() === '253.000', `v1.31: buket 500.000 + plastik 5.000 → pilihan DP ${pil.join(' atau ')}, isian awal tetap 50%`);
+  await A.getByTestId('dp-pilihan').getByRole('button').first().click();
+  await A.waitForTimeout(200);
+  const dpIsi = await A.getByLabel('Jumlah DP', { exact: true }).last().inputValue(), dpNote = await A.getByTestId('dp-wajib').textContent();
+  assert(dpIsi === '100.000' && !/pengecualian/.test(dpNote), `v1.31: DP 100.000 diterima (${dpIsi}; ${dpNote.replace(/\s+/g, ' ')})`);
+  await A.screenshot({ path: path.join(SHOTS, 'dp-kasir.png') });
+  await A.getByLabel('Jumlah DP', { exact: true }).last().fill('90000');
+  assert(/pengecualian/.test(await A.getByTestId('dp-wajib').textContent()), 'v1.31: DP 90.000 tetap diperingatkan');
+  await batalBesar();
+  {
+    const cx = await browser.newContext(), P = await cx.newPage();
+    await P.goto(BASE + '/pesan');
+    await P.getByTestId('pesan-input').fill('round bouquet bunga 45 kuntum');
+    await P.getByTestId('pesan-input').press('Enter');
+    await P.getByTestId('pesan-cfg').waitFor();
+    await P.getByRole('button', { name: 'Tambah ke pesanan' }).click();
+    assert(/DP minimal: Rp 100\.000\n/.test(decodeURIComponent(await P.getByTestId('pesan-wa').getAttribute('href'))), 'v1.31: pesan WhatsApp dari halaman pelanggan menulis DP minimal Rp 100.000');
+    await cx.close();
+  }
+  await aturDp('Tidak wajib');
+  await bayarBesar();
+  await A.getByRole('radio', { name: 'Bayar nanti' }).click();
+  assert(await A.getByTestId('dp-wajib').count() === 0, 'v1.31: Tidak wajib → Bayar nanti tanpa peringatan DP');
+  await batalBesar();
+  await aturDp('Persen');
 
   // ---------- v1.26: buket uang tanpa bunga ----------
   await A.goto(BASE + '/#/produk');

@@ -9,6 +9,7 @@ import { sendToPrinter, ThermalPrinter } from '../lib/print';
 import { buildTest } from '../lib/print/receipts';
 import { planImport, runImport, type ImportPlan } from '../lib/kasirpintar';
 import exportScript from '../../../tools/ekspor-kasirpintar.js?raw';
+import { dpRuleOf, minDownPayment, type DpRule } from '../lib/dp';
 import { Badge, Empty, Field, Modal, MoneyInput, Seg, TabPanel, toast } from '../components/ui';
 import { Icon } from '../components/icons';
 import { DEFAULT_DRAWER_FLOAT, DEFAULT_PETTY_TARGET, DEFAULT_SURVEY, answerOf, storeCfg } from '../lib/settings';
@@ -267,7 +268,7 @@ function StoreTab() {
   const [f, setF] = useState<Settings | null>(null);
   useEffect(() => { if (st && !f) setF(st); }, [st]); // eslint-disable-line
   if (!f) return null;
-  const saveAll = async () => { const { id, created_at, updated_at, ...patch } = f; await save<Settings>('settings', 'toko', patch); toast('Pengaturan toko disimpan'); };
+  const saveAll = async () => { const { id, created_at, updated_at, dp_cara, dp_nominal, dp_min_percent, dp_threshold, ...patch } = f; await save<Settings>('settings', 'toko', patch); toast('Pengaturan toko disimpan'); }; // DP disimpan di kartunya sendiri
   return (
     <div className="two">
       <section className="card">
@@ -279,10 +280,7 @@ function StoreTab() {
           <Field label="Instagram"><input value={f.instagram || ''} onChange={(e) => setF({ ...f, instagram: e.target.value })} /></Field>
         </div>
         <Field label="Catatan kaki struk"><textarea rows={3} value={f.receipt_footer || ''} onChange={(e) => setF({ ...f, receipt_footer: e.target.value })} /></Field>
-        <div className="cols">
-          <Field label="Kapasitas buket per hari" hint="0 = tidak dibatasi"><input type="number" min={0} value={f.daily_capacity || 0} onChange={(e) => setF({ ...f, daily_capacity: Number(e.target.value) })} /></Field>
-          <Field label="DP default (%)"><input type="number" min={0} max={100} value={f.dp_min_percent ?? 50} onChange={(e) => setF({ ...f, dp_min_percent: Number(e.target.value) })} /></Field>
-        </div>
+        <Field label="Kapasitas buket per hari" hint="0 = tidak dibatasi"><input type="number" min={0} value={f.daily_capacity || 0} onChange={(e) => setF({ ...f, daily_capacity: Number(e.target.value) })} /></Field>
         <Field label="Metode pembayaran (pisahkan koma)"><input value={f.payment_methods.join(', ')} onChange={(e) => setF({ ...f, payment_methods: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></Field>
         <label className="check"><input type="checkbox" checked={f.uang_toko !== false} onChange={(e) => setF({ ...f, uang_toko: e.target.checked })} data-testid="set-uang-toko" /> Buket uang: tawarkan "Uang dari toko" (+15.000)</label>
         <h3>Laci kas</h3>
@@ -301,13 +299,46 @@ function StoreTab() {
         <p className="muted small">“Beban” mengurangi laba bersih. Belanja bahan tidak dihitung beban bila HPP produk sudah diisi, agar tidak terhitung dua kali.</p>
         <button className="btn primary" onClick={saveAll}>Simpan</button>
       </section>
-      <section className="card">
-        <h3>Cabang</h3>
-        {outlets.map((o) => <OutletRow key={o.id} o={o} />)}
-        <button className="btn" onClick={async () => { const name = prompt('Nama cabang baru?'); if (name) await save<Outlet>('outlets', newId('out'), { name, code: String.fromCharCode(65 + outlets.length), active: true }); }}>＋ Cabang</button>
-        <p className="muted small">Produk dipakai bersama semua cabang. Stok, transaksi, dan laporan dicatat per cabang sesuai pilihan di Pengaturan › Perangkat.</p>
-      </section>
+      <div className="stack">
+        <DpCard st={st} />
+        <section className="card">
+          <h3>Cabang</h3>
+          {outlets.map((o) => <OutletRow key={o.id} o={o} />)}
+          <button className="btn" onClick={async () => { const name = prompt('Nama cabang baru?'); if (name) await save<Outlet>('outlets', newId('out'), { name, code: String.fromCharCode(65 + outlets.length), active: true }); }}>＋ Cabang</button>
+          <p className="muted small">Produk dipakai bersama semua cabang. Stok, transaksi, dan laporan dicatat per cabang sesuai pilihan di Pengaturan › Perangkat.</p>
+        </section>
+      </div>
     </div>
+  );
+}
+
+/** v1.31: aturan uang muka (DP) yang dipakai Kasir, gambar rincian, dan halaman pelanggan. */
+function DpCard({ st }: { st?: Settings }) {
+  const [ubah, setUbah] = useState<Partial<DpRule>>({});
+  const tersimpan = dpRuleOf(st), r = { ...tersimpan, ...ubah };
+  const set = (p: Partial<DpRule>) => setUbah({ ...ubah, ...p });
+  const berubah = JSON.stringify(r) !== JSON.stringify(tersimpan);
+  const salah = r.cara === 'nominal' && r.nominal < 1 ? 'Isi DP minimal lebih dari 0, atau pilih Tidak wajib.' : r.percent < 1 || r.percent > 100 ? 'Persen harus 1 sampai 100.' : '';
+  const contoh = Math.max(r.threshold, 600000), dp = minDownPayment([{ name: '', qty: 1, price: contoh, cost: 0, discount: 0 }], r).min;
+  async function simpan() {
+    await save<Settings>('settings', 'toko', { dp_cara: r.cara, dp_nominal: r.nominal, dp_min_percent: r.percent, dp_threshold: r.threshold });
+    setUbah({});
+    toast('Aturan DP disimpan');
+  }
+  return (
+    <section className="card" data-testid="dp-card">
+      <h3>Uang muka (DP)</h3>
+      <Field label="DP minimal" group><Seg value={r.cara} onChange={(cara) => set({ cara })} options={[{ value: 'nominal', label: 'Nominal tetap' }, { value: 'persen', label: 'Persen' }, { value: 'bebas', label: 'Tidak wajib' }]} /></Field>
+      <div className="cols">
+        {r.cara === 'nominal' && <Field label="DP minimal per transaksi"><MoneyInput value={r.nominal} onChange={(nominal) => set({ nominal })} ariaLabel="DP minimal per transaksi" /></Field>}
+        <Field label={r.cara === 'persen' ? 'DP minimal (%)' : 'Isian awal DP di Kasir (%)'} hint={r.cara === 'persen' ? undefined : 'Terisi saat kasir memilih DP, bisa diubah'}><input type="number" min={1} max={100} value={r.percent || ''} onChange={(e) => set({ percent: Math.round(Number(e.target.value)) || 0 })} aria-label="Persen DP" /></Field>
+      </div>
+      {r.cara !== 'bebas' && <Field label="Berlaku untuk buket mulai harga" hint="0 = semua buket. Buket di bawah harga ini boleh DP berapa pun atau bayar nanti"><MoneyInput value={r.threshold} onChange={(threshold) => set({ threshold })} ariaLabel="Berlaku untuk buket mulai harga" /></Field>}
+      <p className="calc" data-testid="dp-contoh">{r.cara === 'bebas' ? 'Kasir boleh menerima DP berapa pun dan memilih Bayar nanti untuk semua pesanan.'
+        : `Contoh buket ${rp(contoh)}: DP minimal ${rp(dp)}${r.cara === 'persen' ? ` (${r.percent}%)` : ', berapa pun jumlah buketnya dalam satu transaksi'}. Kurang dari itu tidak bisa disimpan oleh kasir; owner tetap bisa.`}</p>
+      {salah && <div className="note warn small">{salah}</div>}
+      <button className="btn primary" onClick={simpan} disabled={!berubah || !!salah} data-testid="dp-simpan">Simpan aturan DP</button>
+    </section>
   );
 }
 

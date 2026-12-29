@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { parseXlsxGrid } from '../src/lib/sheet.ts';
 import { cascade, catalogItem, isSellable, optionLabel, parsePriceList, priceItem, productsFromRows, rentalDueBack, rentalFee, rentalFines, rentalKampus } from '../src/lib/catalog.ts';
 import { narrow, parseOrder } from '../src/lib/parse-order.ts';
-import { minDownPayment } from '../src/lib/calc.ts';
+import { minDownPayment } from '../src/lib/dp.ts';
 import { buildStruk, buildTiket } from '../src/lib/print/receipts.ts';
 import { layout } from '../src/lib/print/escpos.ts';
 import type { Order } from '../src/lib/types.ts';

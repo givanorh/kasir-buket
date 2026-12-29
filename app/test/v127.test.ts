@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addonOptions, addonPrices, defaultPlastikQty, inCheckout, inKatalog, satuanLines } from '../src/lib/addons';
-import { cartTotals, minDownPayment } from '../src/lib/calc';
+import { cartTotals } from '../src/lib/calc';
+import { minDownPayment } from '../src/lib/dp';
 
 const stiker = { id: 'pr-stiker', name: 'Pita + Cutting Sticker', price: 15000, cost: 4000, unit: undefined };
 const opsi = addonOptions(addonPrices({ kartu: 5000 }), [stiker]);

@@ -2,16 +2,16 @@
 // harga dihitung dari katalog toko (aturan sama dengan Kasir: add-on wajib/opsional, plastik gratis ≤ 300 rb,
 // uang dari toko, sewa akrilik), lalu ringkasan dikirim ke WhatsApp cabang pilihan. Tidak ada data yang disimpan di server.
 import './pesan.css';
-import { baseLabel, stepTitle, catalogItem, groupsOf, isPembeda, optionLabel, PECAHAN, priceItem, sewaKe, TUJUAN_SEWA, type TujuanSewa, visibleParts, type CatalogProduct, type Choice } from '../lib/catalog';
+import { baseLabel, stepTitle, catalogItem, groupsOf, isPembeda, optionLabel, PECAHAN, PLASTIK_FREE_MAX, priceItem, sewaKe, TUJUAN_SEWA, type TujuanSewa, visibleParts, type CatalogProduct, type Choice } from '../lib/catalog';
 import { narrow, nextQuestion, parseOrder } from '../lib/parse-order';
+import { dpRuleOf, minDownPayment, type DpSettings } from '../lib/dp';
 import type { OrderItem } from '../lib/types';
 
 interface Outlet { id: string; name: string; address: string; wa: string }
-interface Catalog { store: string; outlets: Outlet[]; products: CatalogProduct[]; uang_toko?: boolean; tujuan_sewa?: TujuanSewa[] }
+interface Catalog { store: string; outlets: Outlet[]; products: CatalogProduct[]; uang_toko?: boolean; tujuan_sewa?: TujuanSewa[]; dp?: DpSettings }
 
 const rp = (n: number) => `Rp ${Math.round(n).toLocaleString('id-ID')}`;
 const num = (n: number) => Math.round(n).toLocaleString('id-ID');
-const DP_MIN = 300000;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 /** 08xx → 628xx untuk tautan wa.me */
 export const waNumber = (p: string) => { const d = p.replace(/\D/g, ''); return d.startsWith('0') ? `62${d.slice(1)}` : d.startsWith('62') ? d : `62${d}`; };
@@ -85,7 +85,7 @@ function configCard(): string {
     ${c.deskripsi ? `<small>${esc(c.deskripsi)}</small>` : ''}
     <div class="rows"><div><span>${baseLabel(c)}</span><span>${num(pr.base)}</span></div>
       ${parts.map((x) => `<div><span>+ ${esc(x.label)}</span><span>${x.amount ? num(x.amount) : 'gratis'}</span></div>`).join('')}
-      ${c.plastik && p.price <= DP_MIN && (!c.plastik_opsional || ch.plastik) ? '<div class="muted"><span>+ Plastik</span><span>gratis</span></div>' : ''}
+      ${c.plastik && p.price <= PLASTIK_FREE_MAX && (!c.plastik_opsional || ch.plastik) ? '<div class="muted"><span>+ Plastik</span><span>gratis</span></div>' : ''}
     </div>
     ${c.opsional.map((a) => `<label class="opt"><input type="checkbox" data-op="${esc(a.name)}" ${ch.opsional?.includes(a.name) ? 'checked' : ''}> + ${esc(a.name)} (${num(a.price)})</label>`).join('')}
     ${c.plastik_opsional ? `<label class="opt"><input type="checkbox" data-plastik ${ch.plastik ? 'checked' : ''}> Pakai plastik</label>` : ''}
@@ -101,7 +101,7 @@ function configCard(): string {
 function waText(): string {
   const out = cat.outlets.find((o) => o.id === outletId);
   const total = lines.reduce((s, l) => s + l.price * l.qty, 0);
-  const dpBase = lines.filter((l) => (l.base_price ?? l.price) >= DP_MIN).reduce((s, l) => s + l.price * l.qty, 0);
+  const aturan = dpRuleOf(cat.dp), dp = minDownPayment(lines, aturan).min;
   const body = lines.map((l, i) => {
     const extra = visibleParts(l.parts).map((x) => `   + ${x.label}${x.amount ? ` ${num(x.amount)}` : ''}`);
     const spec = (l.spec || []).filter((x) => /^Uang dari|^SEWA|Tanpa plastik/.test(x)).map((x) => `   ${x}`);
@@ -109,7 +109,7 @@ function waText(): string {
   }).join('\n');
   return [
     `Halo ${cat.store}${out ? ` ${out.name}` : ''}, saya ingin memesan:`, body, `Total: ${rp(total)} (belum termasuk ongkir bila diantar)`,
-    ...(dpBase ? [`DP minimal: ${rp(Math.ceil(dpBase / 2))} (50% buket ≥ ${rp(DP_MIN)})`] : []),
+    ...(dp ? [`DP minimal: ${rp(dp)}${aturan.cara === 'persen' ? ` (${aturan.percent}% buket ≥ ${rp(aturan.threshold)})` : ''}`] : []),
     `Nama: ${custName || '-'}`, `${how === 'antar' ? 'Diantar' : 'Diambil'}: ${when || '-'}`,
   ].join('\n');
 }

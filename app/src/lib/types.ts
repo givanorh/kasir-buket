@@ -25,8 +25,10 @@ export interface Settings extends Base {
   payment_methods: string[];
   expense_categories: ExpenseCategory[];
   daily_capacity?: number; // kapasitas buket per hari (0 = tidak dibatasi)
-  dp_min_percent?: number;
-  dp_threshold?: number; // v1.11: harga dasar minimal buket yang wajib DP (bawaan 300.000)
+  dp_cara?: 'nominal' | 'persen' | 'bebas'; // v1.31: cara menghitung DP minimal (kosong = persen)
+  dp_nominal?: number; // v1.31: DP minimal per transaksi pada cara nominal (bawaan 100.000)
+  dp_min_percent?: number; // persen DP minimal, dan isian awal saat kasir memilih DP
+  dp_threshold?: number; // v1.11: harga dasar minimal buket yang wajib DP (bawaan 300.000; 0 = semua buket)
   florists?: string[]; // daftar perangkai yang bisa ditunjuk saat checkout
   delivery?: Partial<DeliveryCfg>;
   loyalty?: Partial<LoyaltyCfg>;

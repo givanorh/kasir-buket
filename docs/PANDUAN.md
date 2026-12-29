@@ -299,7 +299,7 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
    - Tiket memuat nama cabang besar. Gagal cetak dicoba ulang otomatis maks. 3 kali (jeda 30 detik). Kasir melihat indikator "Stasiun cetak aktif · terakhir 14.05" atau peringatan tiket tertunda > 2 menit.
 3. **Keranjang samping** di Kasir: panel keranjang muncul otomatis saat produk dipilih (layar lebar: kolom kanan; HP/tablet tegak: laci dari kanan). Klik ulang produk tidak menambah jumlah; jumlah diubah di panel (−/+, ketik angka, × untuk hapus).
 4. **Ongkir dari cabang akun**: titik awal = cabang akun yang login (Putri → Cabang 1, Tiara → Toko Utama), tampil di layar Pembayaran. Owner bisa memilih cabang asal. Syarat: Staff › cabang tiap akun benar, dan Toko & cabang › lokasi tiap cabang terisi. Rumus tetap: km ditagih × Rp 3.000, minimal Rp 15.000.
-5. **DP wajib**: bila ada buket berharga dasar ≥ Rp 300.000, DP minimal = 50% × nilai baris buket tersebut (item lain dan ongkir tidak dihitung). Contoh: buket 350.000 + hand bouquet 50.000 + ongkir 15.000 → DP minimal 175.000. Akun Admin tidak bisa memilih Bayar nanti dan tidak bisa menyimpan bila bayar di bawah minimal; owner hanya diberi peringatan.
+5. **DP wajib** (sejak v1.31 angkanya diatur owner, lihat 8zh): bila ada buket berharga dasar ≥ Rp 300.000, DP minimal = 50% × nilai baris buket tersebut (item lain dan ongkir tidak dihitung). Contoh: buket 350.000 + hand bouquet 50.000 + ongkir 15.000 → DP minimal 175.000. Akun Admin tidak bisa memilih Bayar nanti dan tidak bisa menyimpan bila bayar di bawah minimal; owner hanya diberi peringatan.
 6. **Bagikan rincian**: tombol di panel keranjang dan layar Pembayaran membuat gambar PNG (tabel item, diskon, ongkir, total, DP/sisa, pengambilan, kartu ucapan, label BELUM DIBAYAR). Di APK langsung muncul lembar bagikan (WhatsApp); di PC gambar disalin (tempel Ctrl+V di WhatsApp Web/Desktop) dan diunduh.
 7. **Nomor WhatsApp cabang** di Toko & cabang (bawaan: Toko Utama 0851-8441-6864, Cabang 0851-6137-0160), tampil di kop gambar rincian.
 
@@ -546,6 +546,12 @@ Transaksi itu ikut hilang dari Produksi, peringatan, dan antrean tiket di semua 
 - **Titik tiga** di ujung baris: tambah ukuran, varian, atau bahan; pindahkan ke cabang lain; geser urutan; nonaktifkan; hapus; dan rincian lengkap (foto, add-on, deskripsi).
 - Setiap perubahan langsung tersimpan dan sampai ke tablet. Tombol **Urungkan** di bawah layar mengembalikan sampai 30 langkah terakhir selama aplikasi belum ditutup. Bila data itu sudah diubah lagi setelahnya, langkah tersebut tidak bisa diurungkan.
 - Memindah atau mengganti nama cabang tidak mengubah harga, modal, foto, maupun riwayat transaksi. Ukuran yang akan menjadi kembar ditolak.
+
+## 8zh. Fitur Versi 1.31 (Pengaturan DP)
+- Pengaturan › **Toko & cabang** › **Uang muka (DP)**, hanya untuk owner. DP minimal bisa berupa **Nominal tetap** (mis. Rp 100.000 per transaksi), **Persen** dari nilai buket, atau **Tidak wajib**.
+- **Berlaku untuk buket mulai harga**: buket di bawah harga ini boleh DP berapa pun atau bayar nanti. Isi 0 bila berlaku untuk semua buket.
+- Pada Nominal tetap, Kasir menampilkan dua pilihan cepat: **Minimal** dan **50%**. Kasir tetap boleh mengetik jumlah lain asal tidak kurang dari minimal. Owner boleh menyimpan di bawah minimal sebagai pengecualian.
+- Gambar rincian dan halaman pelanggan `/pesan` menulis DP minimal yang sama.
 
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
