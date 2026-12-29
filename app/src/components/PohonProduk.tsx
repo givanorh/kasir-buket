@@ -30,7 +30,7 @@ function Sel({ nilai, simpan, kol, label, angka, uang, fokus, selesai, testid }:
   }
   return <input className={`ph-sel ${uang ? 'uang' : angka ? 'angka' : ''}`} value={t} data-kol={kol} aria-label={label} data-testid={testid} autoFocus={fokus}
     inputMode={uang || angka ? 'numeric' : undefined} placeholder={uang ? '0' : undefined} onChange={(e) => setT(e.target.value)} onFocus={(e) => e.target.select()} onKeyDown={tekan}
-    onBlur={() => { if (batal.current || t === teks || !simpan(t)) setT(teks); batal.current = false; selesai?.(); }} />;
+    onBlur={() => { const sama = uang ? parseRp(t) === nilai : t.trim() === teks; if (batal.current || sama || !simpan(t)) setT(teks); batal.current = false; selesai?.(); }} />;
 }
 
 /** Baris tambah: ukuran (jumlah, harga, modal) atau varian/bahan baru beserta ukuran pertamanya. */
@@ -116,7 +116,7 @@ export function PohonProduk({ products, categories, thumbs, list, cari, onRinci,
     const sebelum = (t: Tulis) => (t.c === 'settings' ? { group_thumbs: thumbs } : (t.c === 'products' ? products : categories).find((x) => x.id === t.id)) as Record<string, unknown> | undefined;
     const langkah = { label, tulis: h.tulis, balik: kebalikan(h.tulis, sebelum) };
     aturBuka(bukaUlang(new Set([...terbuka, ...rantai(tampakkan || [])]), data.products, setelah(data.products, h.tulis)));
-    saveMany(h.tulis).then(() => { jejak = [...jejak, langkah].slice(-30); segarkan((x) => x + 1); if (h.catatan) toast(h.catatan, 'info'); }, () => toast('Perubahan gagal disimpan', 'err'));
+    saveMany(h.tulis).then(() => { jejak = [...jejak, langkah].slice(-30); segarkan((x) => x + 1); toast(`Tersimpan: ${label}`, 'ok', { label: 'Urungkan', fn: () => urungTerbaru.current() }); if (h.catatan) toast(h.catatan, 'info'); }, () => toast('Perubahan gagal disimpan', 'err'));
     return true;
   }
   async function urungkan() {
@@ -124,10 +124,12 @@ export function PohonProduk({ products, categories, thumbs, list, cari, onRinci,
     if (!l) return;
     jejak = jejak.slice(0, -1);
     const kini = new Map(await Promise.all(l.tulis.map(async (t) => [`${t.c}/${t.id}`, await db.table(t.c).get(t.id)] as const)));
-    if (!masihSama(l.tulis, (t) => kini.get(`${t.c}/${t.id}`))) toast('Tidak bisa diurungkan: data ini sudah diubah lagi setelahnya', 'err');
-    else { aturBuka(bukaUlang(terbuka, data.products, setelah(data.products, l.balik))); await saveMany(l.balik); toast(`Diurungkan: ${l.label}`, 'info'); }
+    if (!masihSama(l.tulis, (t) => kini.get(`${t.c}/${t.id}`))) toast('Tidak bisa diurungkan: data ini sudah diubah lagi setelahnya', 'err', null);
+    else { aturBuka(bukaUlang(terbuka, data.products, setelah(data.products, l.balik))); await saveMany(l.balik); toast(`Diurungkan: ${l.label}`, 'info', null); }
     segarkan((x) => x + 1);
   }
+  const urungTerbaru = useRef(urungkan); // tombol di notifikasi selalu memakai data terakhir
+  urungTerbaru.current = urungkan;
   const ubah = (p: Product, patch: Record<string, unknown>): Hasil => ({ tulis: [{ c: 'products', id: p.id, patch }] });
   const sebut = (p: Product) => (p.catalog ? [p.catalog.varian.split(' · ').pop() || p.catalog.group, unitLabel(p.catalog)].filter(Boolean).join(' ') : p.name);
   const status = (p: Product) => (p.active === false ? 'nonaktif' : p.valid_from && p.valid_from > new Date().toISOString() ? 'belum berlaku' : isSellable(p) ? '' : 'arsip');
@@ -217,13 +219,12 @@ export function PohonProduk({ products, categories, thumbs, list, cari, onRinci,
   return <>
     <div className="ph" role="treegrid" aria-label="Hierarki produk" data-testid="ph">
       <div className="ph-row ph-head" role="row">
-        <span className="ph-nama"><button className="btn small ghost" onClick={() => aturBuka(new Set(semuaCabang(pohon)))}>Buka semua</button><button className="btn small ghost" onClick={() => aturBuka(new Set())}>Tutup semua</button></span>
+        <span className="ph-nama"><button className="btn small ghost" onClick={() => aturBuka(new Set(semuaCabang(pohon)))}>Buka semua</button><button className="btn small ghost" onClick={() => aturBuka(new Set())}>Tutup semua</button>{akhir && <button className="btn small ghost" onClick={urungkan} title={`Urungkan: ${akhir.label}`} data-testid="ph-urung">Urungkan</button>}</span>
         <span className="ph-harga">Harga dasar</span><span className="ph-modal">Modal (HPP)</span><span />
       </div>
       {pohon.map((n, i) => cabang(n, pohon, i, 0))}
       {!pohon.length && <Empty>{cari ? 'Tidak ada produk yang cocok.' : 'Belum ada produk.'}</Empty>}
     </div>
-    {akhir && <div className="savebar on" data-testid="ph-urung"><span className="small">Tersimpan: {akhir.label}</span><button className="btn small" onClick={urungkan}>Urungkan</button></div>}
     {m && <Modal title={m.p ? (m.p.catalog ? `${m.p.name} · ${rp(m.p.price)}` : m.p.name) : m.n!.jalur.length > 2 && m.n!.macam !== 'kategori' ? m.n!.jalur.slice(1).filter(Boolean).join(' › ') : m.n!.label} onClose={tutupMenu}><div className="stack ph-menu">{menuIsi()}</div></Modal>}
     {pindahan && <PindahModal {...pindahan} data={data} onClose={() => setPindahan(undefined)} onPilih={(ke) => {
       const { apa } = pindahan, c = 'jalur' in apa ? apa : undefined;

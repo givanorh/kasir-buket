@@ -544,7 +544,7 @@ Transaksi itu ikut hilang dari Produksi, peringatan, dan antrean tiket di semua 
 - **Ubah di baris**: ketuk harga, modal, jumlah, atau nama, ketik, lalu Enter. Enter pada harga atau modal langsung pindah ke ukuran berikutnya; Escape membatalkan ketikan. Boleh mengetik `85rb`.
 - **Ikon pensil** mengganti nama cabang. Tanda `>` menambah tingkat, mis. `Kriwil > Satin`. Nama "Biasa" dan "Kriwil" tetap karena dikenali khusus oleh Kasir.
 - **Titik tiga** di ujung baris: tambah ukuran, varian, atau bahan; pindahkan ke cabang lain; geser urutan; nonaktifkan; hapus; dan rincian lengkap (foto, add-on, deskripsi).
-- Setiap perubahan langsung tersimpan dan sampai ke tablet. Tombol **Urungkan** di bawah layar mengembalikan sampai 30 langkah terakhir selama aplikasi belum ditutup. Bila data itu sudah diubah lagi setelahnya, langkah tersebut tidak bisa diurungkan.
+- Setiap perubahan langsung tersimpan dan sampai ke tablet. Notifikasi **Tersimpan** muncul di atas layar beserta tombol **Urungkan**, lalu hilang sendiri setelah 7 detik. Tombol **Urungkan** di sebelah Tutup semua tetap bisa mengembalikan sampai 30 langkah terakhir selama aplikasi belum ditutup. Bila data itu sudah diubah lagi setelahnya, langkah tersebut tidak bisa diurungkan.
 - Memindah atau mengganti nama cabang tidak mengubah harga, modal, foto, maupun riwayat transaksi. Ukuran yang akan menjadi kembar ditolak.
 
 ## 8zh. Fitur Versi 1.31 (Pengaturan DP)

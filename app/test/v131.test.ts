@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_DP_RULE, dpAwal, dpPilihan, dpRuleOf, minDownPayment } from '../src/lib/dp.ts';
+import { priceItem, type CatalogProduct } from '../src/lib/catalog.ts';
+import { parseOrder } from '../src/lib/parse-order.ts';
 import type { OrderItem } from '../src/lib/types.ts';
 
 const it = (price: number, p: Partial<OrderItem> = {}): OrderItem => ({ name: 'x', qty: 1, price, cost: 0, discount: 0, ...p });
@@ -36,4 +38,17 @@ test('isian awal tetap persen dari total; pilihan cepat = minimal dan persen', (
   assert.deepEqual(dpPilihan(100000, 100000, nominal), [], 'minimal = total: bayar lunas, tanpa pilihan');
   assert.deepEqual(dpPilihan(600000, 300000, DEFAULT_DP_RULE), []);
   assert.deepEqual(dpPilihan(200000, 100000, nominal), [100000]);
+});
+
+test('buket uang dengan bunga sebagai add-on per ukuran: harga Kasir, dan pesan pelanggan memilih jumlah yang disebut saja', () => {
+  const uang = (jumlah: number, price: number, a: number, b: number): CatalogProduct => ({ id: `u${jumlah}`, name: `Hand Bouquet Cello Uang ${jumlah} lembar`, price, active: true, catalog: { list: '2611', group: 'Hand Bouquet · Cello', jenis: 'Hand Bouquet', bahan: 'Cello', varian: 'Uang', jumlah, satuan: 'lembar', uang: true, wajib: [], plastik: 0, row: jumlah, opsional: [{ name: 'Bunga 3 kuntum', price: a, kasir: true }, { name: 'Bunga 6 kuntum', price: b, kasir: true }] } });
+  const ps = [uang(30, 100000, 15000, 30000), uang(50, 250000, 0, 0)];
+  const harga = (p: CatalogProduct, x: string[]) => priceItem(p.catalog!, p.price, { opsional: x }, { kasir: true });
+  assert.deepEqual([[], ['Bunga 3 kuntum'], ['Bunga 6 kuntum']].map((x) => harga(ps[0], x).unit), [100000, 115000, 130000]);
+  assert.equal(harga(ps[1], ['Bunga 6 kuntum']).unit, 250000);
+  assert.ok(harga(ps[1], ['Bunga 6 kuntum']).spec.includes('+ Bunga 6 kuntum'), 'yang gratis tetap tertulis di tiket perangkai');
+  const baca = (t: string) => { const r = parseOrder(t, ps); return [r.candidates.map((p) => p.catalog!.jumlah), r.choice.opsional]; };
+  assert.deepEqual(baca('buket uang 30 lembar pakai bunga 3 kuntum'), [[30], ['Bunga 3 kuntum']]);
+  assert.deepEqual(baca('bunga 6 kuntum buket uang 50 lembar'), [[50], ['Bunga 6 kuntum']]);
+  assert.deepEqual(baca('buket uang 30 lembar'), [[30], undefined]);
 });

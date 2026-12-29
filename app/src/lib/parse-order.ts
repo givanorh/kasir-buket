@@ -87,13 +87,15 @@ export function parseOrder(text: string, catalog: CatalogProduct[], tujuan: stri
   const qm = t.match(/\b(\d{1,2})\s*(x|pcs|buah|buket|bouquet)\b/) || t.match(/\bx\s*(\d{1,2})\b/);
   const qty = qm ? Math.max(1, Number(qm[1])) : 1;
   // kuntum / lembar
-  const jm = t.match(/\b(\d{1,3})\s*(kuntum|lembar)\b/);
+  const jm = t.match(/\b(\d{1,3})\s*(lembar)\b/) || t.match(/\b(\d{1,3})\s*(kuntum)\b/); // "uang 30 lembar + bunga 3 kuntum": ukuran = lembar
   const jumlah = jm ? Number(jm[1]) : undefined;
   // ukuran: 1,3 m / 1.5 meter / 25 cm / 15cm
   const um = t.match(/\b(\d)[,.](\d)\s*(m|meter)\b/);
   const cm = t.match(/\b(\d{2})\s*cm\b/);
   // add-on opsional
-  const wantsAddon = (name: string) => normalize(name).trim().split(' ').filter((w) => w.length > 2 && !STOP.has(w)).every((w) => t.includes(` ${w} `) || (w === 'tile' && /\btil[e]?\b/.test(t)));
+  // add-on berjumlah ("Bunga 3 kuntum") hanya cocok bila jumlahnya disebut, agar "3 kuntum" tidak ikut memilih "6 kuntum"
+  const jumlahCocok = (name: string) => (normalize(name).match(/\b\d+ (kuntum|lembar)\b/g) || []).every((x) => t.includes(` ${x} `));
+  const wantsAddon = (name: string) => jumlahCocok(name) && normalize(name).trim().split(' ').filter((w) => w.length > 2 && !STOP.has(w)).every((w) => t.includes(` ${w} `) || (w === 'tile' && /\btil[e]?\b/.test(t)));
   // uang dari toko + pecahan ("pecahan 2000", "2rb", "uang dari toko")
   if (/\b(dari toko|disediakan toko|uang toko|sediakan uang|toko sediakan)\b/.test(t)) {
     const pm = t.match(/\bpecahan\s*(\d+)\s*(rb|ribu|k)?\b/) || t.match(/\b(\d+)\s*(rb|ribu|k)\b/);

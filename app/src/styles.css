@@ -278,6 +278,10 @@ a { color: var(--plum) }
 .toast { background: var(--ink); color: #fff; padding: 12px 16px; border-radius: var(--r-md); font-size: 14px; box-shadow: var(--lift); animation: drop .2s }
 @keyframes drop { from { transform: translateY(-8px); opacity: 0 } }
 .toast.err { background: var(--red) }
+.toast.beraksi { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 6px 6px 6px 16px }
+.toast.beraksi span { min-width: 0; overflow-wrap: anywhere }
+.toast.beraksi button { flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--r-sm); background: rgba(255, 255, 255, .16); color: #fff; font-weight: 700; cursor: pointer }
+.toast.beraksi button:hover { background: rgba(255, 255, 255, .28) }
 
 /* kasir */
 /* .pos: lihat v1.11 di bawah */

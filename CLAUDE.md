@@ -13,13 +13,13 @@ node server/src/index.js                   # http://localhost:8080 (env: PORT, H
 
 # aplikasi
 cd app && npm ci
-npm test                                   # 166 uji logika (tsx + node:test; fixture test/fixtures/belanja.xlsx, varian-buket.xlsx = daftar harga asli toko)
+npm test                                   # 167 uji logika (tsx + node:test; fixture test/fixtures/belanja.xlsx, varian-buket.xlsx = daftar harga asli toko)
 npm run build                              # tsc --noEmit && vite build -> app/dist
 npm run dev                                # vite, proxy /api ke :8080
 npx cap sync android                       # salin dist ke proyek Android
 
 # end-to-end 2 perangkat (Playwright + Chromium, butuh app/dist; ORS & SMTP tiruan lokal)
-node e2e/e2e.mjs                           # 300 pemeriksaan
+node e2e/e2e.mjs                           # 303 pemeriksaan
 ```
 Selalu jalankan `server: npm test`, `app: npm test && npm run build`, dan `node e2e/e2e.mjs` sebelum menyatakan pekerjaan selesai.
 
@@ -144,7 +144,7 @@ Selalu jalankan `server: npm test`, `app: npm test && npm run build`, dan `node 
 96. **Besar huruf ucapan** (v1.28.1, urutan dari owner): nama > jenis acara > ucapan > komentar = pemesan > tanda toko = "Atas" = "From:" (`BESAR`, diukur sebagai tinggi tampak `tampak()` karena tiap jenis huruf berbeda). `BESAR_NAMA` dipakai bila kata panjang menahan nama. Pembesaran pengisi (≤ 15%) tidak boleh melanggar urutan; lembar tambahan hanya bila huruf membesar > 5%.
 95. **Kertas sisa utuh** (v1.28.1): `rapat` merapatkan potongan satu lembar menjadi pita selebar kertas (MaxRects kiri-bawah, 1.200 urutan acak berbenih tetap), `hematLembar` memilih arah pita yang sisanya paling luas, `garisPotong` memberi garis lurus + ukuran `sisa` (null bila di bawah 55 × 89 mm). `Kertas` selalu tegak (w ≤ h). Pembagian baris boleh menukar ≤ 3% tinggi huruf demi sisa yang lebih luas. Ukuran sisa dicetak kecil di tepi 5 mm kertas sisa, area yang tidak pernah dicetaki. Sisa tercatat per perangkat (meta `ucapan_sisa`), ditawarkan bila huruf mengecil ≤ 6%. Huruf asli: 6 ucapan papan 15 cm atau 2 ucapan 25 cm per A4.
 97. **Beban perangkai** (v1.29, `lib/beban.ts` murni, `components/BebanPerangkai.tsx`): rekap di atas papan Produksi, hanya untuk owner. Satuan = Σ `qty` barang bertipe `buket` (add-on tidak dihitung), dasar tanggal = `due_at` (sama dengan saringan Hari ini/Besok). Harian = hari ini, Mingguan = Senin sampai Minggu, Tahunan = tahun kalender; `belum` = Antri + Dirangkai. Tidak dihitung: batal, dihapus dari Riwayat, dan Ready (tidak punya perangkai). Data setahun dibaca lewat kunci indeks `due_at` tanpa `kpo-` (impor Kasir Pintar). ≤ 760 px baris dan kolom ditukar dengan `grid-auto-flow: column`.
-98. **Hierarki produk** (v1.30, `lib/pohon.ts` murni, `components/PohonProduk.tsx`): sakelar Simple/Hierarki di halaman Produk, diingat per perangkat (`kb_produk_tampilan`, bawaan Simple; tampilan Simple tidak berubah). Pohon dibaca dari `catalog` (jenis › bahan › varian memakai aturan Biasa tersirat `levelsIn`), bukan data tersendiri: mengubah cabang = menulis semua SKU di dalamnya, termasuk yang nonaktif atau tersaring. ID, versi, harga, HPP, foto tetap; nama ikut hanya bila masih nama otomatis. Setiap langkah lewat `terapkan` yang menolak kembar menurut jalur Kasir (bukan teks varian). "Biasa"/"Kriwil" tidak bisa diganti nama. Urutan = nomor `row` dibagikan ulang di antara saudara. Urungkan = tulisan kebalikan, ditolak bila datanya sudah berubah lagi.
+98. **Hierarki produk** (v1.30, `lib/pohon.ts` murni, `components/PohonProduk.tsx`): sakelar Simple/Hierarki di halaman Produk, diingat per perangkat (`kb_produk_tampilan`, bawaan Simple; tampilan Simple tidak berubah). Pohon dibaca dari `catalog` (jenis › bahan › varian memakai aturan Biasa tersirat `levelsIn`), bukan data tersendiri: mengubah cabang = menulis semua SKU di dalamnya, termasuk yang nonaktif atau tersaring. ID, versi, harga, HPP, foto tetap; nama ikut hanya bila masih nama otomatis. Setiap langkah lewat `terapkan` yang menolak kembar menurut jalur Kasir (bukan teks varian). "Biasa"/"Kriwil" tidak bisa diganti nama. Urutan = nomor `row` dibagikan ulang di antara saudara. Urungkan = tulisan kebalikan, ditolak bila datanya sudah berubah lagi; tombolnya di `toast` beraksi (atas layar, 7 detik) dan di kepala tabel.
 99. **ID SKU baru tidak boleh menimpa** (v1.30): `catalogId` dibentuk dari isi saat dibuat, sedangkan SKU yang diganti namanya tetap memegang ID lama. `buildCatalogProduct` memakai ID lain bila ID itu masih dipegang SKU lain yang belum dihapus.
 
 ## Batasan lingkungan

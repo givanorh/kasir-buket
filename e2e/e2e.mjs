@@ -1095,7 +1095,15 @@ try {
   await mf.getByTestId('ph-harga').fill('85rb');
   await mf.getByTestId('ph-harga').press('Enter');
   assert(await A.evaluate(() => document.activeElement.getAttribute('aria-label')) === 'Harga Round Bouquet Cello Money Flower 15 lembar', 'v1.30: Enter menyimpan harga lalu pindah ke ukuran berikutnya');
-  await A.getByTestId('ph-urung').filter({ hasText: 'harga Money Flower 10 lembar 80.000 → 85.000' }).waitFor();
+  const notif = A.locator('.toast.beraksi');
+  await notif.filter({ hasText: 'Tersimpan: harga Money Flower 10 lembar 80.000 → 85.000' }).waitFor();
+  assert((await notif.boundingBox()).y < 60 && await notif.evaluate((x) => getComputedStyle(x.parentElement).position) === 'fixed', 'v1.31: notifikasi Tersimpan mengambang di atas layar');
+  await A.screenshot({ path: path.join(SHOTS, 'hierarki-notif.png') });
+  await mf.getByTestId('ph-harga').fill('85000');
+  await mf.getByTestId('ph-harga').press('Enter');
+  assert(await mf.getByTestId('ph-harga').inputValue() === '85.000' && !(await notif.textContent()).includes('85.000 → 85.000'), 'v1.31: mengetik angka yang sama tidak dianggap perubahan');
+  await notif.waitFor({ state: 'detached', timeout: 9000 });
+  assert(await A.getByTestId('ph-urung').isVisible(), 'v1.31: notifikasi hilang sendiri, tombol Urungkan tetap ada di kepala tabel');
   await mf.getByTestId('ph-harga').fill('0');
   await mf.getByTestId('ph-harga').press('Escape');
   assert(await mf.getByTestId('ph-harga').inputValue() === '85.000', 'v1.30: Escape membatalkan ketikan');
@@ -1130,8 +1138,9 @@ try {
   await menuPohon(cabang('Bunga Uang'), 'Hapus');
   await cabang('Bunga Uang').waitFor({ state: 'detached' });
   await menuPohon(cabang('Hand Bouquet'), 'Geser ke atas');
-  await A.getByTestId('ph-urung').filter({ hasText: 'urutan Hand Bouquet' }).waitFor();
-  for (let i = 0; i < 20 && await A.getByTestId('ph-urung').count(); i++) { const t = await A.getByTestId('ph-urung').textContent(); await A.getByTestId('ph-urung').getByRole('button').click(); await A.waitForFunction((t) => document.querySelector('[data-testid="ph-urung"]')?.textContent !== t, t); }
+  await notif.filter({ hasText: 'urutan Hand Bouquet' }).getByRole('button', { name: 'Urungkan' }).click(); // lewat notifikasi
+  await A.locator('.toast').filter({ hasText: 'Diurungkan: urutan Hand Bouquet' }).waitFor();
+  for (let i = 0; i < 20 && await A.getByTestId('ph-urung').count(); i++) { const t = await A.getByTestId('ph-urung').getAttribute('title'); await A.getByTestId('ph-urung').click(); await A.waitForFunction((t) => document.querySelector('[data-testid="ph-urung"]')?.title !== t, t); }
   await beres();
   const polos = (m) => JSON.stringify([...m].map(([k, { updated_at, updated_by, ...x }]) => [k, Object.keys(x).sort().map((y) => [y, x[y] ?? null])]).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
   assert(polos(await katalogServer()) === polos(awalPohon), 'v1.30: Urungkan bertahap mengembalikan seluruh katalog di server persis seperti semula');

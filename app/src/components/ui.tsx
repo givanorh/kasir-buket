@@ -101,18 +101,21 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 // ---------- toast ----------
-type Toast = { id: number; text: string; tone: 'ok' | 'err' | 'info' };
+type Aksi = { label: string; fn: () => void };
+type Toast = { id: number; text: string; tone: 'ok' | 'err' | 'info'; aksi?: Aksi | null };
 let toasts: Toast[] = [];
 const tl = new Set<() => void>();
-export function toast(text: string, tone: Toast['tone'] = 'ok') {
+const buang = (id: number) => { toasts = toasts.filter((t) => t.id !== id); tl.forEach((l) => l()); };
+/** `aksi` = tombol di notifikasi (tampil 7 detik); hanya satu yang bertombol pada satu waktu, `null` menutup yang lama. */
+export function toast(text: string, tone: Toast['tone'] = 'ok', aksi?: Aksi | null) {
   const id = Date.now() + Math.random();
-  toasts = [...toasts.filter((t) => t.text !== text), { id, text, tone }]; // pesan yang sama tidak bertumpuk
+  toasts = [...toasts.filter((t) => t.text !== text && !(aksi !== undefined && t.aksi)), { id, text, tone, aksi }]; // pesan yang sama tidak bertumpuk
   tl.forEach((l) => l());
-  setTimeout(() => { toasts = toasts.filter((t) => t.id !== id); tl.forEach((l) => l()); }, tone === 'err' ? 6000 : 3000);
+  setTimeout(() => buang(id), aksi ? 7000 : tone === 'err' ? 6000 : 3000);
 }
 export function Toasts() {
   const list = useSyncExternalStore((l) => { tl.add(l); return () => tl.delete(l); }, () => toasts);
-  return <div className="toasts">{list.map((t) => <div key={t.id} className={`toast ${t.tone}`}>{t.text}</div>)}</div>;
+  return <div className="toasts">{list.map((t) => <div key={t.id} className={`toast ${t.tone} ${t.aksi ? 'beraksi' : ''}`} role="status"><span>{t.text}</span>{t.aksi && <button onClick={() => { buang(t.id); t.aksi!.fn(); }}>{t.aksi.label}</button>}</div>)}</div>;
 }
 
 export function confirmDialog(msg: string) {
