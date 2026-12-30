@@ -553,13 +553,14 @@ Transaksi itu ikut hilang dari Produksi, peringatan, dan antrean tiket di semua 
 - Pada Nominal tetap, Kasir menampilkan dua pilihan cepat: **Minimal** dan **50%**. Kasir tetap boleh mengetik jumlah lain asal tidak kurang dari minimal. Owner boleh menyimpan di bawah minimal sebagai pengecualian.
 - Gambar rincian dan halaman pelanggan `/pesan` menulis DP minimal yang sama.
 
-## 8zi. Fitur Versi 1.32 (antrean per toko, papan akrilik, pemutihan denda)
+## 8zi. Fitur Versi 1.32 (antrean per toko, papan akrilik, pemutihan denda, total penjualan harian)
 Semua setelan ada di Pengaturan › **Produksi & sewa** (owner).
 1. **Antrean per toko**: di atas papan Produksi ada pilihan toko beserta jumlah pesanannya. Kasir mulai dari toko sesuai cabang akunnya (Pengaturan › Staff › Cabang), perangkai dan owner mulai dari Semua. Semua akun bisa berpindah untuk mengecek toko lain; saat halaman dibuka lagi, tampilan kembali ke awal. Tampilan awal tiap akun bisa diganti owner.
 2. **Pengingat papan akrilik**: tab Kasir menampilkan papan yang terlambat dan yang harus kembali hari ini, dengan angka merah di menu. Ketuk untuk melihat penyewa, nomor HP, lama terlambat, dan denda berjalan, lalu **Pengembalian**.
 3. **Pemutihan denda oleh owner**: saat pengembalian pilih **Putihkan denda**, atau tekan **Putihkan denda** pada kartu DENDA SEWA di Produksi. Alasan wajib diisi dan tersimpan di Riwayat (status Batal).
 4. **Pengajuan oleh kasir**: saat pengembalian pilih **Ajukan pemutihan** dan isi alasan. Papan langsung tercatat kembali; denda menunggu keputusan owner di Produksi (juga dikirim ke email owner). Bila ditolak, kartu denda memuat alasan owner dan denda ditagih seperti biasa. Kasir tidak bisa menghapus denda sendiri.
 5. **Tarif denda**: bunga hilang, tripod, papan, dan persen denda terlambat diatur owner. Isi 0 untuk denda yang tidak ditagih.
+6. **Total penjualan harian**: di atas halaman Shift dan Riwayat (Hari ini) tampil total penjualan, sisa yang belum dibayar, uang diterima tunai, dan non-tunai. Tanggalnya bisa digeser. Kasir melihat tokonya sendiri, owner melihat semua toko beserta rinciannya. Angkanya sama dengan Penjualan bersih di Laporan. **Kas seharusnya di laci kasir** berbeda: itu kas awal ditambah penjualan tunai.
 
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.

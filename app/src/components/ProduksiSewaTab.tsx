@@ -1,4 +1,4 @@
-// v1.32: Pengaturan › Produksi & sewa (owner): antrean per toko, pengingat papan akrilik, dan denda sewa.
+// v1.32: Pengaturan › Produksi & sewa (owner): antrean per toko, pengingat papan akrilik, denda sewa, dan ringkasan penjualan kasir.
 import { useState } from 'react';
 import { useLiveQuery } from '../lib/live';
 import { db } from '../lib/db';
@@ -54,6 +54,10 @@ export function ProduksiSewaTab() {
           <h3>Pengingat papan akrilik di Kasir</h3>
           <label className="check"><input type="checkbox" checked={cfg.ingat} onChange={(e) => simpan({ ingat: e.target.checked })} data-testid="set-ingat-aktif" /> Tampilkan papan yang belum kembali di tab Kasir</label>
           {cfg.ingat && <Field label="Batas kembali yang diingatkan" hint="Papan yang terlambat selalu tampil" group><Seg value={cfg.ingat_rentang} onChange={(ingat_rentang) => simpan({ ingat_rentang })} options={RENTANG} /></Field>}
+        </section>
+        <section className="card" data-testid="set-ringkas">
+          <h3>Total penjualan harian</h3>
+          <label className="check"><input type="checkbox" checked={cfg.ringkas} onChange={(e) => simpan({ ringkas: e.target.checked })} data-testid="set-ringkas-aktif" /> Kasir melihat total penjualan harian tokonya di Shift dan Riwayat</label>
         </section>
         <section className="card" data-testid="set-denda">
           <h3>Denda sewa papan akrilik</h3>

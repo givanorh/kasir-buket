@@ -16,6 +16,7 @@ export interface ProduksiSettings extends Base {
   ingat_rentang?: Rentang;
   denda?: Partial<Denda>;
   ajukan?: boolean; // kasir boleh mengajukan pemutihan denda
+  ringkas?: boolean; // kasir melihat total penjualan harian tokonya
 }
 export type ProdCfg = Required<Omit<ProduksiSettings, keyof Base>> & { denda: Denda };
 
@@ -28,6 +29,7 @@ export function prodCfg(s?: Partial<ProduksiSettings> | null): ProdCfg {
     ingat: s?.ingat !== false, ingat_rentang: s?.ingat_rentang || 'hari',
     denda: { bunga: angka('bunga'), tripod: angka('tripod'), papan: angka('papan'), telat: angka('telat') },
     ajukan: s?.ajukan !== false,
+    ringkas: s?.ringkas !== false,
   };
 }
 

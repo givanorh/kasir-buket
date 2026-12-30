@@ -6,11 +6,12 @@ import { useState } from 'react';
 import { useLiveQuery } from '../lib/live';
 import { db } from '../lib/db';
 import { pettySummary, shiftSummary } from '../lib/calc';
-import { fmtShort, rp } from '../lib/format';
+import { dayKey, fmtShort, rp } from '../lib/format';
 import { activeShift, addCashMove, getDeviceConfig, openShift, save } from '../lib/store';
 import { useSession } from '../lib/session';
 import { PETTY_CATEGORIES, PETTY_TOPUP, storeCfg } from '../lib/settings';
 import { Empty, Field, Modal, MoneyInput, Seg, toast } from '../components/ui';
+import { RingkasHari } from '../components/RingkasHari';
 import type { Settings, Shift } from '../lib/types';
 
 export default function ShiftPage() {
@@ -20,6 +21,7 @@ export default function ShiftPage() {
   const history = useLiveQuery(() => db.shifts.orderBy('opened_at').reverse().limit(30).toArray(), []) || [];
   const settings = useLiveQuery(() => db.settings.get('toko'));
   const cfg = storeCfg(settings);
+  const [hari, setHari] = useState(() => dayKey(new Date()));
   const [opening, setOpening] = useState<number | null>(null);
   const [actual, setActual] = useState(0);
   const [note, setNote] = useState('');
@@ -41,6 +43,7 @@ export default function ShiftPage() {
   const diff = sum ? actual - sum.expected : 0;
   return (
     <div className="page">
+      <RingkasHari hari={hari} onHari={setHari} />
       <div className="two">
         {!shift ? (
           <section className="card">
@@ -57,6 +60,7 @@ export default function ShiftPage() {
             {sum!.cashIn > 0 && <div className="row muted"><span>+ Kas masuk tunai (catatan lama)</span><b>{rp(sum!.cashIn)}</b></div>}
             {sum!.cashOut > 0 && <div className="row muted"><span>− Kas keluar tunai (catatan lama)</span><b>{rp(sum!.cashOut)}</b></div>}
             <div className="row strong"><span>= Kas seharusnya di laci kasir</span><b data-testid="expected">{rp(sum!.expected)}</b></div>
+            <p className="muted small">Isi laci termasuk kas awal, jadi bukan total penjualan.</p>
             {sum!.nonCash.map((n) => <div key={n.method} className="row muted"><span>Non-tunai {n.method}</span><span>{rp(n.amount)}</span></div>)}
             <h3>Tutup shift</h3>
             <Field label="Kas aktual di laci kasir (hasil hitung)" hint={actual ? `Selisih ${rp(diff)}` : undefined}><MoneyInput value={actual} onChange={setActual} ariaLabel="Kas aktual" /></Field>

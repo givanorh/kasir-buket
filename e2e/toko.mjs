@@ -54,6 +54,8 @@ await push(
   ...sewa('sewa-pelita', U, 'Pelita Uji', now - 77 * J), ...sewa('sewa-gading', U, 'Gading', now - 55 * J), ...sewa('sewa-hari', U, 'Kemala', akhirHari), ...sewa('sewa-c1', C1, 'Bunga', now - 5 * J),
 );
 
+await push({ c: 'payments', id: 'pay-u1-dp', patch: { order_id: 'ord-u1', outlet_id: U, method: 'Tunai', amount: 50000, kind: 'dp', created_at: iso(now - J) } });
+
 const browser = await chromium.launch();
 async function buka(username, viewport = { width: 386, height: 780 }) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, timezoneId: 'Asia/Jakarta', locale: 'id-ID', hasTouch: viewport.width < 800 });
@@ -95,6 +97,29 @@ try {
   await produksi(mirna);
   assert((await pilihan(mirna)) === 'Semua 5' && (await mirna.getByTestId('bc-toko').count()) === 5, 'Mirna (perangkai): semua toko, tiap kartu bertanda nama toko');
   await foto(mirna, '51-produksi-perangkai.png');
+
+  // ---------- 1b. total penjualan harian ----------
+  const angka = (p, k) => p.getByTestId(`ringkas-${k}`).textContent().then((s) => Number(s.replace(/\D/g, '')));
+  await tiara.goto(BASE + '/#/shift');
+  await tiara.getByTestId('ringkas-hari').waitFor();
+  await tiara.getByTestId('ringkas-hari').filter({ hasText: '6 transaksi' }).waitFor();
+  assert((await angka(tiara, 'total')) === 705000 && (await angka(tiara, 'sisa')) === 400000 && (await angka(tiara, 'tunai')) === 50000 && /BSL Toko Utama/.test(await tiara.getByTestId('ringkas-hari').textContent()), 'Tiara: Shift memuat total penjualan harian tokonya (6 transaksi, Rp 705.000)');
+  await foto(tiara, '59-shift-ringkas.png');
+  assert((await mirna.goto(BASE + '/#/riwayat'), await mirna.getByTestId('order-row').first().waitFor(), await mirna.getByTestId('ringkas-hari').count()) === 0, 'perangkai tidak melihat total penjualan');
+  await produksi(mirna);
+  const bos = await buka('vano');
+  await bos.goto(BASE + '/#/riwayat');
+  await bos.getByTestId('ringkas-hari').filter({ hasText: '9 transaksi' }).waitFor();
+  const perToko = await bos.getByTestId('ringkas-toko').allTextContents();
+  assert((await angka(bos, 'total')) === 1090000 && /705\.000/.test(perToko[0]) && /385\.000/.test(perToko[1]), 'owner: Riwayat memuat total semua toko dan rincian per toko');
+  await foto(bos, '60-riwayat-ringkas.png');
+  await bos.getByRole('button', { name: 'Hari sebelumnya' }).click();
+  await bos.getByTestId('ringkas-hari').filter({ hasText: '0 transaksi' }).waitFor();
+  assert((await bos.getByTestId('order-row').count()) === 0 && await bos.getByRole('button', { name: 'Hari berikutnya' }).isEnabled(), 'tanggal bisa digeser; daftar transaksi ikut tanggalnya');
+  await bos.goto(BASE + '/#/laporan');
+  await bos.getByTestId('kpis').filter({ hasText: '1.090.000' }).waitFor();
+  assert(true, 'angkanya sama dengan Penjualan bersih di Laporan');
+  await bos.context().close();
 
   // ---------- 2. pengingat papan akrilik di Kasir ----------
   await tiara.goto(BASE + '/#/kasir');
@@ -202,6 +227,11 @@ try {
   await vano.getByTestId('set-ingat-aktif').click();
   await tiara.getByTestId('sewa-alert').waitFor({ state: 'detached' });
   assert((await tiara.getByTestId('sewa-badge').count()) === 0, 'pengingat dimatikan owner');
+  await vano.getByTestId('set-ringkas-aktif').click();
+  await tiara.goto(BASE + '/#/shift');
+  await tiara.getByTestId('kas-kecil').waitFor();
+  await tiara.getByTestId('ringkas-hari').waitFor({ state: 'detached' });
+  assert(true, 'total penjualan harian kasir bisa dimatikan owner');
   await vano.getByTestId('set-pisah').click();
   await produksi(putri);
   await putri.getByTestId('pilih-toko').waitFor({ state: 'detached' });

@@ -6,12 +6,13 @@ import { useLiveQuery } from '../lib/live';
 import { save } from '../lib/store';
 import { db } from '../lib/db';
 import { paymentStatus } from '../lib/calc';
-import { addDays, fmtDateTime, fmtShort, rp, startOfDay } from '../lib/format';
+import { addDays, dayKey, endOfDay, fmtDateTime, fmtShort, rp, startOfDay } from '../lib/format';
 import { docFor, printOrder } from '../lib/print';
 import { Badge, Empty, Modal, Seg, toast } from '../components/ui';
 import { useSession } from '../lib/session';
 import { Icon } from '../components/icons';
 import { ReceiptPreview } from '../components/ReceiptPreview';
+import { RingkasHari } from '../components/RingkasHari';
 import { livePays, paidSum, payBadge, prodBadge } from '../components/Order';
 import type { Order } from '../lib/types';
 
@@ -19,6 +20,7 @@ type Filter = 'hari' | 'jadwal' | 'piutang' | '30' | 'hidden';
 
 export default function Riwayat() {
   const [filter, setFilter] = useState<Filter>('hari');
+  const [hari, setHari] = useState(() => dayKey(new Date())); // v1.32: tanggal yang dilihat pada saringan harian
   const [q, setQ] = useState('');
   const { user } = useSession();
   const money = user?.role !== 'perangkai';
@@ -50,21 +52,22 @@ export default function Riwayat() {
     const s = q.trim().toLowerCase();
     let xs = orders.filter(o => filter === 'hidden' ? owner && o.history_hidden : !o.history_hidden)
       .filter((o) => !s || o.no.toLowerCase().includes(s) || (o.customer_name || '').toLowerCase().includes(s) || (o.customer_phone || '').includes(s));
-    if (filter === 'hari') xs = xs.filter((o) => (o.created_at || '') >= startOfDay(now).toISOString());
+    if (filter === 'hari') { const d = new Date(`${hari}T00:00:00`), a = startOfDay(d).toISOString(), b = endOfDay(d).toISOString(); xs = xs.filter((o) => (o.created_at || '') >= a && (o.created_at || '') <= b); }
     if (filter === 'jadwal') xs = xs.filter((o) => !o.void && o.fulfillment !== 'sekarang' && !['selesai', 'batal'].includes(o.production_status)).sort((a, b) => (a.due_at || '').localeCompare(b.due_at || ''));
     if (filter === 'piutang') xs = xs.filter((o) => !o.void && (paid.get(o.id) || 0) < o.total);
     if (filter === '30') xs = xs.filter((o) => (o.created_at || '') >= addDays(startOfDay(now), -30).toISOString());
     if (filter !== 'jadwal') xs.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
     return xs.slice(0, 300);
-  }, [orders, filter, q, paid, owner]);
+  }, [orders, filter, hari, q, paid, owner]);
   const sel = orders.find((o) => o.id === open);
 
   return (
     <div className="page">
       <div className="toolbar">
-        <Seg value={filter} onChange={setFilter} options={[{ value: 'hari', label: 'Hari ini' }, { value: '30', label: '30 hari' }, { value: 'jadwal', label: 'Deadline' }, ...(money ? [{ value: 'piutang' as Filter, label: 'Belum lunas' }] : []), ...(owner ? [{ value: 'hidden' as Filter, label: 'Dihapus' }] : [])]} />
+        <Seg value={filter} onChange={setFilter} options={[{ value: 'hari', label: hari === dayKey(new Date()) ? 'Hari ini' : 'Per hari' }, { value: '30', label: '30 hari' }, { value: 'jadwal', label: 'Deadline' }, ...(money ? [{ value: 'piutang' as Filter, label: 'Belum lunas' }] : []), ...(owner ? [{ value: 'hidden' as Filter, label: 'Dihapus' }] : [])]} />
         <input className="grow" placeholder="Cari no / nama / HP" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
+      {money && filter === 'hari' && <RingkasHari hari={hari} onHari={setHari} />}
       <div className="table" style={{ ['--cols' as string]: 'minmax(110px, .8fr) minmax(0,2fr) 135px 125px 104px ' + (owner ? '94px' : '44px'), ['--cols-sm' as string]: 'minmax(96px,auto) minmax(0,1fr) auto 40px' }}>
         {list.map((o) => {
           const pd = paid.get(o.id) || 0;
