@@ -11,7 +11,8 @@ import { Toasts, useThumb } from './components/ui';
 import { Icon } from './components/icons';
 import { useTabletLayout } from './components/useTabletLayout';
 import { UpdateBanner } from './components/UpdateBanner';
-import { DueAlert, usePendingCancels } from './components/Alerts';
+import { DueAlert, RentalAlert, usePendingCancels } from './components/Alerts';
+import { useSewaIngat } from './lib/toko';
 import { useLogout } from './components/Logout';
 import Kalender from './pages/Kalender';
 import Setup from './pages/Setup';
@@ -136,6 +137,8 @@ function Shell() {
   const allowed = PAGES.filter((p) => p.roles.includes(role));
   const page = allowed.find((p) => p.key === hash.split('?')[0]) || allowed[0];
   const pendingCancels = usePendingCancels().length;
+  const sewa = useSewaIngat(role !== 'perangkai');
+  const sewaTagih = sewa.telat.length + sewa.hari.length;
   const [open, setOpen] = useState(false);
   const [pin, setPin] = useState(() => {
     try { return localStorage.getItem('kb-nav') === 'pinned'; } catch { return false; }
@@ -199,7 +202,8 @@ function Shell() {
         <div className="brand"><span className="brand-mark"><Icon name="flower" /></span><span>{store?.store_name || 'Kasir Buket'}</span></div>
         {allowed.filter((p) => !p.hidden).map((p) => (
           <a key={p.key} onClick={() => setOpen(false)} aria-current={p === page ? 'page' : undefined} href={`#/${p.key}`} className={p === page ? 'on' : ''}><Icon name={p.key} /><span>{p.label}</span>
-            {p.key === 'produksi' && role === 'owner' && pendingCancels > 0 && <em className="navbadge" title="Pengajuan pembatalan menunggu persetujuan">{pendingCancels}</em>}</a>
+            {p.key === 'produksi' && role === 'owner' && pendingCancels > 0 && <em className="navbadge" title="Pengajuan pembatalan atau pemutihan denda menunggu persetujuan">{pendingCancels}</em>}
+            {p.key === 'kasir' && sewaTagih > 0 && <em className="navbadge" title="Papan akrilik terlambat atau harus kembali hari ini" data-testid="sewa-badge">{sewaTagih}</em>}</a>
         ))}
       </nav>
       <div className={`main ${['kasir', 'produksi', 'ucapan'].includes(page.key) ? 'wide' : ''}`}>
@@ -217,6 +221,7 @@ function Shell() {
           <LockBanner />
           <UpdateBanner />
           {page.key !== 'pengaturan' && <DueAlert />}
+          {cashier && <RentalAlert s={sewa} />}
           {(cashier || visited) && shiftId !== undefined && (
             <Activity mode={cashier ? 'visible' : 'hidden'} key={shiftId}>
               <div className="view-enter"><Kasir /></div>

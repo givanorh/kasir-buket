@@ -25,18 +25,19 @@ import { fmtShort, fmtDateTime } from '../lib/format';
 import { localDay } from '../lib/events';
 import { saveFile } from '../lib/share';
 import { CardTemplatesTab } from '../components/CardPrint';
+import { ProduksiSewaTab } from '../components/ProduksiSewaTab';
 
 export default function Pengaturan() {
   const s = useSession();
   const owner = s.user?.role === 'owner';
-  type Tab = 'perangkat' | 'printer' | 'reset' | 'toko' | 'promo' | 'survei' | 'pengguna' | 'email' | 'impor' | 'hapus' | 'kartu' | 'log';
+  type Tab = 'produksi' | 'perangkat' | 'printer' | 'reset' | 'toko' | 'promo' | 'survei' | 'pengguna' | 'email' | 'impor' | 'hapus' | 'kartu' | 'log';
   const [tab, setTab] = useState<Tab>('perangkat');
   const tabs: { value: Tab; label: string }[] = [
     { value: 'perangkat', label: 'Perangkat' },
     { value: 'printer', label: 'Printer' },
     ...(!owner ? [{ value: 'reset', label: 'Reset Password' }] as { value: Tab; label: string }[] : []),
     ...(owner ? [
-      { value: 'toko', label: 'Toko & cabang' }, { value: 'promo', label: 'Promo, poin & ongkir' },
+      { value: 'toko', label: 'Toko & cabang' }, { value: 'produksi', label: 'Produksi & sewa' }, { value: 'promo', label: 'Promo, poin & ongkir' },
       { value: 'survei', label: 'Survei' }, { value: 'pengguna', label: 'Staff' }, { value: 'email', label: 'Reset Password' }, { value: 'impor', label: 'Impor Kasir Pintar' }, { value: 'hapus', label: 'Hapus transaksi' }, { value: 'kartu', label: 'Kartu ucapan' }, { value: 'log', label: 'Log server' },
     ] as { value: Tab; label: string }[] : []),
   ];
@@ -48,6 +49,7 @@ export default function Pengaturan() {
       {tab === 'printer' && <PrinterTab />}
       {tab === 'reset' && !owner && <SelfResetTab />}
       {tab === 'toko' && owner && <StoreTab />}
+      {tab === 'produksi' && owner && <ProduksiSewaTab />}
       {tab === 'pengguna' && owner && <UsersTab />}
       {tab === 'promo' && owner && <PromoTab />}
       {tab === 'survei' && owner && <SurveyTab />}

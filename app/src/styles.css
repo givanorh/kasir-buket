@@ -421,6 +421,13 @@ button.trow:hover, .trow.click:hover { background: #faf9fa }
 .bc-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px }
 .bc-no { font-size: 11px; color: var(--ink-2); white-space: nowrap }
 .bc-due { font-weight: 700; font-size: 14px }
+/* v1.32: sakelar toko di Produksi; angka = pesanan yang tampil di toko itu */
+.toko-seg, .toko-seg .seg { max-width: 100% }
+.toko-seg .seg b { font-variant-numeric: tabular-nums; color: var(--plum); margin-left: 3px }
+.set-akun .row { padding: 6px 0; border-top: 1px solid var(--line-2) }
+.set-akun .row > span { min-width: 0 }
+.set-akun .row { flex-wrap: wrap }
+.set-akun select { flex: 0 1 260px; width: auto }
 .late .bc-due { color: var(--red) }
 .bc-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 4px 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line) }
 .bc-people span { display: block; font-size: 12px; color: var(--ink-2) }
@@ -445,7 +452,8 @@ button.trow:hover, .trow.click:hover { background: #faf9fa }
 .alert .ic { color: var(--amber); flex: none }
 .navbadge { margin-left: auto; font-style: normal; font-size: 11px; font-weight: 800; background: var(--red); color: #fff; border-radius: 99px; min-width: 20px; height: 20px; display: grid; place-items: center; padding: 0 6px }
 .approvals { border-color: #efcbc8 }
-.appr { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line-2) }
+.appr .linkish.grow { flex: 1 1 260px; min-width: 0 }
+.appr { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line-2) }
 /* kalender */
 .soon-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px }
 .soon-card { text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: var(--r-lg); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; cursor: pointer }
@@ -536,6 +544,8 @@ button.trow:hover, .trow.click:hover { background: #faf9fa }
   .brand { display: none }
   .side a { flex-direction: column; gap: 3px; padding: 6px 6px; font-size: 10.5px; min-width: 62px; flex: 1 }
   .side a.on { background: var(--peony-soft); color: var(--plum) }
+  .side a { position: relative }
+  .side .navbadge { position: absolute; top: 2px; left: calc(50% + 5px); margin: 0; min-width: 18px; height: 18px; font-size: 10.5px; padding: 0 5px }
   .content { padding: 4px 12px 96px }
   .top { padding: 10px 12px }
   .top h1 { font-size: 19px }

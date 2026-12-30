@@ -4,8 +4,10 @@ import { useState } from 'react';
 import { useLiveQuery } from '../lib/live';
 import { db } from '../lib/db';
 import { isiPapan, ringkasPapan } from '../lib/papan';
-import { addPayment, checkout, decideCancel, editOrderText, markRentalReturned, requestCancel, setProductionStatus, voidOrder, withdrawCancel } from '../lib/store';
-import { RENTAL, rentalFines } from '../lib/catalog';
+import { addPayment, alasanPutih, checkout, decideCancel, editOrderText, markRentalReturned, requestCancel, setProductionStatus, voidOrder, withdrawCancel } from '../lib/store';
+import { rentalFines } from '../lib/catalog';
+import { isDenda, sewaPerHari, wewenangDenda } from '../lib/produksi';
+import { useProdCfg } from '../lib/toko';
 import { fmtDateTime, fmtShort, num, rp } from '../lib/format';
 import { printOrder } from '../lib/print';
 import { useSession } from '../lib/session';
@@ -86,18 +88,39 @@ export function PelunasanModal({ order, onClose }: { order: Order; onClose: () =
 
 const REASONS = ['Pelanggan membatalkan', 'Salah input', 'Bahan tidak tersedia', 'Pesanan dobel', 'Tidak bisa diantar'];
 
-function CancelModal({ mode, order, onClose, onSubmit }: { mode: 'void' | 'request'; order: Order; onClose: () => void; onSubmit: (reason: string) => Promise<void> }) {
+const REASONS_DENDA = ['Papan kembali tepat waktu, telat dicatat', 'Cuaca atau kendala jalan', 'Kesalahan dari toko', 'Pelanggan tetap'];
+
+function Alasan({ value, onChange, pilihan }: { value: string; onChange: (v: string) => void; pilihan: string[] }) {
+  return <>
+    <div className="chips small">{pilihan.map((r) => <button key={r} type="button" className={value === r ? 'on' : ''} onClick={() => onChange(r)}>{r}</button>)}</div>
+    <Field label="Alasan (wajib)"><textarea rows={3} value={value} onChange={(e) => onChange(e.target.value)} data-testid="alasan-batal" /></Field>
+  </>;
+}
+
+/** Batalkan (`void`) atau ajukan ke owner (`request`). Transaksi denda sewa memakai jendela yang sama dengan istilah pemutihan. */
+export function CancelModal({ mode, order, onClose }: { mode: 'void' | 'request'; order: Order; onClose: () => void }) {
+  const me = useSession().user;
+  const denda = isDenda(order), ajukan = mode === 'request';
+  const dibayar = paidSum(useLiveQuery(() => db.payments.where('order_id').equals(order.id).toArray(), [order.id]) || []);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  async function kirim() {
+    setBusy(true);
+    try {
+      if (ajukan) await requestCancel(order, reason);
+      else await voidOrder(order, denda ? alasanPutih(reason.trim(), me?.name) : reason);
+      toast(ajukan ? `Pengajuan ${denda ? 'pemutihan denda' : 'pembatalan'} dikirim ke owner` : denda ? 'Denda diputihkan' : 'Transaksi dibatalkan');
+      onClose();
+    } finally { setBusy(false); }
+  }
   return (
-    <Modal title={mode === 'request' ? `Ajukan pembatalan ${order.no}` : `Batalkan ${order.no}`} onClose={onClose}
-      footer={<button className="btn danger grow" disabled={busy || reason.trim().length < 3} data-testid="kirim-batal"
-        onClick={async () => { setBusy(true); try { await onSubmit(reason); } finally { setBusy(false); } }}>
-        {mode === 'request' ? 'Kirim pengajuan ke owner' : 'Batalkan transaksi'}</button>}>
+    <Modal title={denda ? `${ajukan ? 'Ajukan pemutihan' : 'Putihkan'} denda ${order.no}` : ajukan ? `Ajukan pembatalan ${order.no}` : `Batalkan ${order.no}`} onClose={onClose}
+      footer={<button className="btn danger grow" disabled={busy || reason.trim().length < 3} data-testid="kirim-batal" onClick={kirim}>
+        {ajukan ? 'Kirim pengajuan ke owner' : denda ? `Putihkan denda ${rp(order.total)}` : 'Batalkan transaksi'}</button>}>
       <div className="stack">
-        <p className="muted">{mode === 'request' ? `Pesanan ini sudah lunas (${rp(order.total)}). Owner menerima pengajuan beserta alasan, lalu menyetujui atau menolak.` : 'Pesanan dan pembayarannya dibatalkan; stok produk dikembalikan.'}</p>
-        <div className="chips small">{REASONS.map((r) => <button key={r} className={reason === r ? 'on' : ''} onClick={() => setReason(r)}>{r}</button>)}</div>
-        <Field label="Alasan (wajib)"><textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="alasan-batal" /></Field>
+        <p className="muted">{denda ? (ajukan ? `Denda ${rp(order.total)} tetap tercatat sebagai tagihan sampai owner menyetujui.` : `Tagihan denda ${rp(order.total)} dihapus. Catatannya tetap ada di Riwayat beserta alasan.`) + (dibayar ? ` ${rp(dibayar)} yang sudah dibayar penyewa ikut dibatalkan, jadi uangnya perlu dikembalikan.` : '')
+          : ajukan ? `Pesanan ini sudah lunas (${rp(order.total)}). Owner menerima pengajuan beserta alasan, lalu menyetujui atau menolak.` : 'Pesanan dan pembayarannya dibatalkan; stok produk dikembalikan.'}</p>
+        <Alasan value={reason} onChange={setReason} pilihan={denda ? REASONS_DENDA : REASONS} />
       </div>
     </Modal>
   );
@@ -122,16 +145,13 @@ export function OrderDetail({ order, onClose }: { order: Order; onClose: () => v
   const [cancelMode, setCancelMode] = useState<'void' | 'request' | null>(null);
   const [payOpen, setPayOpen] = useState(false);
   const [textOpen, setTextOpen] = useState(false);
-  async function submitCancel(reason: string) {
-    if (cancelMode === 'request') { await requestCancel(order, reason); toast('Pengajuan pembatalan dikirim ke owner'); }
-    else { await voidOrder(order, reason); toast('Transaksi dibatalkan'); }
-    setCancelMode(null);
-  }
+  const denda = isDenda(order);
+  const putih = wewenangDenda(s.user, useProdCfg());
   async function decide(ok: boolean) {
     const note = ok ? '' : window.prompt('Alasan menolak (opsional)') ?? null;
     if (note === null) return;
     await decideCancel(order, ok, note);
-    toast(ok ? 'Pesanan dibatalkan' : 'Pengajuan ditolak');
+    toast(ok ? (denda ? 'Denda diputihkan' : 'Pesanan dibatalkan') : 'Pengajuan ditolak');
   }
   async function reprint(t: 'kasir' | 'produksi') {
     const r = await printOrder(order, [t], { copyLabel: t === 'kasir' ? 'CETAK ULANG' : undefined });
@@ -204,25 +224,26 @@ export function OrderDetail({ order, onClose }: { order: Order; onClose: () => v
           </div>
           {pending && !order.void && (
             <div className="note warn" data-testid="cancel-pending">
-              <b>Pengajuan pembatalan oleh {cr!.by_name}</b> ({fmtShort(cr!.at)}): “{cr!.reason}”
+              <b>Pengajuan {denda ? 'pemutihan denda' : 'pembatalan'} oleh {cr!.by_name}</b> ({fmtShort(cr!.at)}): “{cr!.reason}”
               {owner ? (
                 <div className="btns" style={{ marginTop: 8 }}>
                   <button className="btn small" onClick={() => decide(false)}>Tolak</button>
-                  <button className="btn small danger" onClick={() => decide(true)} data-testid="setujui-batal-detail">Setujui &amp; batalkan</button>
+                  <button className="btn small danger" onClick={() => decide(true)} data-testid="setujui-batal-detail">{denda ? 'Setujui pemutihan' : <>Setujui &amp; batalkan</>}</button>
                 </div>
               ) : <div className="btns" style={{ marginTop: 8 }}><span className="muted">Menunggu persetujuan owner.</span>{canEdit && <button className="btn small ghost" onClick={() => withdrawCancel(order)}>Tarik pengajuan</button>}</div>}
             </div>
           )}
-          {cr?.status === 'rejected' && !order.void && <div className="note small">Pengajuan pembatalan ditolak {cr.decided_by_name}{cr.decision_note ? `: ${cr.decision_note}` : ''}.</div>}
-          {canEdit && !order.void && !pending && paymentsQ && (
+          {cr?.status === 'rejected' && !order.void && <div className="note small">Pengajuan {denda ? 'pemutihan denda' : 'pembatalan'} ditolak {cr.decided_by_name}{cr.decision_note ? `: ${cr.decision_note}` : ''}.</div>}
+          {denda && putih && !order.void && !pending && <button className="btn danger" onClick={() => setCancelMode(putih === 'putih' ? 'void' : 'request')} data-testid="detail-putihkan">{putih === 'putih' ? 'Putihkan denda' : 'Ajukan pemutihan denda'}</button>}
+          {canEdit && !denda && !order.void && !pending && paymentsQ && (
             owner || !lunas
               ? <button className="btn danger" onClick={() => setCancelMode('void')} data-testid="btn-batal">Batalkan transaksi</button>
               : <button className="btn danger" onClick={() => setCancelMode('request')} data-testid="btn-ajukan-batal">Ajukan pembatalan ke owner</button>
           )}
-          {canEdit && !owner && lunas && !order.void && !pending && <p className="muted small">Pesanan sudah lunas: pembatalan butuh persetujuan owner.</p>}
+          {canEdit && !denda && !owner && lunas && !order.void && !pending && <p className="muted small">Pesanan sudah lunas: pembatalan butuh persetujuan owner.</p>}
         </div>
       </div>
-      {cancelMode && <CancelModal mode={cancelMode} order={order} onClose={() => setCancelMode(null)} onSubmit={submitCancel} />}
+      {cancelMode && <CancelModal mode={cancelMode} order={order} onClose={() => setCancelMode(null)} />}
       {payOpen && <PelunasanModal order={order} onClose={() => setPayOpen(false)} />}
       {textOpen && <TextEditModal order={order} onClose={() => setTextOpen(false)} />}
     </Modal>
@@ -291,6 +312,7 @@ export function AssignFloristModal({ order, onClose }: { order: Order; onClose: 
 /**
  * v1.12: pengembalian sewa papan akrilik. Denda (bunga hilang, tripod, papan rusak/hilang, terlambat per 24 jam)
  * dibuat sebagai transaksi tersendiri yang merujuk pesanan sewa, sehingga total pesanan asal tidak berubah.
+ * v1.32: denda bisa langsung diputihkan (owner) atau diajukan ke owner (kasir); papan tetap tercatat kembali saat itu juga.
  */
 export function RentalReturnModal({ order, onClose }: { order: Order; onClose: () => void }) {
   const r = order.rental!;
@@ -301,12 +323,17 @@ export function RentalReturnModal({ order, onClose }: { order: Order; onClose: (
   const [board, setBoard] = useState(false);
   const [idBack, setIdBack] = useState(true);
   const [method, setMethod] = useState('Tunai');
-  const [payNow, setPayNow] = useState(true);
+  const me = useSession().user, cfg = useProdCfg(), d = cfg.denda;
+  const putih = wewenangDenda(me, cfg);
+  const [cara, setCara] = useState<'bayar' | 'nanti' | 'putih'>('bayar');
+  const [alasan, setAlasan] = useState('');
+  const payNow = cara === 'bayar', langsung = putih === 'putih';
   const [busy, setBusy] = useState(false);
   const now = Date.now();
   const lateMs = Math.max(0, now - new Date(r.due_back).getTime());
-  const perDay = order.items.filter((i) => i.choice?.sewa).reduce((s, i) => s + (i.base_price ?? i.price) * i.qty, 0);
-  const fines = rentalFines({ flowersLost: flowers, tripodLost: tripod, boardLost: board, lateMs, perDay });
+  const perDay = sewaPerHari(order);
+  const fines = rentalFines({ flowersLost: flowers, tripodLost: tripod, boardLost: board, lateMs, perDay }, d);
+  const diputihkan = cara === 'putih' && !!putih && fines.total > 0;
   async function submit() {
     setBusy(true);
     try {
@@ -318,24 +345,25 @@ export function RentalReturnModal({ order, onClose }: { order: Order; onClose: (
           customer: { id: order.customer_id || null, name: order.customer_name || r.id_name, phone: order.customer_phone || '' },
           fulfillment: 'sekarang', dueAt: null, recipientName: '', recipientPhone: '', deliveryAddress: '', cardMessage: '', notes: `Denda sewa ${order.no}`,
           payMethod: method, payAmount: payNow ? fines.total : 0, cashReceived: payNow ? fines.total : 0, refOrderId: order.id,
+          ...(diputihkan ? { pemutihan: { alasan, langsung } } : {}),
         });
         fineId = fine.id;
-        await printOrder(fine, ['kasir']);
+        if (!diputihkan) await printOrder(fine, ['kasir']);
       }
-      await markRentalReturned(order, { idReturned: idBack, fineTotal: fines.total, fineOrderId: fineId, note: fines.lines.map((l) => l.label).join('; ') });
-      toast(fines.total ? `Pengembalian dicatat; denda ${rp(fines.total)}` : 'Pengembalian dicatat tanpa denda');
+      await markRentalReturned(order, { idReturned: idBack, fineTotal: diputihkan && langsung ? 0 : fines.total, fineOrderId: fineId, note: fines.lines.map((l) => l.label).join('; ') });
+      toast(!fines.total ? 'Pengembalian dicatat tanpa denda' : diputihkan ? `Pengembalian dicatat; denda ${rp(fines.total)} ${langsung ? 'diputihkan' : 'menunggu keputusan owner'}` : `Pengembalian dicatat; denda ${rp(fines.total)}`);
       onClose();
     } catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); }
   }
   return (
     <Modal title={`Pengembalian sewa · ${order.no}`} onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn primary grow" disabled={busy} onClick={submit} data-testid="simpan-kembali">{fines.total ? `Catat & tagih denda ${rp(fines.total)}` : 'Catat pengembalian'}</button></>}>
+      footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn primary grow" disabled={busy || (diputihkan && alasan.trim().length < 3)} onClick={submit} data-testid="simpan-kembali">{!fines.total ? 'Catat pengembalian' : diputihkan ? `Catat & ${langsung ? 'putihkan' : 'ajukan pemutihan'} ${rp(fines.total)}` : `Catat & tagih denda ${rp(fines.total)}`}</button></>}>
       <div className="stack" data-testid="kembali-modal">
         <div className="kv"><span>Penyewa</span><b>{order.customer_name || r.id_name} · jaminan {r.id_type} a.n. {r.id_name}</b></div>
         <div className="kv"><span>Batas kembali</span><b className={lateMs ? 'red' : ''}>{fmtDateTime(r.due_back)}{lateMs ? ` (terlambat ${fines.periods} × 24 jam)` : ''}</b></div>
-        <Field label="Bunga hilang (kuntum)" hint={`${num(RENTAL.flowerFine)} per kuntum`}><input type="number" min={0} value={flowers} disabled={board} onChange={(e) => setFlowers(Math.max(0, Number(e.target.value) || 0))} data-testid="bunga-hilang" /></Field>
-        <label className="check"><input type="checkbox" checked={tripod} onChange={(e) => setTripod(e.target.checked)} data-testid="tripod-hilang" /> Tripod hilang ({num(RENTAL.tripodFine)})</label>
-        <label className="check"><input type="checkbox" checked={board} onChange={(e) => setBoard(e.target.checked)} data-testid="papan-hilang" /> Papan akrilik rusak/hilang beserta bunga ({num(RENTAL.boardFine)})</label>
+        <Field label="Bunga hilang (kuntum)" hint={`${num(d.bunga)} per kuntum`}><input type="number" min={0} value={flowers} disabled={board} onChange={(e) => setFlowers(Math.max(0, Number(e.target.value) || 0))} data-testid="bunga-hilang" /></Field>
+        <label className="check"><input type="checkbox" checked={tripod} onChange={(e) => setTripod(e.target.checked)} data-testid="tripod-hilang" /> Tripod hilang ({num(d.tripod)})</label>
+        <label className="check"><input type="checkbox" checked={board} onChange={(e) => setBoard(e.target.checked)} data-testid="papan-hilang" /> Papan akrilik rusak/hilang beserta bunga ({num(d.papan)})</label>
         <label className="check"><input type="checkbox" checked={idBack} onChange={(e) => setIdBack(e.target.checked)} data-testid="ktp-kembali" /> Kartu identitas ({r.id_type}) dikembalikan ke penyewa</label>
         <div className="sum">
           {fines.lines.map((l, i) => <div key={i} className="row"><span>{l.label}</span><span>{num(l.amount)}</span></div>)}
@@ -343,7 +371,16 @@ export function RentalReturnModal({ order, onClose }: { order: Order; onClose: (
         </div>
         {fines.total > 0 && (
           <>
-            <label className="check"><input type="checkbox" checked={payNow} onChange={(e) => setPayNow(e.target.checked)} /> Denda dibayar sekarang</label>
+            <Field label="Penagihan denda" group>
+              <div className="chips" data-testid="cara-denda">
+                {([['bayar', 'Dibayar sekarang'], ['nanti', 'Bayar nanti'], ...(putih ? [['putih', langsung ? 'Putihkan denda' : 'Ajukan pemutihan']] : [])] as [typeof cara, string][]).map(([k, label]) =>
+                  <button key={k} type="button" className={cara === k ? 'on' : ''} aria-pressed={cara === k} onClick={() => setCara(k)} data-testid={`denda-${k}`}>{label}</button>)}
+              </div>
+            </Field>
+            {diputihkan && <>
+              {!langsung && <p className="muted small">Papan tercatat kembali sekarang. Denda menjadi tagihan yang menunggu keputusan owner.</p>}
+              <Alasan value={alasan} onChange={setAlasan} pilihan={REASONS_DENDA} />
+            </>}
             {payNow && <div className="chips">{methods.map((m) => <button key={m} className={method === m ? 'on' : ''} onClick={() => setMethod(m)}>{m}</button>)}</div>}
           </>
         )}

@@ -7,9 +7,11 @@ import { getDeviceConfig, setProductionStatus, type DeviceConfig } from '../lib/
 import { retryJob } from '../lib/print';
 import { Badge, Empty, Seg } from '../components/ui';
 import { Icon } from '../components/icons';
-import { AssignFloristModal, OrderDetail, PelunasanModal, RentalReturnModal, TextEditModal } from '../components/Order';
+import { AssignFloristModal, CancelModal, OrderDetail, PelunasanModal, RentalReturnModal, TextEditModal } from '../components/Order';
 import { assigneeOf, canEditText, canSetStatus, needsFlorist, recentlyEdited, rolesOf, type Florist } from '../lib/rules';
 import { useFlorists } from '../lib/staff';
+import { isDenda, saringToko, SEMUA, tokoPesanan, wewenangDenda } from '../lib/produksi';
+import { useToko } from '../lib/toko';
 import type { SessionUser } from '../lib/session';
 import { CancelRequests } from '../components/Alerts';
 import { BebanPerangkai } from '../components/BebanPerangkai';
@@ -40,11 +42,15 @@ export default function Produksi() {
     return location.hash.endsWith('?besok') ? 'besok' : location.hash.endsWith('?hari') ? 'hari' : 'aktif';
   }
   useEffect(() => {
-    const update = () => { setWhen(dateFilter()); setFlor(''); };
+    const update = () => { setWhen(dateFilter()); setFlor(''); setPilihToko(null); };
     window.addEventListener('hashchange', update);
     return () => window.removeEventListener('hashchange', update);
   }, []);
   const me = useSession().user;
+  // v1.32: antrean per toko. Kosong = tampilan awal akun ini; pilihan lain hanya berlaku selama halaman dibuka.
+  const { toko, awal, cfg: aturan } = useToko();
+  const [pilihToko, setPilihToko] = useState<string | null>(null);
+  const lihat = pilihToko ?? awal;
   const role = me?.role;
   const isOwner = role === 'owner';
   const money = role !== 'perangkai';
@@ -54,8 +60,10 @@ export default function Produksi() {
   const [textFor, setTextFor] = useState<string | null>(null);
   const [cardFor, setCardFor] = useState<string | null>(null);
   const [returnFor, setReturnFor] = useState<string | null>(null);
+  const [waiveFor, setWaiveFor] = useState<string | null>(null);
+  const putih = wewenangDenda(me, aturan);
   // v1.12: sewa papan akrilik yang belum dikembalikan (kasir/owner)
-  const rentals = useLiveQuery(async () => (money ? (await db.orders.filter((o) => !!o.rental && !o.rental.returned_at && !o.void && !o.deleted && !o.history_hidden).toArray()).sort((a, b) => a.rental!.due_back.localeCompare(b.rental!.due_back)) : []), [money]) || [];
+  const semuaSewa = useLiveQuery(async () => (money ? (await db.orders.filter((o) => !!o.rental && !o.rental.returned_at && !o.void && !o.deleted && !o.history_hidden).toArray()).sort((a, b) => a.rental!.due_back.localeCompare(b.rental!.due_back)) : []), [money]) || [];
   const returnOrder = useLiveQuery(() => (returnFor ? db.orders.get(returnFor) : undefined), [returnFor]);
   const [flor, setFlor] = useState('');
   const florists = useFlorists();
@@ -74,7 +82,7 @@ export default function Produksi() {
     return { os, paid: sumPaid(ps) };
   }, []);
   // pesanan yang sudah diambil tetapi masih bersisa tagihan (data lama atau bayar nanti): tetap bisa dilunasi di sini
-  const unpaidDone = useLiveQuery(async () => {
+  const semuaBelumLunas = useLiveQuery(async () => {
     if (!money) return [];
     const os = (await db.orders.where('production_status').equals('selesai').toArray()).filter((o) => !o.void && !o.deleted && !o.history_hidden);
     if (!os.length) return [];
@@ -87,10 +95,13 @@ export default function Produksi() {
   const payOrder = useLiveQuery(() => (payFor ? db.orders.get(payFor) : undefined), [payFor]);
   const assignOrder = useLiveQuery(() => (assignFor ? db.orders.get(assignFor) : undefined), [assignFor]);
   const textOrder = useLiveQuery(() => (textFor ? db.orders.get(textFor) : undefined), [textFor]);
+  const waiveOrder = useLiveQuery(() => (waiveFor ? db.orders.get(waiveFor) : undefined), [waiveFor]);
   const cardOrder = useLiveQuery(() => (cardFor ? db.orders.get(cardFor) : undefined), [cardFor]);
 
   const orders = board?.os || [];
-  const list = useMemo(() => {
+  const rentals = lihat ? saringToko(semuaSewa, lihat, toko) : [];
+  const unpaidDone = lihat ? semuaBelumLunas.filter((x) => saringToko([x.o], lihat, toko).length) : [];
+  const cocok = useMemo(() => {
     const today = dayKey(new Date());
     const tomorrow = dayKey(addDays(new Date(), 1));
     return orders
@@ -99,6 +110,7 @@ export default function Produksi() {
       .filter((o) => when === 'aktif' || dayKey(o.due_at || o.created_at!) === (when === 'hari' ? today : tomorrow))
       .sort((a, b) => (a.due_at || a.created_at || '').localeCompare(b.due_at || b.created_at || ''));
   }, [orders, when, flor, florists]);
+  const list = lihat ? saringToko(cocok, lihat, toko) : [];
   const station = cfg?.stationTargets || [];
   const myJobs = jobs.filter((j) => station.includes(j.target));
   const dueOf = (o: Order) => Math.max(0, o.total - (board?.paid.get(o.id) || 0));
@@ -108,6 +120,12 @@ export default function Produksi() {
       {isOwner && <CancelRequests onOpen={setOpen} />}
       {isOwner && <BebanPerangkai florists={florists} />}
       <div className="toolbar">
+        {aturan.pisah && toko.length > 1 && lihat && (
+          <div className="toko-seg" data-testid="pilih-toko">
+            <Seg value={lihat} onChange={setPilihToko} options={[...toko.map((t) => ({ value: t.id, label: t.name })), { value: SEMUA, label: 'Semua' }]
+              .map((t) => ({ value: t.value, label: <>{t.label} <b>{saringToko(cocok, t.value, toko).length}</b></> }))} />
+          </div>
+        )}
         <Seg value={when} onChange={setWhen} options={[{ value: 'aktif', label: 'Semua aktif' }, { value: 'hari', label: 'Hari ini' }, { value: 'besok', label: 'Besok' }]} />
         <div className="chips small" data-testid="florist-filter">
           <button className={!flor ? 'on' : ''} onClick={() => setFlor('')}>Semua perangkai</button>
@@ -128,7 +146,7 @@ export default function Produksi() {
           return (
             <div key={c.st} className="bcol">
               <div className="bhead">{c.label} <span>{xs.reduce((s, o) => s + o.items.reduce((a, i) => a + i.qty, 0), 0)} item</span></div>
-              {xs.map((o) => <Card key={o.id} o={o} col={c} me={me} florists={florists} due={board ? dueOf(o) : null} onOpen={() => setOpen(o.id)} onPay={() => setPayFor(o.id)} onAssign={() => setAssignFor(o.id)} onEditText={() => setTextFor(o.id)} onPrintCard={() => setCardFor(o.id)} />)}
+              {xs.map((o) => <Card key={o.id} o={o} col={c} me={me} florists={florists} due={board ? dueOf(o) : null} toko={lihat === SEMUA && toko.length > 1 ? toko.find((t) => t.id === tokoPesanan(o, toko))?.name : undefined} putih={putih} onWaive={() => setWaiveFor(o.id)} onOpen={() => setOpen(o.id)} onPay={() => setPayFor(o.id)} onAssign={() => setAssignFor(o.id)} onEditText={() => setTextFor(o.id)} onPrintCard={() => setCardFor(o.id)} />)}
               {!xs.length && <Empty>—</Empty>}
             </div>
           );
@@ -172,13 +190,14 @@ export default function Produksi() {
       {assignOrder && <AssignFloristModal order={assignOrder} onClose={() => setAssignFor(null)} />}
       {textOrder && <TextEditModal order={textOrder} onClose={() => setTextFor(null)} />}
       {returnOrder && <RentalReturnModal order={returnOrder} onClose={() => setReturnFor(null)} />}
+      {waiveOrder && putih && <CancelModal mode={putih === 'putih' ? 'void' : 'request'} order={waiveOrder} onClose={() => setWaiveFor(null)} />}
       {cardOrder && <CardPrintModal order={cardOrder} onClose={() => setCardFor(null)} />}
     </div>
   );
 }
 
-function Card({ o, col, me, florists, due, onOpen, onPay, onAssign, onEditText, onPrintCard }: {
-  o: Order; col: (typeof COLS)[number]; me: SessionUser | null; florists: Florist[]; due: number | null; onOpen: () => void; onPay: () => void; onAssign: () => void; onEditText: () => void; onPrintCard: () => void;
+function Card({ o, col, me, florists, due, toko, putih, onWaive, onOpen, onPay, onAssign, onEditText, onPrintCard }: {
+  o: Order; col: (typeof COLS)[number]; me: SessionUser | null; florists: Florist[]; due: number | null; toko?: string; putih: 'putih' | 'ajukan' | null; onWaive: () => void; onOpen: () => void; onPay: () => void; onAssign: () => void; onEditText: () => void; onPrintCard: () => void;
 }) {
   const role = me?.role;
   const roles = rolesOf(me);
@@ -201,10 +220,11 @@ function Card({ o, col, me, florists, due, onOpen, onPay, onAssign, onEditText, 
     <div className={`bcard ${late ? 'late' : soon ? 'soon' : h1 ? 'h1' : ''} ${unassigned ? 'unassigned' : ''} ${mine ? 'mine' : ''}`} data-testid="prod-card">
       {unassigned && <div className="bc-flag red" data-testid="belum-ditunjuk">Perangkai belum ditunjuk</div>}
       {h1 && <div className="bc-flag">H-1: untuk besok, belum selesai</div>}
-      {o.cancel_request?.status === 'pending' && <div className="bc-flag red">Pengajuan batal menunggu owner</div>}
+      {o.cancel_request?.status === 'pending' && <div className="bc-flag red">{isDenda(o) ? 'Pemutihan denda menunggu owner' : 'Pengajuan batal menunggu owner'}</div>}
+      {isDenda(o) && o.cancel_request?.status === 'rejected' && <div className="bc-flag red">Pemutihan ditolak owner{o.cancel_request.decision_note ? `: ${o.cancel_request.decision_note}` : ''}</div>}
       <div className="bc-top" onClick={onOpen}>
-        <span className="bc-due">{o.fulfillment === 'sekarang' ? 'READY' : `${o.fulfillment === 'antar' ? 'Antar' : 'Ambil'} ${dayKey(o.due_at!) === dayKey(new Date()) ? 'Hari ini' : fmtDate(o.due_at)} ${fmtTime(o.due_at)}`}</span>
-        <span className="bc-no">#{o.no.split('-').pop()}</span>
+        <span className="bc-due">{isDenda(o) ? 'DENDA SEWA' : o.fulfillment === 'sekarang' ? 'READY' : `${o.fulfillment === 'antar' ? 'Antar' : 'Ambil'} ${dayKey(o.due_at!) === dayKey(new Date()) ? 'Hari ini' : fmtDate(o.due_at)} ${fmtTime(o.due_at)}`}</span>
+        <span className="bc-no">{toko && <span data-testid="bc-toko">{toko} · </span>}#{o.no.split('-').pop()}</span>
       </div>
       {/* yang dicari orang di papan ini: buket siapa dan siapa yang merangkai */}
       <div className="bc-people" onClick={onOpen}>
@@ -225,6 +245,7 @@ function Card({ o, col, me, florists, due, onOpen, onPay, onAssign, onEditText, 
       {col.st === 'siap' && !!o.card_message?.trim() && <button className="btn small bc-edit" onClick={onPrintCard} data-testid="btn-print-ucapan"><Icon name="print" size={15} />Print ucapan</button>}
       {(isiPapan(o.papan) || o.items.some((i) => isPapan(i.name))) && <a className="btn small bc-edit" href={`#/ucapan?o=${o.id}`} data-testid="btn-print-papan"><Icon name="print" size={15} />{isiPapan(o.papan) ? 'Print papan' : 'Isi ucapan papan'}</a>}
       {unassigned && canAssign && <button className="btn" onClick={onAssign} data-testid="btn-tunjuk">Tunjuk perangkai</button>}
+      {isDenda(o) && putih && o.cancel_request?.status !== 'pending' && <button className="btn small bc-edit" onClick={onWaive} data-testid="btn-putihkan">{putih === 'putih' ? 'Putihkan denda' : 'Ajukan pemutihan denda'}</button>}
       {needPay
         ? <button className="btn primary" onClick={onPay} data-testid="btn-bayar-pelunasan">Bayar pelunasan · {rp(due!)}</button>
         : <button className="btn primary" disabled={!allowed} title={allowed ? undefined : hint} onClick={() => setProductionStatus(o, col.next)} data-testid={`act-${col.st}`}>{col.action}</button>}

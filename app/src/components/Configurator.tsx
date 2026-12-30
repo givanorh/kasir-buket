@@ -5,8 +5,9 @@
 // SKU dan menjadikannya thumbnail kartu grup.
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { baseLabel, cardThumb, cascade, catalogItem, isMixed, isPembeda, kasirAddons, pathOf, skuKey, optionLabel, partRow, PECAHAN, photoFrom, priceItem, RENTAL, sewaKe, tarifSewa, TUJUAN_SEWA, unitLabel, visibleParts, type CatalogProduct, type Choice, type TujuanSewa } from '../lib/catalog';
+import { baseLabel, cardThumb, cascade, catalogItem, isMixed, isPembeda, kasirAddons, pathOf, skuKey, optionLabel, partRow, PECAHAN, photoFrom, priceItem, sewaKe, tarifSewa, TUJUAN_SEWA, unitLabel, visibleParts, type CatalogProduct, type Choice, type TujuanSewa } from '../lib/catalog';
 import { num, rp } from '../lib/format';
+import { useProdCfg } from '../lib/toko';
 import { setGroupThumb, setSkuPhoto } from '../lib/photo';
 import { PhotoSource } from './PhotoSource';
 import { Icon } from './icons';
@@ -24,6 +25,7 @@ export function Configurator({ card, items, initial, onAdd, onCancel, owner, thu
   uangToko?: boolean; // v1.24.3: pilihan "Uang dari toko" ditawarkan
   tujuan?: TujuanSewa[]; // v1.28: tujuan antar-jemput tetap dari setelan ongkir
 }) {
+  const { denda } = useProdCfg();
   const [sel, setSel] = useState<string[]>(() => (initial ? pathOf(initial.product, items) : []));
   const [ch, setCh] = useState<Choice>(initial?.choice || {});
   const [qty, setQty] = useState(initial?.qty || 1);
@@ -170,7 +172,7 @@ export function Configurator({ card, items, initial, onAdd, onCancel, owner, thu
                   </select>
                 </label>
               </div>
-              <span className="muted small">Wajib meninggalkan kartu identitas asli. Denda: bunga hilang {num(RENTAL.flowerFine)}/kuntum, tripod {num(RENTAL.tripodFine)}, papan rusak/hilang {num(RENTAL.boardFine)}.</span>
+              <span className="muted small">Wajib meninggalkan kartu identitas asli. Denda: bunga hilang {num(denda.bunga)}/kuntum, tripod {num(denda.tripod)}, papan rusak/hilang {num(denda.papan)}.</span>
             </div>
           )}
           <div className="sum cfg-sum" data-testid="cfg-rincian">

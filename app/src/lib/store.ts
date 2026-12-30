@@ -7,6 +7,7 @@ import { sync } from './sync';
 import { cartTotals, paidOf } from './calc';
 import { memberNo } from './format';
 import { selesaiSaatLunas } from './rules';
+import { isDenda } from './produksi';
 import type {
   CashMove, Collection, Customer, Fulfillment, Order, OrderItem, Payment, PrintJob, PrintTarget, ProductionStatus, Shift, StockMove,
 } from './types';
@@ -145,6 +146,7 @@ export interface CheckoutInput {
   pointsEarned?: number;
   rental?: Order['rental']; // v1.12: sewa papan akrilik
   refOrderId?: string; // v1.12: tagihan denda sewa
+  pemutihan?: { alasan: string; langsung?: boolean }; // v1.32: denda yang diajukan untuk diputihkan (kasir) atau langsung diputihkan (owner)
 }
 
 /**
@@ -227,6 +229,12 @@ export async function checkout(inp: CheckoutInput): Promise<Order> {
     ...(inp.refOrderId ? { ref_order_id: inp.refOrderId } : {}),
   };
   delete (order as any).qty;
+  if (inp.pemutihan) {
+    const cr = { status: 'pending' as const, reason: inp.pemutihan.alasan.trim(), by: s.user?.id || '', by_name: s.user?.name || '', at: ts };
+    Object.assign(order, { cancel_request: cr });
+    // tetap tercatat di Riwayat sebagai transaksi batal beserta alasan dan nama owner
+    if (inp.pemutihan.langsung) Object.assign(order, { ...batalPatch(alasanPutih(cr.reason, cr.by_name), ts), cancel_request: { ...cr, status: 'approved', decided_by: cr.by, decided_by_name: cr.by_name, decided_at: ts } });
+  }
   writes.push({ c: 'orders', id: orderId, patch: order as any });
 
   if (payAmount > 0) {
@@ -247,7 +255,7 @@ export async function checkout(inp: CheckoutInput): Promise<Order> {
   });
 
   // tiket ke printer yang dikelola perangkat lain (mode relay)
-  for (const target of relayTargets(cfg, inp.fulfillment)) {
+  for (const target of inp.pemutihan ? [] : relayTargets(cfg, inp.fulfillment)) {
     const job: Omit<PrintJob, 'id'> = { target, order_id: orderId, kind: target === 'kasir' ? 'struk' : 'tiket', status: 'pending', from_device: s.deviceId, created_at: ts };
     writes.push({ c: 'print_jobs', id: newId('j'), patch: job as any });
   }
@@ -301,10 +309,12 @@ export async function markRentalReturned(order: Order, r: { idReturned: boolean;
   await save<Order>('orders', order.id, { rental: { ...order.rental, returned_at: nowIso(), id_returned: r.idReturned, fine_total: r.fineTotal, fine_order_id: r.fineOrderId || null, fine_note: r.note || '' } });
 }
 
+const batalPatch = (reason: string, ts: string) => ({ void: true, void_reason: reason, void_at: ts, production_status: 'batal' as const });
+export const alasanPutih = (alasan: string, owner?: string) => `Pemutihan denda oleh ${owner || 'owner'}: ${alasan}`;
+
 export async function voidOrder(order: Order, reason: string, extra: Partial<Order> = {}) {
-  const ts = nowIso();
   const writes: { c: Collection; id: string; patch: Record<string, unknown> }[] = [
-    { c: 'orders', id: order.id, patch: { void: true, void_reason: reason, void_at: ts, production_status: 'batal', ...extra } },
+    { c: 'orders', id: order.id, patch: { ...batalPatch(reason, nowIso()), ...extra } },
   ];
   for (const p of await db.payments.where('order_id').equals(order.id).toArray()) {
     if (!p.void) writes.push({ c: 'payments', id: p.id, patch: { void: true } });
@@ -337,7 +347,7 @@ export async function decideCancel(order: Order, approve: boolean, note = '') {
   const cr = order.cancel_request;
   if (!cr) return;
   const decided = { ...cr, status: approve ? 'approved' as const : 'rejected' as const, decided_by: u?.id, decided_by_name: u?.name, decided_at: nowIso(), decision_note: note.trim() };
-  if (approve) await voidOrder(order, `${cr.reason} (diajukan ${cr.by_name}, disetujui ${u?.name || 'owner'})`, { cancel_request: decided });
+  if (approve) await voidOrder(order, isDenda(order) ? `${alasanPutih(cr.reason, u?.name)} (diajukan ${cr.by_name})` : `${cr.reason} (diajukan ${cr.by_name}, disetujui ${u?.name || 'owner'})`, { cancel_request: decided });
   else await save<Order>('orders', order.id, { cancel_request: decided });
 }
 

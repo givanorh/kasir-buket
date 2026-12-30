@@ -46,7 +46,17 @@ body { background-image: none; background-color: #f7f6f7 }
 .due-list + .due-list { margin-top: 16px }
 .due-list .btn { min-height: 48px }
 .due-order { display: grid; gap: 12px; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere }
+.due-strip.telat { background: var(--red-soft); color: #8c2620 }
+.due-open .due-short { display: none }
+.due-list > b { display: block; padding-bottom: 8px }
+.due-order.sewa { grid-template-columns: minmax(0, 1fr) auto }
 @media (max-width: 480px) {
+  .due-open .due-short { display: inline }
+  .toko-seg .seg { display: flex }
+  .set-akun select { flex-basis: 100% }
+  .appr .btn { flex: 1 }
+  .appr .linkish.grow { flex-basis: 100% }
+  .toko-seg .seg button { flex: 1 1 auto; padding-inline: 6px; font-size: 13.5px }
   .due-open { font-size: 12.5px; gap: 6px; padding-left: 9px }
   .due-prefix { display: none }
 }

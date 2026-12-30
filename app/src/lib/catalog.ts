@@ -12,6 +12,7 @@
 //   sewa akrilik (v1.20): tarif per 24 jam × jumlah hari. Tujuan tetap (v1.28: `delivery.tujuan`, mis. Almaksum,
 //   Stabat Kota) = tarif (`sewa_kampus` bila tujuan bertarif khusus) + antar-jemput tujuan itu sekali, ongkir Rp 0; tujuan lain = harga dasar, ongkir 2 × sekali jalan dihitung di checkout.
 import { compositionSpec, type Ingredient } from './composition';
+import { DENDA_BAWAAN, type Denda } from './produksi';
 import type { ItemPart, OrderItem } from './types';
 
 /** `kasir` (v1.21, khusus add-on opsional): dipilih di pemilih varian Kasir, harga & modal (`cost`) khusus SKU itu, mis. Edelweiss per ukuran. */
@@ -48,7 +49,6 @@ export interface Choice {
 export const PLASTIK_FREE_MAX = 300000;
 export const UANG_TOKO_FEE = 15000;
 export const PECAHAN = [1000, 2000, 5000, 10000, 20000, 50000, 100000];
-export const RENTAL = { flowerFine: 10000, tripodFine: 100000, boardFine: 400000 };
 /**
  * Tujuan sewa dengan harga tetap. `antar` = antar + jemput sekali per papan; `sewa` = harga sewa per 24 jam per varian (kunci `skuKey`).
  * Varian yang belum diisi memakai tarif khusus varian (`sewa_kampus`) bila `khusus`, selain itu harga dasar.
@@ -427,17 +427,18 @@ export const rentalFee = (oneWay: number, kampus: string | null) => (kampus ? 0 
 
 export interface FineInput { flowersLost: number; tripodLost: boolean; boardLost: boolean; lateMs: number; perDay: number }
 /**
- * Denda pengembalian sewa (aturan toko): bunga hilang Rp 10.000/kuntum, tripod hilang Rp 100.000,
- * papan akrilik rusak/hilang beserta bunga Rp 400.000 (menggantikan denda bunga), terlambat = ⌈jam terlambat ÷ 24⌉ × tarif per 24 jam.
+ * Denda pengembalian sewa. Tarif diatur owner (v1.32, `Denda`): bunga hilang per kuntum, tripod hilang, papan akrilik rusak/hilang
+ * beserta bunga (menggantikan denda bunga), terlambat = ⌈jam terlambat ÷ 24⌉ × persen tarif sewa per 24 jam. Tarif 0 = tidak ditagih.
  */
-export function rentalFines(f: FineInput) {
+export function rentalFines(f: FineInput, d: Denda = DENDA_BAWAAN) {
   const lines: { label: string; amount: number }[] = [];
-  if (f.boardLost) lines.push({ label: 'Papan akrilik rusak/hilang beserta bunga', amount: RENTAL.boardFine });
-  else if (f.flowersLost > 0) lines.push({ label: `Bunga hilang ${f.flowersLost} kuntum × ${rpN(RENTAL.flowerFine)}`, amount: f.flowersLost * RENTAL.flowerFine });
-  if (f.tripodLost) lines.push({ label: 'Tripod hilang', amount: RENTAL.tripodFine });
-  const periods = f.lateMs > 0 ? Math.ceil(f.lateMs / (24 * 3600e3)) : 0;
-  if (periods && f.perDay > 0) lines.push({ label: `Terlambat ${periods} × 24 jam × ${rpN(f.perDay)}`, amount: periods * f.perDay });
-  return { lines, total: lines.reduce((s, l) => s + l.amount, 0), periods };
+  if (f.boardLost) lines.push({ label: 'Papan akrilik rusak/hilang beserta bunga', amount: d.papan });
+  else if (f.flowersLost > 0) lines.push({ label: `Bunga hilang ${f.flowersLost} kuntum × ${rpN(d.bunga)}`, amount: f.flowersLost * d.bunga });
+  if (f.tripodLost) lines.push({ label: 'Tripod hilang', amount: d.tripod });
+  const periods = f.lateMs > 0 ? Math.ceil(f.lateMs / (24 * 3600e3)) : 0, tarif = Math.round((f.perDay * d.telat) / 100);
+  if (periods) lines.push({ label: `Terlambat ${periods} × 24 jam × ${rpN(tarif)}`, amount: periods * tarif });
+  const ditagih = lines.filter((l) => l.amount > 0);
+  return { lines: ditagih, total: ditagih.reduce((s, l) => s + l.amount, 0), periods };
 }
 
 // ---------------- v1.13: foto varian, thumbnail grup, filter Kasir, template daftar harga ----------------

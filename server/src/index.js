@@ -25,7 +25,7 @@ import { createEventSync, KINDS as EV_KINDS } from './evsync.js';
 import { createLogger } from './log.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '1.31.0';
+export const VERSION = '1.32.0';
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const ROLES = ['owner', 'kasir', 'perangkai'];
@@ -776,9 +776,17 @@ export function createServer(opts = {}) {
     return null;
   }
 
+  const settingsOf = (id) => { const r = q.getRec.get('settings', id); return r && !r.del ? JSON.parse(r.data) : {}; };
+  /** v1.32: transaksi denda sewa (`ref_order_id`), dibaca dari rekaman tersimpan maupun kiriman agar tautannya tidak bisa dilepas dulu. */
+  const isDenda = (id, patch = {}) => { const r = q.getRec.get('orders', id); return !!(patch.ref_order_id || (r && JSON.parse(r.data).ref_order_id)); };
   function guardCancel(c, id, patch, user) {
     if (c === 'orders') {
-      if ((patch.void === true || patch.production_status === 'batal') && fullyPaid(id)) return 'Pesanan lunas hanya bisa dibatalkan owner. Ajukan pembatalan beserta alasan.';
+      const batal = patch.void === true || patch.production_status === 'batal';
+      if (isDenda(id, patch)) {
+        if (batal) return 'Denda sewa hanya bisa diputihkan owner. Ajukan pemutihan beserta alasan.';
+        if (patch.cancel_request && settingsOf('produksi').ajukan === false) return 'Pengajuan pemutihan denda sedang dimatikan owner';
+      }
+      if (batal && fullyPaid(id)) return 'Pesanan lunas hanya bisa dibatalkan owner. Ajukan pembatalan beserta alasan.';
       if ('cancel_request' in patch && patch.cancel_request) {
         const cr = patch.cancel_request;
         if (cr.status !== 'pending') return 'Hanya owner yang boleh menyetujui atau menolak pembatalan';
@@ -802,11 +810,13 @@ export function createServer(opts = {}) {
     const cr = o.cancel_request;
     if (!cr || cr.status !== 'pending') return;
     const rp = (n) => `Rp ${Number(n || 0).toLocaleString('id-ID')}`;
+    const denda = isDenda(orderId), lunas = fullyPaid(orderId);
+    const hal = denda ? 'pemutihan denda' : 'pembatalan';
     for (const ow of q.owners.all()) {
       sendMailFn(cfg, {
         to: ow.email,
-        subject: `Persetujuan pembatalan ${o.no} (${rp(o.total)})`,
-        text: `Halo ${ow.name},\n\n${cr.by_name} mengajukan pembatalan pesanan ${o.no} yang sudah lunas.\n\nPelanggan: ${o.customer_name || 'Umum'}\nTotal: ${rp(o.total)}\nItem: ${(o.items || []).map((i) => `${i.qty}x ${i.name}`).join(', ')}\nAlasan: ${cr.reason}\n\nBuka aplikasi › Pesanan untuk menyetujui atau menolak.\n\n${storeName()}\n`,
+        subject: `Persetujuan ${hal} ${o.no} (${rp(o.total)})`,
+        text: `Halo ${ow.name},\n\n${cr.by_name} mengajukan ${denda ? 'pemutihan denda sewa' : 'pembatalan pesanan'} ${o.no}${denda ? ` yang ${lunas ? 'sudah' : 'belum'} dibayar` : ' yang sudah lunas'}.\n\nPelanggan: ${o.customer_name || 'Umum'}\nTotal: ${rp(o.total)}\nItem: ${(o.items || []).map((i) => `${i.qty}x ${i.name}`).join(', ')}\nAlasan: ${cr.reason}\n\nBuka aplikasi › Produksi untuk menyetujui atau menolak.\n\n${storeName()}\n`,
       }).catch((e) => log.error('email', 'Email persetujuan pembatalan gagal', `${o.no}: ${e.message}`));
     }
   }
