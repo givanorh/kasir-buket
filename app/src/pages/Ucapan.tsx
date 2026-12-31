@@ -8,7 +8,7 @@ import { isNative, useSession } from '../lib/session';
 import { ThermalPrinter } from '../lib/print';
 import { saveFile } from '../lib/share';
 import { cetakLembar, JENIS_KERTAS, kenali, printerWifi, simpanPrinter, type PrinterWifi } from '../lib/cetak';
-import { A4, bersihPapan, FONT, HURUF, hurufPapan, hurufSendiri, isiPapan, isPapan, labelKertas, layakCetak, pakaiKombinasi, PAPAN, papanDari, ringkasPapan, tataPapan, tegakkan, UTUH_AWAL, type Bagian, type Font, type HurufId, type Kertas, type LatarId, type Papan, type PapanId, type Peran, type Tata } from '../lib/papan';
+import { A4, bersihPapan, FONT, gantiPapan, HURUF, hurufPapan, hurufSendiri, isiPapan, isPapan, labelKertas, layakCetak, pakaiKombinasi, PAPAN, papanDari, ringkasPapan, sebesarMungkin, tataPapan, tegakkan, tinggiKapital, ukuranDari, ukuranOtomatis, ukuranSendiri, UTUH_AWAL, type Bagian, type Font, type HurufId, type Kertas, type LatarId, type Papan, type PapanId, type Tata } from '../lib/papan';
 import { gambarLembar, gambarPapan, LATAR, muatHuruf, ukurHuruf } from '../lib/papan-gambar';
 import { canEditText } from '../lib/rules';
 import { CardPrintModal } from '../components/CardPrint';
@@ -19,9 +19,9 @@ import type { Order } from '../lib/types';
 
 type Riwayat = { at: string; papan?: Papan; kartu?: string };
 const cm1 = (mm: number) => (mm / 10).toLocaleString('id-ID', { maximumFractionDigits: 1 });
-const NAMA_BAGIAN: Partial<Record<Peran, string>> = { nama: 'nama', acara: 'jenis acara', ucapan: 'ucapan', komentar: 'komentar', dari: 'pemesan' };
+const NAMA_BAGIAN: Record<Bagian, string> = { nama: 'nama', acara: 'jenis acara', ucapan: 'ucapan', komentar: 'komentar', dari: 'pemesan' };
 /** Tinggi huruf kapital sebenarnya per bagian, dari yang paling besar. */
-const tinggiHuruf = (t: Tata) => (Object.keys(NAMA_BAGIAN) as Peran[]).flatMap((r) => { const b = t.baris.find((x) => x.peran === r && !x.kecil); return b ? [`${NAMA_BAGIAN[r]} ± ${cm1(t.em * b.k * ukurHuruf(b.font, 'H').a)} cm`] : []; }).join(', ');
+const tinggiHuruf = (t: Tata) => { const x = tinggiKapital(t, ukurHuruf); return (Object.keys(NAMA_BAGIAN) as Bagian[]).flatMap((r) => (x[r] ? [`${NAMA_BAGIAN[r]} ± ${cm1(x[r]!)} cm`] : [])).join(', '); };
 const susut = (penuh: number, em: number) => Math.max(0, Math.round((1 - em / penuh) * 100));
 const samaKertas = (a: Kertas, b: Kertas) => a.w === b.w && a.h === b.h;
 const papanPesanan = (o: Order): Papan => ({ ...UTUH_AWAL, papan: papanDari(o.items.find((i) => isPapan(i.name))?.name || ''), ...(o.papan || {}) });
@@ -124,7 +124,7 @@ export default function Ucapan() {
             <PapanIsian value={p} onChange={ubah} />
             <Field group label="Letak From" hint={p.dari_sebaris ? 'Nama panjang? Tekan Enter di isian From untuk memecah barisnya' : undefined}>
               <Seg value={p.dari_sebaris ? 'sebaris' : 'atas'} onChange={(v) => ubah({ dari_sebaris: v === 'sebaris' || undefined })} options={[{ value: 'atas', label: 'Di atas nama pemesan' }, { value: 'sebaris', label: 'Satu baris' }]} /></Field>
-            <Field group label="Ukuran papan"><Seg value={p.papan} onChange={(papan) => ubah({ papan })} options={(Object.keys(PAPAN) as PapanId[]).map((value) => ({ value, label: PAPAN[value].label }))} /></Field>
+            <Field group label="Ukuran papan"><Seg value={p.papan} onChange={(papan) => setP((y) => gantiPapan(y, papan))} options={(Object.keys(PAPAN) as PapanId[]).map((value) => ({ value, label: PAPAN[value].label }))} /></Field>
             <Field group label="Cara tempel" hint={p.cara === 'potong' ? 'Tiap baris digunting sepanjang garis putus-putus lalu ditempel' : 'Satu lembar A4 ditempel utuh'}>
               <Seg value={p.cara} onChange={(cara) => ubah({ cara })} options={[{ value: 'potong', label: 'Gunting per baris' }, { value: 'utuh', label: 'Satu lembar utuh' }]} /></Field>
             <Field group label="Kertas"><Seg value={pakaiSisa ? 'sisa' : 'a4'} onChange={(v) => { setPakaiSisa(v === 'sisa'); if (v === 'sisa' && !layakCetak(ukuran) && jenisSisa.length) setUkuran(jenisSisa.at(-1)!); }} options={[{ value: 'a4', label: 'A4 baru' }, { value: 'sisa', label: 'Kertas sisa' }]} /></Field>
@@ -135,7 +135,9 @@ export default function Ucapan() {
               </div>
               <span className="muted small">Ukur potongannya, minimal 5,5 × 8,9 cm. Masukkan ke printer dari sisi pendeknya.{sisa.some((k) => samaKertas(k, ukuran)) && <> <button type="button" className="linklike" onClick={() => aturSisa(tanpa(ukuran))}>Hapus dari catatan</button></>}</span>
             </div>}
-            {p.cara === 'potong' && !pakaiSisa && <Field group label="Jumlah kertas A4" hint="Makin banyak kertas, makin besar hurufnya"><Seg value={String(p.lembar)} onChange={(v) => ubah({ lembar: Number(v) })} options={['1', '2', '3'].map((value) => ({ value, label: value }))} /></Field>}
+            <Field group label="Ukuran huruf"><Seg value={ukuranSendiri(p) ? 'sendiri' : 'otomatis'} onChange={(v) => setP((y) => (v === 'sendiri' && tata ? { ...y, ...ukuranDari(tata.t, ukurHuruf) } : ukuranOtomatis(y)))} options={[{ value: 'otomatis', label: 'Otomatis' }, { value: 'sendiri', label: 'Atur sendiri' }]} /></Field>
+            {ukuranSendiri(p) && tata && <UkuranHuruf p={p} t={tata.t} segar={tata.p === p} onChange={ubah} />}
+            {p.cara === 'potong' && !pakaiSisa && !ukuranSendiri(p) && <Field group label="Jumlah kertas A4" hint="Makin banyak kertas, makin besar hurufnya"><Seg value={String(p.lembar)} onChange={(v) => ubah({ lembar: Number(v) })} options={['1', '2', '3'].map((value) => ({ value, label: value }))} /></Field>}
             <Field group label="Huruf"><Seg value={hurufSendiri(p) ? 'sendiri' : p.huruf} onChange={pilihHuruf} options={[...(Object.keys(HURUF) as HurufId[]).map((value) => ({ value, label: HURUF[value].label })), { value: 'sendiri' as const, label: 'Pilih sendiri' }]} /></Field>
             {hurufSendiri(p) && <HurufPerBagian p={p} onChange={pilihFont} />}
             <Field group label="Latar"><Seg value={p.latar} onChange={(latar) => ubah({ latar })} options={(Object.keys(LATAR) as LatarId[]).map((value) => ({ value, label: LATAR[value].label }))} /></Field>
@@ -144,13 +146,14 @@ export default function Ucapan() {
         </section>
         {mode === 'papan' && <section className="card stack ucapan-hasil" data-testid="papan-hasil">
           {!tata ? <Empty>{!isiPapan(p) ? 'Pilih preset atau isi ucapan. Susunan muncul di sini.' : pakaiSisa && !layakCetak(ukuran) ? 'Isi ukuran kertas sisa.' : 'Tidak muat di kertas ini. Pakai A4 baru.'}</Empty> : <>
-            <div className="ucapan-prev">
+            <div className={`ucapan-prev ${tata.lembar.length > 3 ? 'banyak' : ''}`}>
               <figure><img src={tata.papan} alt="Pratinjau di papan" data-testid="papan-pratinjau" /><figcaption>Di papan {PAPAN[tata.p.papan].label}</figcaption></figure>
               {tata.lembar.map((src, n) => <figure key={n}><img className="kertas" src={src} alt={`Lembar ${n + 1}`} data-testid="papan-lembar" /><figcaption>Lembar {n + 1} dari {tata.lembar.length}{tata.t.potong[n] && <><br /><b data-testid="sisa-utuh">Sisa utuh {labelKertas(tata.t.potong[n]!.sisa)}</b></>}</figcaption></figure>)}
             </div>
             <span className="muted small">Tinggi huruf kapital {tinggiHuruf(tata.t)}. {tata.t.potong.some(Boolean) ? 'Potong lurus di garis putus-putus panjang; sisanya persegi panjang dan bisa dipakai lagi. ' : ''}Bila dialog cetak terbuka, pilih {pakaiSisa ? `ukuran ${labelKertas(tata.t.kertas)}` : 'A4'} dan skala 100%.</span>
             {tata.saran && <div className="note ok small sisa-saran" data-testid="sisa-saran"><span>Muat di kertas sisa {labelKertas(tata.saran.k)}{tata.saran.susut ? `, huruf hanya mengecil ${tata.saran.susut}%` : ' tanpa mengecilkan huruf'}.</span><button className="btn small" onClick={() => { setUkuran(tata.saran!.k); setPakaiSisa(true); }}>Pakai sisa</button></div>}
-            {pakaiSisa && susut(tata.penuh, tata.t.em) > 6 && <div className="note warn small" data-testid="sisa-kecil">Di kertas ini huruf mengecil {susut(tata.penuh, tata.t.em)}% dibanding A4 baru.</div>}
+            {tata.t.penuh && <div className="note warn small" data-testid="ukuran-penuh">Semua tulisan dikecilkan {susut(1, tata.t.em)}% agar muat di {tata.t.penuh === 'papan' ? `papan ${PAPAN[tata.p.papan].label}` : tata.p.cara === 'utuh' ? 'satu lembar A4. Pilih Gunting per baris untuk huruf lebih besar' : 'kertas ini'}.</div>}
+            {pakaiSisa && !tata.t.penuh && susut(tata.penuh, tata.t.em) > 6 && <div className="note warn small" data-testid="sisa-kecil">Di kertas ini huruf mengecil {susut(tata.penuh, tata.t.em)}% dibanding A4 baru.</div>}
             <div className="btns">
               <button className="btn" onClick={unduh}><Icon name="download" size={18} />Simpan gambar</button>
               {boleh && berubah && <button className="btn" onClick={() => simpan().then(() => toast('Ucapan disimpan ke pesanan'))} data-testid="papan-simpan">Simpan ke pesanan</button>}
@@ -199,6 +202,43 @@ function HurufPerBagian({ p, onChange }: { p: Papan; onChange: (x: Partial<Papan
           </Field>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * v1.34: ukuran huruf per bagian dalam cm (tinggi huruf kapital). Angka yang tampil = yang benar-benar tercetak; bagian yang sudah
+ * sebesar mungkin diberi keterangan. Jumlah lembar mengikuti ukuran. `segar` = susunan `t` sudah mengikuti `p`; selama belum, angka
+ * permintaan yang dipakai agar ketukan beruntun tidak hilang.
+ */
+function UkuranHuruf({ p, t, segar, onChange }: { p: Papan; t: Tata; segar: boolean; onChange: (x: Partial<Papan>) => void }) {
+  const [ketik, setKetik] = useState<{ b: Bagian; teks: string } | null>(null);
+  const jadi = tinggiKapital(t, ukurHuruf), kini = segar ? jadi : Object.fromEntries(Object.entries(jadi).map(([b, mm]) => [b, p[`tinggi_${b as Bagian}`] ?? mm])) as typeof jadi, langkah = PAPAN[p.papan].bulat ? 1 : 5; // mm
+  const bulat = (mm: number) => Math.round(Math.max(3, Math.min(300, mm)) * 10) / 10;
+  const semua = (f: number, ganti: typeof jadi = {}) => onChange(Object.fromEntries(Object.entries({ ...kini, ...ganti }).map(([b, mm]) => [`tinggi_${b}`, bulat(mm! * f)])));
+  const atur = (b: Bagian, mm: number) => semua(1, { [b]: mm });
+  const selesai = () => { if (ketik) { const mm = Number(ketik.teks.replace(',', '.')) * 10; if (mm > 0 && Math.abs(mm - kini[ketik.b]!) > 0.4) atur(ketik.b, mm); } setKetik(null); };
+  return (
+    <div className="ukuran-huruf" data-testid="ukuran-huruf">
+      {PILIH_HURUF.filter(({ bagian }) => kini[bagian]).map(({ bagian: b, label }) => {
+        const mm = kini[b]!, henti = segar && t.mentok?.[b];
+        return (
+          <div key={b} className="uh-baris">
+            <span>{label}{henti && <small>{henti === 'papan' ? 'Sudah selebar papan' : 'Kata terpanjang sudah selebar A4'}</small>}</span>
+            <div className="uh-atur">
+              <button type="button" className="icon-btn" aria-label={`Kecilkan ${label}`} onClick={() => atur(b, mm - langkah)} data-testid={`kecil-${b}`}><Icon name="minus" /></button>
+              <input inputMode="decimal" aria-label={`Ukuran ${label} (cm)`} value={ketik?.b === b ? ketik.teks : cm1(mm)} onFocus={(e) => { setKetik({ b, teks: cm1(mm) }); e.target.select(); }} onChange={(e) => setKetik({ b, teks: e.target.value })} onBlur={selesai} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} data-testid={`ukuran-${b}`} />
+              <button type="button" className="icon-btn" aria-label={`Besarkan ${label}`} disabled={!!henti} onClick={() => atur(b, mm + langkah)} data-testid={`besar-${b}`}><Icon name="plus" /></button>
+            </div>
+          </div>
+        );
+      })}
+      <div className="btns">
+        <button type="button" className="btn small" onClick={() => semua(0.9)} data-testid="semua-kecil">Semua −10%</button>
+        <button type="button" className="btn small" onClick={() => semua(1.1)} data-testid="semua-besar">Semua +10%</button>
+        <button type="button" className="btn small" onClick={() => onChange(sebesarMungkin(p, t, ukurHuruf, t.kertas))} data-testid="sebesar-mungkin">Sebesar mungkin</button>
+      </div>
+      <span className="field-hint">Tinggi huruf kapital dalam cm. Jumlah kertas mengikuti ukuran; baris yang lebih panjang dari A4 dicetak beberapa potong dan disambung di antara kata.</span>
     </div>
   );
 }

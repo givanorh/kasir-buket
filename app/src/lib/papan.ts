@@ -7,7 +7,9 @@ export type PapanId = '15' | '25' | '50x80' | '80x50';
 export interface PapanOpsi { huruf: HurufId; latar: LatarId; cara: 'potong' | 'utuh'; lembar: number; papan: PapanId; watermark: boolean;
   /** v1.33: "From:" satu baris dengan nama pemesan; kosong = kecil di atasnya */ dari_sebaris?: boolean;
   /** v1.33: huruf pilihan sendiri per bagian, menggantikan kombinasi `huruf`. Komentar kosong = ikut jenis acara, pemesan kosong = ikut nama */
-  font_ucapan?: Font; font_acara?: Font; font_nama?: Font; font_komentar?: Font; font_dari?: Font }
+  font_ucapan?: Font; font_acara?: Font; font_nama?: Font; font_komentar?: Font; font_dari?: Font;
+  /** v1.34: ukuran sendiri per bagian = tinggi huruf kapital (mm). Salah satu terisi = jumlah lembar mengikuti ukuran, bukan sebaliknya */
+  tinggi_ucapan?: number; tinggi_acara?: number; tinggi_nama?: number; tinggi_komentar?: number; tinggi_dari?: number }
 export type Papan = PapanTeks & PapanOpsi;
 export type Font = 'pacifico' | 'kaushan' | 'bevan' | 'vibes' | 'playfair' | 'cinzel';
 export const FONT: Record<Font, string> = { pacifico: 'Pacifico', kaushan: 'Kaushan Script', bevan: 'Bevan', vibes: 'Great Vibes', playfair: 'Playfair Display', cinzel: 'Cinzel' };
@@ -38,6 +40,18 @@ export const PAPAN: Record<PapanId, { label: string; w: number; h: number; bulat
   '50x80': { label: '50 × 80 cm', w: 500, h: 800 },
   '80x50': { label: '80 × 50 cm', w: 800, h: 500 },
 };
+const KUNCI_TINGGI = ['tinggi_ucapan', 'tinggi_acara', 'tinggi_nama', 'tinggi_komentar', 'tinggi_dari'] as const;
+export const ukuranSendiri = (p: Partial<PapanOpsi>) => KUNCI_TINGGI.some((k) => Number(p[k]) > 0);
+/** Kembali ke ukuran otomatis: semua ukuran sendiri dilepas. */
+export const ukuranOtomatis = <T extends Partial<Papan>>(p: T): T => { const x = { ...p }; for (const k of KUNCI_TINGGI) delete x[k]; return x; };
+/** Ganti ukuran papan: ukuran sendiri ikut disesuaikan menurut ruang tulis papannya, perbandingan antarbagian tetap. */
+export function gantiPapan(p: Papan, papan: PapanId): Papan {
+  const ruang = (id: PapanId) => { const b = PAPAN[id] || PAPAN['50x80']; return b.bulat ? 0.67 * b.w : Math.min(0.92 * b.w, 0.8 * b.h); };
+  const f = ruang(papan) / ruang(p.papan), x: Papan = { ...p, papan };
+  for (const k of KUNCI_TINGGI) if (Number(p[k]) > 0) x[k] = Math.round(p[k]! * f * 10) / 10;
+  return x;
+}
+const LEMBAR_SENDIRI = 12; // paling banyak pada ukuran sendiri; ukuran otomatis 1 sampai 3 sesuai pilihan
 /** Papan bulat kecil: seluruh lingkaran muat di A4, jadi latar dan guntingnya seukuran papan. */
 export const bulatKecil = (id: PapanId) => !!PAPAN[id].bulat && PAPAN[id].w <= 200;
 export const PRESET: (Pick<PapanTeks, 'ucapan' | 'acara'> & { id: string; label: string; huruf: HurufId })[] = [
@@ -87,7 +101,7 @@ export function pecah(teks: string, k: number): string[] | null {
 }
 
 /** k = pengali ukuran huruf; `kecil` = "Atas" dan "From:", sebesar tanda toko. */
-export interface Baris { peran: Peran; teks: string; font: Font; k: number; kecil?: boolean }
+export interface Baris { peran: Peran; teks: string; font: Font; k: number; kecil?: boolean; /** v1.34: boleh dipotong di antara kata bila lebih panjang dari kertas */ pecah?: boolean }
 /**
  * Urutan besar huruf dari pemilik toko (28 Des 2026): nama > jenis acara > ucapan > komentar > tanda toko; "Atas" setara tanda toko.
  * Pemesan (From) disetarakan dengan komentar. Nilai = tinggi tampak relatif terhadap nama.
@@ -98,10 +112,22 @@ const BESAR_NAMA: Record<Peran, number> = { ...BESAR, acara: 0.66, ucapan: 0.56 
 const URUT: Peran[] = ['nama', 'acara', 'ucapan', 'komentar', 'dari', 'tanda'];
 /** Tinggi tampak satu jenis huruf (rata-rata huruf kapital dan huruf kecil): ukuran yang sama terlihat berbeda antarjenis huruf. */
 export const tampak = (ukur: Ukur, f: Font) => (ukur(f, 'H').a + ukur(f, 'x').a) / 2;
+/**
+ * v1.34: ukuran sendiri → tinggi tampak (mm) tiap bagian. Bagian yang belum diatur mengikuti perbandingan bawaan terhadap bagian yang sudah;
+ * tulisan kecil (Atas, From:, tanda toko) = 0,32 × nama, paling besar 0,7 × tulisan terkecil.
+ */
+function tampakSendiri(p: Papan, ukur: Ukur): Record<Peran, number> {
+  const h = hurufPapan(p), v: Partial<Record<Peran, number>> = {};
+  for (const b of BAGIAN) { const mm = Number(p[`tinggi_${b}`]); if (mm > 0) v[b] = (Math.min(300, Math.max(3, mm)) / ukur(h[b], 'H').a) * tampak(ukur, h[b]); }
+  const acuan = URUT.find((r) => v[r])!, dasar = v[acuan]! / BESAR[acuan];
+  const semua = Object.fromEntries(BAGIAN.map((b) => [b, v[b] ?? dasar * BESAR[b]])) as Record<Bagian, number>;
+  const terkecil = Math.min(...BAGIAN.filter((b) => p[b]?.trim()).map((b) => semua[b]));
+  return { ...semua, tanda: Math.min(semua.nama * BESAR.tanda, terkecil * 0.7) };
+}
 function barisDari(p: Papan, n: number[], ukur: Ukur, besar = BESAR): Baris[] | null {
   const h = hurufPapan(p);
-  const out: Baris[] = [];
-  const add = (peran: Peran, teks: string[] | null, font: Font, kecil = false) => { for (const t of teks || []) out.push({ peran, teks: t, font, k: besar[kecil ? 'tanda' : peran] / tampak(ukur, font), kecil }); return !!teks; };
+  const out: Baris[] = [], ukuran = ukuranSendiri(p) ? tampakSendiri(p, ukur) : besar;
+  const add = (peran: Peran, teks: string[] | null, font: Font, kecil = false) => { for (const t of teks || []) out.push({ peran, teks: t, font, k: ukuran[kecil ? 'tanda' : peran] / tampak(ukur, font), kecil }); return !!teks; };
   const atas = /^atas\s+(\S[\s\S]*)$/i.exec(p.acara.trim()); // "Atas Grand Opening" → Atas (kecil) + Grand Opening
   if (p.ucapan.trim() && !add('ucapan', pecah(p.ucapan, n[0]), h.ucapan)) return null;
   if (atas) add('acara', ['Atas'], h.nama, true);
@@ -117,7 +143,8 @@ function barisDari(p: Papan, n: number[], ukur: Ukur, besar = BESAR): Baris[] | 
 }
 /** Semua pembagian baris yang wajar; teks yang barisnya sudah diatur kasir (Enter) atau kosong tidak dibagi lagi. */
 function pembagian(p: Papan): number[][] {
-  const pilihan = ([['ucapan', 2], ['acara', 2], ['nama', p.cara === 'utuh' ? 3 : 4], ['komentar', 3], ['dari', p.dari_sebaris ? 1 : 2]] as const).map(([k, maks]) => {
+  const longgar = ukuranSendiri(p) ? 1 : 0; // ukuran tetap: tulisan besar butuh lebih banyak baris, dan mencobanya murah
+  const pilihan = ([['ucapan', 2 + longgar], ['acara', 2 + longgar], ['nama', p.cara === 'utuh' ? 3 : 4], ['komentar', 3 + 2 * longgar], ['dari', p.dari_sebaris ? 1 : 2 + longgar]] as const).map(([k, maks]) => {
     const t = (p[k] || '').trim();
     return Array.from({ length: t.includes('\n') ? 1 : Math.max(1, Math.min(maks, t.split(/\s+/).length)) }, (_, i) => i + 1);
   });
@@ -222,14 +249,22 @@ function hematLembar(r: { w: number; h: number }[], asal: Letak[], K: Kertas, ka
   return pilihan[0]?.potong ? pilihan[0] : { letak: asal, potong: null };
 }
 
-export interface Tata { em: number; baris: Baris[]; lembar: Letak[][]; potong: (Potong | null)[]; kertas: Kertas; pusat?: { x: number; y: number }; mendatar: boolean; tumpuk: { w: number; h: number; y: number[] } }
+/** Satu potongan kertas = satu baris, atau sebagian baris bila barisnya lebih panjang dari kertas (v1.34). `Letak.i` menunjuk ke daftar ini. */
+export interface Potongan { baris: number; teks: string }
+/**
+ * Batas ukuran sendiri (v1.34). `mentok` = bagian yang sudah sebesar mungkin: 'papan' = selebar papan, 'kata' = kata terpanjangnya selebar kertas.
+ * `penuh` = semua tulisan dikecilkan menjadi `em` karena tinggi papan atau kertasnya tidak cukup.
+ */
+export interface Tata { em: number; mentok?: Partial<Record<Bagian, 'papan' | 'kata'>>; penuh?: 'papan' | 'kertas'; baris: Baris[]; potongan: Potongan[]; lembar: Letak[][]; potong: (Potong | null)[]; kertas: Kertas; pusat?: { x: number; y: number }; mendatar: boolean; tumpuk: { w: number; h: number; y: number[] } }
 /**
  * Tata letak terbaik: coba semua jumlah baris yang wajar, ambil yang hurufnya paling besar. em = tinggi tampak huruf nama (mm).
  * v1.28.1: tiap potongan tambahan harus membesarkan huruf ≥ 4% (`s`), agar tidak banyak menggunting; bila beberapa pilihan hampir
  * setara (selisih ≤ 3%), ambil yang kertas sisanya paling luas.
+ * v1.34: di papan besar baris yang lebih panjang dari kertas boleh dipotong di antara kata, tiap potongan tambahan dinilai sama dengan
+ * baris tambahan. Dengan ukuran sendiri, k = mm dan em = 1 kecuali tulisannya tidak muat.
  */
 export function tataPapan(p: Papan, ukur: Ukur, kertas: Kertas = A4): Tata | null {
-  const K = { w: kertas.w, h: kertas.h }, W = K.w - 2 * A4.tepi, H = K.h - 2 * A4.tepi, maks = K.w < A4.w || K.h < A4.h ? 1 : Math.max(1, Math.min(3, p.lembar || 1));
+  const K = { w: kertas.w, h: kertas.h }, W = K.w - 2 * A4.tepi, H = K.h - 2 * A4.tepi, sendiri = ukuranSendiri(p), maks = K.w < A4.w || K.h < A4.h ? 1 : sendiri ? LEMBAR_SENDIRI : Math.max(1, Math.min(3, p.lembar || 1));
   const lingkaran = p.cara === 'utuh' && bulatKecil(p.papan) ? PAPAN[p.papan].w : 0;
   if (lingkaran > W) return null; // papan bulat tercetak utuh, tidak boleh terpotong tepi kertas
   const dim = (b: Baris) => { const m = ukur(b.font, b.teks); return { w: m.w * b.k, h: (m.a + m.d) * b.k }; };
@@ -238,17 +273,79 @@ export function tataPapan(p: Papan, ukur: Ukur, kertas: Kertas = A4): Tata | nul
     const ys = bs.map((b, i) => { if (i) y += (bs[i - 1].peran === b.peran ? 0.1 : 0.22); const at = y; y += dim(b).h; return at; });
     return { w: Math.max(...bs.map((b) => dim(b).w)), h: y, y: ys };
   };
-  const potongan = (bs: Baris[], em: number) => bs.map((b) => { const d = dim(b); return { w: d.w * em + JARAK, h: d.h * em + JARAK }; });
+  /** Baris yang lebih panjang dari kertas dipotong di antara kata, sesedikit mungkin. null = tidak bisa. */
+  const bagiBaris = (b: Baris, em: number): string[] | null => {
+    const panjang = (t: string) => ukur(b.font, t).w * b.k * em;
+    if (panjang(b.teks) <= H + E) return [b.teks];
+    if (b.pecah) for (let n = 2, maksKata = b.teks.split(' ').length; n <= maksKata; n++) { const r = pecah(b.teks, n)!; if (r.every((t) => panjang(t) <= H + E)) return r; }
+    return null;
+  };
+  const daftar = (bs: Baris[], em: number): Potongan[] | null => { const r = bs.map((b) => bagiBaris(b, em)); return r.every(Boolean) ? r.flatMap((ts, baris) => ts!.map((teks) => ({ baris, teks }))) : null; };
+  const potongan = (bs: Baris[], em: number) => daftar(bs, em)?.map((x) => { const b = bs[x.baris], d = dim({ ...b, teks: x.teks }); return { w: d.w * em + JARAK, h: d.h * em + JARAK }; }) || null;
+  /** em terbesar agar tiap potongan muat di kertas: panjang kata (bila boleh dipotong) atau panjang baris. */
+  const batasKertas = (bs: Baris[]) => Math.min(...bs.map((b) => Math.min(H / Math.max(...(b.pecah ? b.teks.split(' ') : [b.teks]).map((t) => ukur(b.font, t).w * b.k)), W / dim(b).h)));
+  const luas = (r: { w: number; h: number }[]) => r.reduce((s, x) => s + x.w * x.h, 0);
   // `teliti` = coba juga ratusan susunan, dipakai setelah pembagian baris dipilih
-  const isi = (bs: Baris[], em: number, teliti = false, m = maks) => { const r = potongan(bs, em); return susun(r, W + JARAK, H + JARAK, m) || (teliti ? susunTeliti(r, W + JARAK, H + JARAK, m) || susunTeliti(r, H + JARAK, W + JARAK, m)?.map(balik) || null : null); };
+  const isi = (bs: Baris[], em: number, teliti = false, m = maks) => { const r = potongan(bs, em); return !r || luas(r) > m * (W + JARAK) * (H + JARAK) + E ? null : susun(r, W + JARAK, H + JARAK, m) || (teliti ? susunTeliti(r, W + JARAK, H + JARAK, m) || susunTeliti(r, H + JARAK, W + JARAK, m)?.map(balik) || null : null); };
+  /** Lembar sesedikit mungkin untuk ukuran huruf ini. */
+  const lembarMin = (bs: Baris[], em: number) => { let m = Math.max(1, Math.ceil(luas(potongan(bs, em) || []) / ((W + JARAK) * (H + JARAK)) - E)); while (m < maks && !isi(bs, em, true, m)) m++; return m; };
+  const rapikan = (bs: Baris[], em: number, kali: number) => {
+    const letak = isi(bs, em, true, lembarMin(bs, em))!, r = potongan(bs, em)!;
+    const hemat = Array.from({ length: Math.max(...letak.map((l) => l.lembar)) + 1 }, (_, n) => hematLembar(r, letak.filter((l) => l.lembar === n), K, kali));
+    return { em, bs, hemat, sisa: hemat.reduce((x, y) => x + (y.potong ? y.potong.sisa.w * y.potong.sisa.h : 0), 0) - (hemat.length - 1) * K.w * K.h };
+  };
+  const selesai = (bs: Baris[], em: number, hemat: { letak: Letak[]; potong: Potong | null }[]): Tata => {
+    const t = tumpuk(bs);
+    return { em, baris: bs, potongan: daftar(bs, em)!, lembar: hemat.map((x) => x.letak.map((l) => ({ ...l, x: l.x + A4.tepi, y: l.y + A4.tepi, w: l.w - JARAK, h: l.h - JARAK }))), potong: hemat.map((x) => x.potong),
+      kertas: K, mendatar: false, tumpuk: { w: t.w * em, h: t.h * em, y: t.y.map((y) => y * em) } };
+  };
+  /**
+   * v1.34: ukuran huruf dari pengguna. Bagian yang terlalu lebar dikecilkan sendiri; bila tumpukannya terlalu tinggi, semuanya dikecilkan (em < 1).
+   * Pembagian baris dipilih yang paling sedikit mengecilkan, lalu yang paling pas di papan dengan potongan sedikit.
+   */
+  function tataSendiri(): Tata | null {
+    const potong = p.cara === 'potong', b = PAPAN[p.papan] || PAPAN['50x80'], lebar = (b.bulat ? 0.93 : 0.92) * b.w;
+    type Pilih = { em: number; bs: Baris[]; mendatar: boolean; pokok: number; nilai: number; mentok: NonNullable<Tata['mentok']>; penuh?: Tata['penuh'] };
+    const semua: Pilih[] = [];
+    for (const n of pembagian(p)) {
+      let bs: Baris[] | undefined = barisDari(p, n, ukur)?.map((x) => (potong ? { ...x, pecah: true } : x));
+      if (!bs?.length) continue;
+      const mentok: NonNullable<Tata['mentok']> = {}, susutnya: number[] = [], tinggi: Partial<Record<Peran, number>> = {};
+      for (const r of BAGIAN) {
+        const punya: Baris[] = bs.filter((x) => x.peran === r && !x.kecil);
+        if (!punya.length) continue;
+        const papan = lebar / Math.max(...punya.map((x) => dim(x).w)), kata = potong ? batasKertas(punya) : Infinity, f = Math.min(1, papan, kata) * (1 - 1e-9);
+        if (f < 1 - 1e-6) { mentok[r] = papan <= kata ? 'papan' : 'kata'; bs = bs.map((x) => (punya.includes(x) ? { ...x, k: x.k * f } : x)); }
+        susutnya.push(f); tinggi[r] = punya[0].k * f * tampak(ukur, punya[0].font);
+      }
+      const kecil = Math.min((tinggi.nama ?? Infinity) * BESAR.tanda, Math.min(...Object.values(tinggi)) * 0.7);
+      bs = bs.map((x) => (x.kecil || x.peran === 'tanda' ? { ...x, k: Math.min(x.k, kecil / tampak(ukur, x.font), potong ? x.k * batasKertas([x]) * (1 - 1e-9) : Infinity) } : x));
+      const t = tumpuk(bs), papan = skalaPapan(t.w, t.h, p.papan), rata = susutnya.reduce((x, y) => x + y, 0) / susutnya.length;
+      for (const mendatar of potong ? [false] : [false, true]) {
+        const kertasnya = potong ? Infinity : Math.min((mendatar ? H : W) * 0.94 / t.w, (mendatar ? W : H) * 0.94 / t.h), em = Math.min(1, papan, kertasnya);
+        semua.push({ em, bs, mendatar, pokok: em * rata, nilai: Math.min(1.3, papan) * 0.97 ** bs.length * 0.985 ** (potong ? daftar(bs, em)!.length - bs.length : 0), mentok, penuh: em >= 1 - 1e-6 ? undefined : papan <= kertasnya ? 'papan' : 'kertas' });
+      }
+    }
+    if (!semua.length) return null;
+    const pokok = Math.max(...semua.map((x) => x.pokok)), setara = semua.filter((x) => x.pokok >= pokok * 0.999).sort((x, y) => y.nilai - x.nilai).slice(0, 8);
+    const jumlah = (x: Pilih) => { const m = lembarMin(x.bs, x.em); return m < maks || isi(x.bs, x.em, true) ? m : maks + 1; };
+    const pilih = potong ? setara.map((x) => ({ x, m: jumlah(x) })).sort((x, y) => x.m - y.m || y.x.nilai - x.x.nilai)[0].x : setara[0];
+    const { bs, mendatar, mentok } = pilih;
+    if (!potong) return { ...jadiUtuh(pilih.em, bs, mendatar), mentok, penuh: pilih.penuh };
+    let { em, penuh } = pilih;
+    while (!isi(bs, em, true)) { em *= 0.97; penuh = 'kertas'; if (em < 0.02) return null; }
+    return { ...selesai(bs, em, rapikan(bs, em, 400).hemat), mentok, penuh };
+  }
   type Calon = { bs: Baris[]; hi: number; s: number; besar: Record<Peran, number> }; // s = bobot pilihan: em × s dibandingkan
   const calon: Calon[] = [];
   let best: { em: number; c: Calon; mendatar: boolean } | null = null;
   const nilai = () => (best ? best.em * best.c.s : 0);
-  for (const besar of [BESAR, BESAR_NAMA]) for (const n of pembagian(p)) {
-    const bs = barisDari(p, n, ukur, besar);
+  if (sendiri) return tataSendiri();
+  const besarnya = !PAPAN[p.papan]?.bulat && p.cara === 'potong', hukum = besarnya && maks > 2 ? 0.985 : 0.96; // kertas ditambah di papan besar = huruf besar lebih penting daripada sedikit guntingan
+  for (const besar of [BESAR, BESAR_NAMA]) for (const n of pembagian(p)) for (const boleh of besarnya ? [false, true] : [false]) {
+    const bs = barisDari(p, n, ukur, besar)?.map((b) => (boleh ? { ...b, pecah: true } : b));
     if (!bs?.length) continue;
-    const c: Calon = { bs, hi: 0, s: 0.96 ** bs.length * (besar === BESAR ? 1 : 0.85), besar };
+    const c: Calon = { bs, hi: 0, s: hukum ** bs.length * (besar === BESAR ? 1 : 0.85), besar };
     const t = tumpuk(bs), papan = skalaPapan(t.w, t.h, p.papan);
     if (p.cara === 'utuh') {
       for (const mendatar of [false, true]) {
@@ -257,7 +354,12 @@ export function tataPapan(p: Papan, ukur: Ukur, kertas: Kertas = A4): Tata | nul
       }
       continue;
     }
-    let hi = Math.min(papan, ...bs.map((x) => { const m = dim(x); return Math.min(H / m.w, W / m.h); }), Math.sqrt((maks * W * H) / bs.reduce((s, x) => s + dim(x).w * dim(x).h, 0)));
+    let hi = Math.min(papan, batasKertas(bs), Math.sqrt((maks * W * H) / bs.reduce((s, x) => s + dim(x).w * dim(x).h, 0)));
+    if (boleh) {
+      const tambahan = (daftar(bs, hi)?.length || bs.length) - bs.length;
+      if (!tambahan) continue; // sama dengan susunan tanpa memotong baris
+      c.s *= hukum ** tambahan;
+    }
     let lo = (nilai() * 1.001) / c.s;
     c.hi = hi; calon.push(c);
     if (hi <= lo || (lo > 0 && !isi(bs, lo))) continue;
@@ -265,33 +367,35 @@ export function tataPapan(p: Papan, ukur: Ukur, kertas: Kertas = A4): Tata | nul
     if (lo * c.s > nilai()) best = { em: lo, c, mendatar: false };
   }
   if (!best) return null;
-  if (p.cara === 'utuh') {
-    const { em, c: { bs }, mendatar } = best, t = tumpuk(bs), LW = mendatar ? K.h : K.w, LH = mendatar ? K.w : K.h, tw = t.w * em, th = t.h * em;
+  if (p.cara === 'utuh') return jadiUtuh(best.em, best.c.bs, best.mendatar);
+  function jadiUtuh(em: number, bs: Baris[], mendatar: boolean): Tata {
+    const t = tumpuk(bs), LW = mendatar ? K.h : K.w, LH = mendatar ? K.w : K.h, tw = t.w * em, th = t.h * em;
     // latar penuh memakai seluruh lembar; selain itu dirapatkan ke atas atau ke kiri agar sisanya utuh
     const pakai = lingkaran ? { w: lingkaran, h: lingkaran } : { w: tw, h: th }, penuh = p.latar !== 'transparan' && !lingkaran;
     const potong = penuh ? null : garisPotong(LW, LH, A4.tepi + pakai.w + JARAK / 2, A4.tepi + pakai.h + JARAK / 2);
     const pusat = { x: potong?.arah === 'x' ? A4.tepi + pakai.w / 2 : LW / 2, y: potong?.arah === 'y' ? A4.tepi + pakai.h / 2 : LH / 2 };
     const lembar = [bs.map((b, i) => { const d = dim(b); return { i, lembar: 0, x: pusat.x - (d.w * em) / 2, y: pusat.y - th / 2 + t.y[i] * em, w: d.w * em, h: d.h * em, putar: false }; })];
-    return { em, baris: bs, lembar, potong: [potong], kertas: K, pusat, mendatar, tumpuk: { w: tw, h: th, y: t.y.map((y) => y * em) } };
+    return { em, baris: bs, potongan: bs.map((b, baris) => ({ baris, teks: b.teks })), lembar, potong: [potong], kertas: K, pusat, mendatar, tumpuk: { w: tw, h: th, y: t.y.map((y) => y * em) } };
   }
   // kertas membatasi: manfaatkan celah untuk huruf yang lebih besar
   for (const c of [...calon].sort((a, b) => b.hi * b.s - a.hi * a.s).slice(0, 8)) if (c.hi * c.s > nilai() && isi(c.bs, c.hi, true)) { best = { em: c.hi, c, mendatar: false }; break; }
   for (let em = best.em * 1.01; em <= best.c.hi && isi(best.c.bs, em, true); em *= 1.01) best.em = em;
   const top = best;
-  if (maks > 1) { // lembar tambahan hanya dipakai bila hurufnya membesar lebih dari 5%
+  const batasPapan = (c: Calon) => { const t = tumpuk(c.bs); return skalaPapan(t.w, t.h, p.papan); };
+  /** v1.34: papan besar yang sudah selebar papan: kertas yang tersedia dipakai membesarkan bagian per bagian, nama lebih dulu. */
+  const longgar = besarnya && top.em >= 0.98 * batasPapan(top.c);
+  if (maks > 1 && !longgar) { // lembar tambahan hanya dipakai bila hurufnya membesar lebih dari 5%
     const x = tataPapan({ ...p, lembar: maks - 1 }, ukur, kertas);
     if (x && x.em >= 0.95 * top.em) return x;
   }
-  /** Lembar sesedikit mungkin untuk ukuran huruf ini. */
-  const lembarMin = (bs: Baris[], em: number) => { let m = 1; while (m < maks && !isi(bs, em, true, m)) m++; return m; };
   /** Isi ruang kosong di papan: tiap bagian dibesarkan paling banyak 15% selama muat dan tidak menambah lembar. */
   const besarkan = (c: Calon, em: number) => {
-    const m = lembarMin(c.bs, em);
+    const m = longgar ? maks : lembarMin(c.bs, em);
     let bs = c.bs, atasnya = Infinity; // urutan besar huruf dijaga: tidak pernah melewati 94% bagian di atasnya
     for (const peran of URUT) {
       const kena = (b: Baris) => (peran === 'tanda' ? b.kecil || b.peran === 'tanda' : b.peran === peran && !b.kecil);
       if (!bs.some(kena)) continue;
-      const f = [1.15, 1.08].find((x) => {
+      const f = [...(longgar && peran !== 'tanda' ? [1.9, 1.75, 1.6, 1.45, 1.3] : []), 1.15, 1.08].find((x) => {
         const coba = bs.map((b) => (kena(b) ? { ...b, k: b.k * x } : b)), t = tumpuk(coba);
         return c.besar[peran] * x <= atasnya * 0.94 && skalaPapan(t.w, t.h, p.papan) >= em && isi(coba, em, false, m);
       }) || 1;
@@ -300,20 +404,27 @@ export function tataPapan(p: Papan, ukur: Ukur, kertas: Kertas = A4): Tata | nul
     }
     return bs;
   };
-  const rapikan = (bs: Baris[], em: number, kali: number) => {
-    const letak = isi(bs, em, true, lembarMin(bs, em))!, r = potongan(bs, em);
-    const hemat = Array.from({ length: Math.max(...letak.map((l) => l.lembar)) + 1 }, (_, n) => hematLembar(r, letak.filter((l) => l.lembar === n), K, kali));
-    return { em, bs, hemat, sisa: hemat.reduce((x, y) => x + (y.potong ? y.potong.sisa.w * y.potong.sisa.h : 0), 0) - (hemat.length - 1) * K.w * K.h };
-  };
+  const utama = (x: { bs: Baris[]; em: number }) => { const r = URUT.find((u) => x.bs.some((b) => b.peran === u && !b.kecil)), b = x.bs.find((y) => y.peran === r && !y.kecil)!; return x.em * b.k * tampak(ukur, b.font); };
   let jadi = rapikan(besarkan(top.c, top.em), top.em, 60);
   for (const c of calon) {
     const em = Math.min(c.hi, (top.em * top.c.s) / c.s);
     if (c === top.c || em * c.s < 0.97 * top.em * top.c.s || !isi(c.bs, em)) continue;
     const x = rapikan(besarkan(c, em), em, 60);
-    if (x.sisa > jadi.sisa * 1.03 + 1) jadi = x;
+    if (x.sisa > jadi.sisa * 1.03 + 1 && (!besarnya || utama(x) >= 0.98 * utama(jadi))) jadi = x; // papan besar: kertas sisa tidak ditukar dengan nama yang lebih kecil
   }
   jadi = rapikan(jadi.bs, jadi.em, 1200);
-  const { em, bs } = jadi, t = tumpuk(bs);
-  return { em, baris: bs, lembar: jadi.hemat.map((x) => x.letak.map((l) => ({ ...l, x: l.x + A4.tepi, y: l.y + A4.tepi, w: l.w - JARAK, h: l.h - JARAK }))), potong: jadi.hemat.map((x) => x.potong),
-    kertas: K, mendatar: false, tumpuk: { w: t.w * em, h: t.h * em, y: t.y.map((y) => y * em) } };
+  return selesai(jadi.bs, jadi.em, jadi.hemat);
+}
+
+/** Tinggi huruf kapital (mm) tiap bagian yang benar-benar tercetak. */
+export const tinggiKapital = (t: Tata, ukur: Ukur): Partial<Record<Bagian, number>> => Object.fromEntries(BAGIAN.flatMap((r) => { const b = t.baris.find((x) => x.peran === r && !x.kecil); return b ? [[r, t.em * b.k * ukur(b.font, 'H').a]] : []; }));
+/** v1.34: ukuran sendiri dari hasil sekarang dikali `f`, dibulatkan 0,1 mm. */
+export const ukuranDari = (t: Tata, ukur: Ukur, f = 1): Partial<PapanOpsi> => Object.fromEntries(Object.entries(tinggiKapital(t, ukur)).map(([r, mm]) => [`tinggi_${r}`, Math.round(mm! * f * 10) / 10]));
+/** v1.34: sebesar mungkin di papan ini: semua dibesarkan bersama sampai bagian utamanya (nama) mentok atau tinggi papan habis; bagian yang mentok lebih dulu berhenti di batasnya. */
+export function sebesarMungkin(p: Papan, t: Tata, ukur: Ukur, kertas: Kertas = A4): Partial<PapanOpsi> {
+  const utama = (URUT.find((r) => t.baris.some((b) => b.peran === r && !b.kecil)) || 'nama') as Bagian;
+  const muat = (f: number) => { const x = tataPapan({ ...p, ...ukuranDari(t, ukur, f) }, ukur, kertas); return !!x && !x.penuh && !x.mentok?.[utama]; };
+  let lo = 0.2, hi = 12;
+  for (let i = 0; i < 12; i++) { const m = Math.sqrt(lo * hi); if (muat(m)) lo = m; else hi = m; }
+  return ukuranDari(t, ukur, lo);
 }

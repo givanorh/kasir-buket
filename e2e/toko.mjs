@@ -40,10 +40,11 @@ for (const [name, role, outlet_id] of [['Putri', 'kasir', C1], ['Tiara', 'kasir'
   akun[name] = (await api('/api/users', { name, username: name.toLowerCase(), password: sandi, role, outlet_id }, owner)).id;
 const now = Date.now(), iso = (t) => new Date(t).toISOString();
 const wib = new Date(now + 7 * J), akhirHari = Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate(), 23, 59) - 7 * J;
+const tadi = Math.max(now - J, akhirHari - 24 * J + 90e3); // satu jam lalu, tetapi tetap hari ini bila uji dijalankan lewat tengah malam
 let urut = 0;
 const pesanan = (id, outlet_id, customer_name, p = {}) => ({ c: 'orders', id, patch: {
   no: `261230-TK${String(++urut).padStart(3, '0')}`, outlet_id, customer_name, items: [{ name: 'Hand Bouquet Karton Butterfly Thumbelina 10 kuntum', qty: 1, price: 150000, cost: 0, discount: 0, type: 'buket' }],
-  subtotal: 150000, item_discount: 0, order_discount: 0, extra_fee: 0, total: 150000, cost_total: 0, fulfillment: 'ambil', due_at: iso(akhirHari), production_status: 'antri', florist: 'Mirna', florist_id: akun.Mirna, source: 'app', created_at: iso(now - J), ...p } });
+  subtotal: 150000, item_discount: 0, order_discount: 0, extra_fee: 0, total: 150000, cost_total: 0, fulfillment: 'ambil', due_at: iso(akhirHari), production_status: 'antri', florist: 'Mirna', florist_id: akun.Mirna, source: 'app', created_at: iso(tadi), ...p } });
 const sewa = (id, outlet_id, nama, kembali) => {
   const p = pesanan(id, outlet_id, nama, { customer_phone: '081200000000', items: [{ name: 'Papan Ucapan Akrilik Biasa · sewa 24 jam', qty: 1, price: 85000, base_price: 55000, cost: 0, discount: 0, choice: { sewa: { hari: 1 } } }], total: 85000, subtotal: 85000, due_at: iso(kembali - 24 * J), production_status: 'selesai', rental: { start: iso(kembali - 24 * J), due_back: iso(kembali), days: 1, id_type: 'Lainnya', id_name: nama, returned_at: null } });
   return [p, { c: 'payments', id: `pay-${id}`, patch: { order_id: id, outlet_id, method: 'Tunai', amount: 85000, kind: 'lunas', created_at: iso(kembali - 24 * J) } }];
@@ -54,7 +55,7 @@ await push(
   ...sewa('sewa-pelita', U, 'Pelita Uji', now - 77 * J), ...sewa('sewa-gading', U, 'Gading', now - 55 * J), ...sewa('sewa-hari', U, 'Kemala', akhirHari), ...sewa('sewa-c1', C1, 'Bunga', now - 5 * J),
 );
 
-await push({ c: 'payments', id: 'pay-u1-dp', patch: { order_id: 'ord-u1', outlet_id: U, method: 'Tunai', amount: 50000, kind: 'dp', created_at: iso(now - J) } });
+await push({ c: 'payments', id: 'pay-u1-dp', patch: { order_id: 'ord-u1', outlet_id: U, method: 'Tunai', amount: 50000, kind: 'dp', created_at: iso(tadi) } });
 
 const browser = await chromium.launch();
 async function buka(username, viewport = { width: 386, height: 780 }) {

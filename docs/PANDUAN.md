@@ -570,6 +570,12 @@ Di Print Ucapan › Papan akrilik:
 2. **Huruf**: Meriah, Elegan, dan Tegas tetap tersedia. **Pilih sendiri** menampilkan pilihan huruf untuk ucapan, jenis acara, nama, From, dan komentar. From mengikuti huruf nama, komentar mengikuti jenis acara, kecuali dipilih lain.
 3. Pilihan ikut tersimpan ke pesanan, dan kombinasi terakhir diingat di perangkat itu.
 
+## 8zk. Fitur Versi 1.34 (ukuran huruf ucapan papan)
+Di Print Ucapan › Papan akrilik › **Ukuran huruf**:
+1. **Otomatis**: huruf sebesar mungkin untuk 1 sampai 3 lembar A4. Di papan 50 × 80 dan 80 × 50 cm, baris yang lebih panjang dari A4 dicetak beberapa potong lalu disambung di antara kata, sehingga tulisan bisa selebar papan.
+2. **Atur sendiri**: tinggi huruf kapital tiap bagian dalam cm (tombol − dan +, atau ketik angkanya). **Semua −10% / +10%** mengubah semuanya bersama, **Sebesar mungkin** membesarkan sampai batas papan atau kata terpanjang selebar A4. Jumlah kertas mengikuti ukuran.
+3. Bagian yang sudah sebesar mungkin diberi keterangan. Ganti ukuran papan menyesuaikan ukuran hurufnya.
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.

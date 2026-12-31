@@ -322,10 +322,13 @@ body { background-image: none; background-color: #f7f6f7 }
 .ucapan-grid .seg button { flex: 1 1 auto; padding-inline: 6px }
 /* Hasil tetap di layar saat isian dan daftar pesanan digulir: papan & semua lembar dimuat satu baris, tingginya mengikuti layar */
 .ucapan-hasil { --tinggi: max(150px, calc(var(--visible-h) - 350px)); position: sticky; top: 78px; max-height: calc(var(--visible-h) - 92px); overflow-y: auto }
-.ucapan-prev { display: grid; grid-template-columns: minmax(0, 1.3fr); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; align-items: start }
+.ucapan-prev { display: grid; grid-template-columns: minmax(0, 1.6fr); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; align-items: start }
 .ucapan-prev figure { margin: 0; text-align: center }
 .ucapan-prev img { max-width: 100%; max-height: var(--tinggi); display: block; margin: 0 auto 6px }
 .ucapan-prev .kertas { background: #fff; border: 1px solid var(--line) }
+.ucapan-prev.banyak { grid-template-columns: minmax(0, 1.8fr) repeat(4, minmax(0, 1fr)); grid-auto-flow: row }
+.ucapan-prev.banyak figure:first-child { grid-row: 1 / span 3 }
+.ucapan-prev.banyak figure:not(:first-child) img { max-height: calc(var(--tinggi) / 2 - 16px) }
 .ucapan-prev figcaption { font-size: 12.5px; color: var(--ink-2) }
 .ucapan-baris { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; text-align: left; border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 10px 12px; cursor: pointer; min-height: 48px }
 .ucapan-baris span { grid-column: 1 / -1; font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere }
@@ -338,7 +341,8 @@ body { background-image: none; background-color: #f7f6f7 }
 }
 @media (min-width: 761px) and (max-width: 1240px) and (orientation: portrait) {
   .ucapan-prev { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row }
-  .ucapan-prev figure:first-child { grid-column: 1 / -1 }
+  .ucapan-prev figure:first-child, .ucapan-prev.banyak figure:first-child { grid-column: 1 / -1; grid-row: auto }
+  .ucapan-prev.banyak { grid-template-columns: repeat(4, minmax(0, 1fr)) }
   .ucapan-prev img { max-height: calc(var(--tinggi) / 2) }
 }
 @media (max-width: 760px) {
@@ -346,12 +350,19 @@ body { background-image: none; background-color: #f7f6f7 }
   .ucapan-hasil { grid-area: auto; order: -1; z-index: 5; top: 62px; --tinggi: max(110px, calc(var(--visible-h) * .22)) }
   .ucapan-hasil ~ .card, .ucapan-grid :is(input, textarea) { scroll-margin-top: calc(var(--visible-h) * .22 + 290px) } /* isian tidak tertutup hasil saat papan ketik terbuka */
 }
-@media (max-width: 560px) { .ucapan-hasil { position: static; max-height: none; order: 0; --tinggi: 46vh } .ucapan-prev { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row } }
+@media (max-width: 560px) { .ucapan-hasil { position: static; max-height: none; order: 0; --tinggi: 46vh } .ucapan-prev { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row } .ucapan-prev.banyak { grid-template-columns: repeat(2, minmax(0, 1fr)) } .ucapan-prev.banyak figure:first-child { grid-column: 1 / -1; grid-row: auto } }
 .tujuan-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; border-top: 1px solid var(--line); padding-top: 12px }
 .tujuan-harga { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: 8px; align-items: start }
 .ucapan .linklike { border: 0; background: none; padding: 0; color: var(--plum); text-decoration: underline; cursor: pointer; font: inherit }
 .huruf-bagian { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 10px }
 .huruf-bagian select { font-size: 17px; min-height: 48px }
+.ukuran-huruf { display: grid; gap: 8px }
+.uh-baris { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 600; font-size: 14px }
+.uh-baris small { display: block; font-weight: 500; font-size: 12px; color: var(--ink-3) }
+.uh-atur { display: flex; align-items: center; gap: 6px; flex: none }
+.uh-atur input { width: 72px; min-height: 44px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums }
+.uh-atur .icon-btn { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface) }
+.uh-atur .icon-btn:disabled { opacity: .4 }
 .sisa-saran { display: flex; align-items: center; justify-content: space-between; gap: 10px }
 
 /* v1.30: Produk › Hierarki. Kedalaman lewat --d; isian di baris baru berbingkai saat disentuh */

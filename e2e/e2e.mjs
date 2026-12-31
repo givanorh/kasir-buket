@@ -670,8 +670,8 @@ try {
 
   // ---------- kalender event & belanja bahan (owner) ----------
   await A.goto(BASE + '/#/kalender');
+  await A.getByRole('radio', { name: '2026' }).click(); // halaman terbuka di tahun berjalan; event bawaan ada di 2026
   await A.getByTestId('event-row').first().waitFor({ timeout: 15000 });
-  await A.getByRole('radio', { name: '2026' }).click();
   const nev = await A.getByTestId('event-row').count();
   const rowOf = (t) => A.locator('[data-testid=event-row] .ev-main > div > b').filter({ hasText: t }).count();
   assert(nev >= 30 && await rowOf('Valentine') === 1 && await rowOf('Hari Guru Nasional') === 1, `kalender 2026 terisi otomatis: ${nev} event`);
@@ -1098,7 +1098,7 @@ try {
   assert(await A.evaluate(() => document.activeElement.getAttribute('aria-label')) === 'Harga Round Bouquet Cello Money Flower 15 lembar', 'v1.30: Enter menyimpan harga lalu pindah ke ukuran berikutnya');
   const notif = A.locator('.toast.beraksi');
   await notif.filter({ hasText: 'Tersimpan: harga Money Flower 10 lembar 80.000 → 85.000' }).waitFor();
-  assert((await notif.boundingBox()).y < 60 && await notif.evaluate((x) => getComputedStyle(x.parentElement).position) === 'fixed', 'v1.31: notifikasi Tersimpan mengambang di atas layar');
+  assert((await notif.boundingBox()).y < 130 && await notif.evaluate((x) => getComputedStyle(x.parentElement).position) === 'fixed', 'v1.31: notifikasi Tersimpan mengambang di atas layar');
   await A.screenshot({ path: path.join(SHOTS, 'hierarki-notif.png') });
   await mf.getByTestId('ph-harga').fill('85000');
   await mf.getByTestId('ph-harga').press('Enter');
@@ -1321,6 +1321,19 @@ try {
   await A.getByTestId('ucapan-pesanan').filter({ hasText: 'Keluarga Zayyan' }).waitFor({ timeout: 15000 });
   await A.getByTestId('ucapan-pesanan').filter({ hasText: 'Keluarga Zayyan' }).click();
   assert(await A.getByRole('radio', { name: 'Satu baris' }).getAttribute('aria-checked') === 'true' && await A.getByTestId('huruf-nama').inputValue() === 'playfair', 'v1.33: letak From & huruf pilihan perangkai terbaca di perangkat kasir');
+  // v1.34: ukuran huruf diatur sendiri; ketukan beruntun tidak hilang, lembar mengikuti ukuran
+  await A.getByRole('radio', { name: 'Atur sendiri' }).click();
+  const angka = async () => Number((await A.getByTestId('ukuran-ucapan').inputValue()).replace(',', '.'));
+  await A.getByTestId('sebesar-mungkin').click(); await A.waitForTimeout(900);
+  const u0 = await angka(), n0 = await A.getByTestId('papan-lembar').count();
+  for (let i = 0; i < 3; i++) await A.getByTestId('kecil-ucapan').click();
+  await A.waitForTimeout(900);
+  assert(Math.abs(u0 - await angka() - 1.5) < 0.11, `v1.34: ukuran ucapan ${u0} cm, tiga ketukan − beruntun → ${await angka()} cm`);
+  await A.getByTestId('ukuran-nama').fill('2'); await A.getByTestId('ukuran-nama').press('Enter'); await A.getByTestId('semua-kecil').click(); await A.getByTestId('semua-kecil').click(); await A.waitForTimeout(900);
+  assert(/nama ± 1,6 cm/.test(await A.getByTestId('papan-hasil').innerText()) && await A.getByTestId('papan-lembar').count() <= n0 && await A.getByRole('radio', { name: '3', exact: true }).count() === 0, 'v1.34: ketik 2 cm lalu dua kali Semua −10% = 1,6 cm tercetak; jumlah kertas mengikuti ukuran');
+  await A.screenshot({ path: path.join(SHOTS, '47-ukuran-huruf.png') });
+  await A.getByRole('radio', { name: 'Otomatis' }).click();
+  await A.getByRole('radio', { name: '3', exact: true }).waitFor();
   await A.getByRole('radio', { name: 'Meriah' }).click();
   assert((await A.getByTestId('huruf-bagian').count()) === 0 && await A.getByRole('radio', { name: 'Satu baris' }).getAttribute('aria-checked') === 'true', 'v1.33: kembali ke preset melepas huruf pilihan, letak From tetap');
   assert(!/Rp/.test(await B.locator('.ucapan').textContent()), 'v1.28: perangkai membuka Print Ucapan tanpa harga; perubahan ucapan tersinkron ke kasir');

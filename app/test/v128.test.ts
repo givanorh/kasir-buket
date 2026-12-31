@@ -39,7 +39,7 @@ test('contoh toko (Grand Opening) memenuhi 2 lembar A4, setiap bagian tercetak t
   assert.equal(t.lembar.length, 2);
   const teks = t.baris.map((b) => b.teks);
   assert.deepEqual([...teks].join(' '), 'Selamat dan Sukses Atas Grand Opening Toko Sepatu Akira Sneakers From: Toko Zayyan Listrik Dan Elektronik @buketstabatlangkat');
-  assert.deepEqual(t.lembar.flatMap((l) => l.map((p) => p.i)).sort((a, b) => a - b), teks.map((_, i) => i));
+  assert.deepEqual(t.lembar.flatMap((l) => l.map((p) => p.i)).sort((a, b) => a - b), t.potongan.map((_, i) => i)); // v1.34: satu baris bisa beberapa potongan
   for (const l of t.lembar) for (const p of l) assert.ok(p.x >= A4.tepi - 1e-6 && p.y >= A4.tepi - 1e-6 && p.x + p.w <= A4.w - A4.tepi + 1e-6 && p.y + p.h <= A4.h - A4.tepi + 1e-6, 'di dalam area cetak printer');
   const isi = t.lembar.flat().reduce((s, p) => s + p.w * p.h, 0) / (2 * (A4.w - 2 * A4.tepi) * (A4.h - 2 * A4.tepi));
   assert.ok(isi > 0.6, `area terpakai ${(isi * 100).toFixed(0)}%`);

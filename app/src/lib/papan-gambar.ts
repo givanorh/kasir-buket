@@ -34,13 +34,13 @@ function ukurTinta(f: Font, t: string) {
 }
 export const ukurHuruf: Ukur = ukurTinta;
 
-function tulis(g: CanvasRenderingContext2D, t: Tata, l: Pick<Letak, 'i' | 'x' | 'y' | 'w' | 'h' | 'putar'>, warna: string) { // satuan mm
-  const b = t.baris[l.i], m = ukurTinta(b.font, b.teks), em = t.em * b.k;
+function tulis(g: CanvasRenderingContext2D, t: Tata, b: { baris: number; teks: string }, l: Pick<Letak, 'x' | 'y' | 'w' | 'putar'>, warna: string) { // satuan mm
+  const { font, k } = t.baris[b.baris], m = ukurTinta(font, b.teks), em = t.em * k;
   g.save();
   g.translate(l.x, l.y);
   if (l.putar) { g.translate(l.w, 0); g.rotate(Math.PI / 2); }
   g.scale(em / 200, em / 200);
-  g.fillStyle = warna; g.font = `200px "kb-${b.font}"`; g.textBaseline = 'alphabetic';
+  g.fillStyle = warna; g.font = `200px "kb-${font}"`; g.textBaseline = 'alphabetic';
   g.fillText(b.teks, m.kiri * 200, m.a * 200);
   g.restore();
 }
@@ -66,7 +66,7 @@ export function gambarLembar(p: Papan, t: Tata, n: number, dpi: number, cetak = 
   }
   for (const l of t.lembar[n]) {
     if (p.cara === 'potong') { kotak(g, l, 1.8); if (L.dasar) { g.fillStyle = L.dasar; g.fill(); } else garis(); }
-    tulis(g, t, l, L.teks);
+    tulis(g, t, t.potongan[l.i], l, L.teks);
   }
   const s = t.potong[n];
   if (s) { // garis potong lurus; ukuran sisa ditulis di tepi 5 mm kertas sisa yang memang tidak pernah dicetaki
@@ -96,9 +96,9 @@ export function gambarPapan(p: Papan, t: Tata, lebar: number): HTMLCanvasElement
   }
   const y0 = b.bulat || p.cara === 'utuh' ? (b.h - t.tumpuk.h) / 2 : b.h * 0.05 + (b.h * 0.8 - t.tumpuk.h) / 2; // papan persegi: bunga di bawah
   t.baris.forEach((x, i) => {
-    const m = ukurTinta(x.font, x.teks), em = t.em * x.k, w = m.w * em, h = (m.a + m.d) * em, l = { i, x: (b.w - w) / 2, y: y0 + t.tumpuk.y[i], w, h, putar: false };
+    const m = ukurTinta(x.font, x.teks), em = t.em * x.k, w = m.w * em, h = (m.a + m.d) * em, l = { x: (b.w - w) / 2, y: y0 + t.tumpuk.y[i], w, h, putar: false };
     if (p.cara === 'potong' && L.dasar) { kotak(g, l, 1.8); g.fillStyle = L.dasar; g.fill(); }
-    tulis(g, t, l, L.teks);
+    tulis(g, t, { baris: i, teks: x.teks }, l, L.teks);
   });
   return c;
 }
