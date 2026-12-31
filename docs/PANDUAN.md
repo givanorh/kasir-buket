@@ -562,6 +562,8 @@ Semua setelan ada di Pengaturan › **Produksi & sewa** (owner).
 5. **Tarif denda**: bunga hilang, tripod, papan, dan persen denda terlambat diatur owner. Isi 0 untuk denda yang tidak ditagih.
 6. **Total penjualan harian**: di atas halaman Shift dan Riwayat (Hari ini) tampil total penjualan, sisa yang belum dibayar, uang diterima tunai, dan non-tunai. Tanggalnya bisa digeser. Kasir melihat tokonya sendiri, owner melihat semua toko beserta rinciannya. Angkanya sama dengan Penjualan bersih di Laporan. **Kas seharusnya di laci kasir** berbeda: itu kas awal ditambah penjualan tunai.
 
+**Versi 1.32.1 (Print Ucapan):** pratinjau tetap di layar saat isian, template, atau daftar pesanan digulir, baik di jendela kartu ucapan maupun halaman papan akrilik. Papan dan semua lembar A4 tampil sekaligus dalam satu baris, dan tombol Print selalu terlihat. Berlaku di tablet (mendatar dan tegak) dan browser PC.
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.

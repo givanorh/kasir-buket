@@ -434,7 +434,8 @@ try {
   const kolom = await A.getByTestId('beban').locator('thead th').allTextContents();
   const rekap = async (p) => Promise.all(kolom.map((_, i) => sel(p, i)));
   await A.getByTestId('beban-tahun').waitFor();
-  const awalB = await rekap('tahun');
+  const barisUji = Number(dueStr.slice(0, 4)) === new Date().getFullYear() ? 'tahun' : 'minggu'; // 31 Desember: pesanan uji (besok) jatuh di tahun berikutnya
+  const awalB = await rekap(barisUji);
   for (const p of ['hari', 'minggu', 'tahun']) { const r = await rekap(p), n = r.length - 1; for (const k of [0, 1]) if (r.slice(0, n).reduce((s, x) => s + x[k], 0) !== r[n][k]) assert(false, `v1.29: jumlah kolom ${p} tidak sama dengan Semua ${JSON.stringify(r)}`); }
   assert(awalB.at(-1)[0] > 0 && (await B.getByTestId('beban').count()) === 0, `v1.29: owner melihat beban tiap perangkai (${kolom.map((k, i) => `${k} ${awalB[i].join('/')}`).join(', ')}), akun perangkai tidak`);
   await A.screenshot({ path: path.join(SHOTS, '40-beban-perangkai.png') });
@@ -445,7 +446,7 @@ try {
   await B.screenshot({ path: path.join(SHOTS, '21-perangkai-siap-abu.png') });
   // pelunasan: pesanan Siap + DP → tombol "Bayar pelunasan" (bukan "Sudah diambil")
   await cardA(no1).getByTestId('btn-bayar-pelunasan').waitFor({ timeout: 15000 });
-  const akhirB = await rekap('tahun');
+  const akhirB = await rekap(barisUji);
   assert(akhirB.at(-1)[0] === awalB.at(-1)[0] && akhirB.at(-1)[1] === awalB.at(-1)[1] - 3, `v1.29: 3 buket selesai dirangkai → jumlah tetap ${akhirB.at(-1)[0]}, belum selesai ${awalB.at(-1)[1]} → ${akhirB.at(-1)[1]}`);
   assert((await cardA(no1).getByTestId('act-siap').count()) === 0, 'kasir: pesanan Siap yang masih DP menampilkan "Bayar pelunasan", bukan "Sudah diambil"');
   await cardA(no1).getByTestId('btn-bayar-pelunasan').click();
@@ -1292,6 +1293,16 @@ try {
   await A.getByTestId('papan-lembar').first().waitFor();
   assert(await A.getByTestId('papan-nama').inputValue() === 'Toko Sepatu Akira' && (await A.getByTestId('papan-lembar').count()) === 2, 'v1.28: Print papan membuka ucapan pesanan, tersusun otomatis pada 2 lembar A4');
   await A.screenshot({ path: path.join(SHOTS, '42-print-ucapan.png') });
+  // v1.32.1: hasil tetap di layar saat isian/daftar digulir, di tablet toko (mendatar & tegak) dan PC
+  const layarA = A.viewportSize(), utuh = (sel, dalam) => A.locator(sel).first().evaluate((e, d) => { const r = e.getBoundingClientRect(), k = d ? e.closest(d).getBoundingClientRect() : { top: 0, bottom: innerHeight }; return r.height > 60 && r.top >= k.top && r.bottom <= k.bottom; }, dalam);
+  const tetap = [];
+  for (const [width, height] of [[1100, 622], [688, 1034], [1366, 650]]) {
+    await A.setViewportSize({ width, height });
+    await A.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await A.waitForTimeout(250);
+    tetap.push(await A.evaluate(() => scrollY) > 100 && await utuh('[data-testid=papan-pratinjau]') && await utuh('[data-testid=papan-lembar]'));
+  }
+  assert(tetap.every(Boolean), `v1.32.1: pratinjau papan & lembar tetap utuh di layar setelah digulir sampai bawah (1100 × 622, 688 × 1034, 1366 × 650): ${tetap}`);
+  await A.setViewportSize(layarA); await A.evaluate(() => scrollTo(0, 0));
   await A.getByTestId('papan-print').click();
   await A.waitForFunction(() => window.__KB_LEMBARLOG__?.length === 1);
   const a4 = await A.evaluate(async () => { const l = window.__KB_LEMBARLOG__[0], i = new Image(); i.src = 'data:image/png;base64,' + l.png[0]; await i.decode(); return { mm: l.mm, n: l.png.length, w: i.width, h: i.height }; });
@@ -1327,9 +1338,23 @@ try {
   await A.waitForFunction((n) => window.__KB_LEMBARLOG__.length > n, nCetak);
   const mmSisa = await A.evaluate(() => window.__KB_LEMBARLOG__[0].mm);
   assert(mmSisa.w * mmSisa.h < 210 * 297 && mmSisa.w * mmSisa.h > 0.5 * 210 * 297, `v1.28.1: ${sisa1}; cetakan berikutnya memakai kertas sisa ${mmSisa.w} × ${mmSisa.h} mm`);
+  // v1.32.1: lebar yang diketik lebih dulu tidak pindah ke kolom panjang
+  await A.getByRole('radio', { name: 'Kertas sisa' }).click();
+  await A.getByTestId('sisa-w').fill(''); await A.getByTestId('sisa-h').fill('');
+  await A.getByTestId('sisa-w').fill('14.8'); await A.getByTestId('sisa-h').fill('21'); await A.getByTestId('sisa-h').blur();
+  assert(await A.getByTestId('sisa-w').inputValue() === '14.8' && await A.getByTestId('sisa-h').inputValue() === '21', 'v1.32.1: ukuran kertas sisa 14,8 × 21 cm tidak tertukar saat diketik');
+  await A.getByRole('radio', { name: 'A4 baru' }).click();
   await A.getByRole('radio', { name: 'Kartu ucapan' }).click();
   await A.getByTestId('kartu-bebas').fill('Happy graduation, Rina!');
   await A.getByTestId('kartu-lanjut').click();
+  const kartuTetap = [];
+  for (const [width, height] of [[1100, 622], [688, 700], [1366, 650]]) {
+    await A.setViewportSize({ width, height }); await A.waitForTimeout(150);
+    const gulir = await A.locator('.modal-body').evaluate((e) => (e.scrollTop = e.scrollHeight, e.scrollTop)); await A.waitForTimeout(150);
+    kartuTetap.push(gulir > 50 && await utuh('[data-testid=kartu-pratinjau]', '.modal-body'));
+  }
+  assert(kartuTetap.every(Boolean), `v1.32.1: pratinjau kartu ucapan tetap utuh saat template & ukuran huruf digulir: ${kartuTetap}`);
+  await A.setViewportSize(layarA);
   await A.getByTestId('kartu-tpl-t0').click();
   await A.getByTestId('kartu-print').click();
   await A.waitForFunction(() => (window.__KB_CARDLOG__ || []).length > 0);

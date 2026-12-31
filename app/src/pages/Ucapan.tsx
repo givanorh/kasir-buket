@@ -118,7 +118,7 @@ export default function Ucapan() {
             {pakaiSisa && <div className="stack" data-testid="kertas-sisa">
               {jenisSisa.length > 0 && <div className="chips small">{jenisSisa.map((k) => <button type="button" key={`${k.w}x${k.h}`} className={samaKertas(k, ukuran) ? 'on' : ''} onClick={() => setUkuran(k)} data-testid="sisa-chip">{labelKertas(k)}{sisa.filter((x) => samaKertas(x, k)).length > 1 ? ` (${sisa.filter((x) => samaKertas(x, k)).length})` : ''}</button>)}</div>}
               <div className="cols">
-                {(['w', 'h'] as const).map((s) => <Field key={s} label={s === 'w' ? 'Lebar (cm)' : 'Panjang (cm)'}><input type="number" step="0.1" min="0" value={ukuran[s] ? ukuran[s] / 10 : ''} onChange={(e) => setUkuran({ ...ukuran, [s]: Math.round(Number(e.target.value) * 10) })} onBlur={() => setUkuran(tegakkan(ukuran.w, ukuran.h))} data-testid={`sisa-${s}`} /></Field>)}
+                {(['w', 'h'] as const).map((s) => <Field key={s} label={s === 'w' ? 'Lebar (cm)' : 'Panjang (cm)'}><input type="number" step="0.1" min="0" value={ukuran[s] ? ukuran[s] / 10 : ''} onChange={(e) => setUkuran({ ...ukuran, [s]: Math.round(Number(e.target.value) * 10) })} onBlur={() => { if (ukuran.w && ukuran.h) setUkuran(tegakkan(ukuran.w, ukuran.h)); }} data-testid={`sisa-${s}`} /></Field>)}
               </div>
               <span className="muted small">Ukur potongannya, minimal 5,5 × 8,9 cm. Masukkan ke printer dari sisi pendeknya.{sisa.some((k) => samaKertas(k, ukuran)) && <> <button type="button" className="linklike" onClick={() => aturSisa(tanpa(ukuran))}>Hapus dari catatan</button></>}</span>
             </div>}
