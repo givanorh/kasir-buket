@@ -8,7 +8,7 @@ import { isNative, useSession } from '../lib/session';
 import { ThermalPrinter } from '../lib/print';
 import { saveFile } from '../lib/share';
 import { cetakLembar, JENIS_KERTAS, kenali, printerWifi, simpanPrinter, type PrinterWifi } from '../lib/cetak';
-import { A4, bersihPapan, HURUF, isiPapan, isPapan, labelKertas, layakCetak, PAPAN, papanDari, ringkasPapan, tataPapan, tegakkan, UTUH_AWAL, type HurufId, type Kertas, type LatarId, type Papan, type PapanId, type Peran, type Tata } from '../lib/papan';
+import { A4, bersihPapan, FONT, HURUF, hurufPapan, hurufSendiri, isiPapan, isPapan, labelKertas, layakCetak, pakaiKombinasi, PAPAN, papanDari, ringkasPapan, tataPapan, tegakkan, UTUH_AWAL, type Bagian, type Font, type HurufId, type Kertas, type LatarId, type Papan, type PapanId, type Peran, type Tata } from '../lib/papan';
 import { gambarLembar, gambarPapan, LATAR, muatHuruf, ukurHuruf } from '../lib/papan-gambar';
 import { canEditText } from '../lib/rules';
 import { CardPrintModal } from '../components/CardPrint';
@@ -57,7 +57,7 @@ export default function Ucapan() {
     let hidup = true;
     const jeda = setTimeout(async () => {
       try {
-        await muatHuruf(p.huruf);
+        await muatHuruf(p);
         const baruA4 = tataPapan(p, ukurHuruf), t = pakaiSisa ? (layakCetak(ukuran) ? tataPapan(p, ukurHuruf, ukuran) : null) : baruA4;
         const saran = baruA4 && !pakaiSisa ? jenisSisa.map((k) => ({ k, susut: susut(baruA4.em, tataPapan(p, ukurHuruf, k)?.em || 0) })).find((x) => x.susut <= 6) : undefined;
         if (hidup) setTata(t && { p, t, penuh: baruA4?.em || t.em, saran, lembar: t.lembar.map((_, n) => gambarLembar(p, t, n, 60).toDataURL()), papan: gambarPapan(p, t, 520).toDataURL() });
@@ -66,6 +66,17 @@ export default function Ucapan() {
     return () => { hidup = false; clearTimeout(jeda); };
   }, [p, pakaiSisa, ukuran.w, ukuran.h, sisa]); // eslint-disable-line
   const ubah = (x: Partial<Papan>) => setP((y) => ({ ...y, ...x }));
+  /** Preset = kombinasi siap pakai; "Pilih sendiri" memakai kombinasi terakhir di perangkat ini, atau mulai dari preset yang sedang aktif. */
+  async function pilihHuruf(v: HurufId | 'sendiri') {
+    if (v !== 'sendiri') return setP((y) => pakaiKombinasi(y, v));
+    const lama = await getMeta<Partial<Papan> | null>('ucapan_huruf', null);
+    setP((y) => { const h = hurufPapan(y); return { ...y, ...(lama || { font_ucapan: h.ucapan, font_acara: h.acara, font_nama: h.nama }) }; });
+  }
+  function pilihFont(x: Partial<Papan>) {
+    const { font_ucapan, font_acara, font_nama, font_komentar, font_dari } = { ...p, ...x };
+    ubah(x);
+    void setMeta('ucapan_huruf', JSON.parse(JSON.stringify({ font_ucapan, font_acara, font_nama, font_komentar, font_dari })));
+  }
   const baru = () => { setAsal(null); setP({ ...UTUH_AWAL, papan: p.papan }); setKartu(''); };
   async function catat(x: Riwayat) {
     const kunci = (r: Riwayat) => r.kartu ?? JSON.stringify(r.papan);
@@ -111,6 +122,8 @@ export default function Ucapan() {
             <button className="btn primary big" disabled={!kartu.trim()} onClick={() => { void catat({ at: new Date().toISOString(), kartu: kartu.trim() }); setCetakKartu({ no: 'custom', card_message: kartu }); }} data-testid="kartu-lanjut"><Icon name="print" size={18} />Pilih latar & print</button>
           </> : <>
             <PapanIsian value={p} onChange={ubah} />
+            <Field group label="Letak From" hint={p.dari_sebaris ? 'Nama panjang? Tekan Enter di isian From untuk memecah barisnya' : undefined}>
+              <Seg value={p.dari_sebaris ? 'sebaris' : 'atas'} onChange={(v) => ubah({ dari_sebaris: v === 'sebaris' || undefined })} options={[{ value: 'atas', label: 'Di atas nama pemesan' }, { value: 'sebaris', label: 'Satu baris' }]} /></Field>
             <Field group label="Ukuran papan"><Seg value={p.papan} onChange={(papan) => ubah({ papan })} options={(Object.keys(PAPAN) as PapanId[]).map((value) => ({ value, label: PAPAN[value].label }))} /></Field>
             <Field group label="Cara tempel" hint={p.cara === 'potong' ? 'Tiap baris digunting sepanjang garis putus-putus lalu ditempel' : 'Satu lembar A4 ditempel utuh'}>
               <Seg value={p.cara} onChange={(cara) => ubah({ cara })} options={[{ value: 'potong', label: 'Gunting per baris' }, { value: 'utuh', label: 'Satu lembar utuh' }]} /></Field>
@@ -123,7 +136,8 @@ export default function Ucapan() {
               <span className="muted small">Ukur potongannya, minimal 5,5 × 8,9 cm. Masukkan ke printer dari sisi pendeknya.{sisa.some((k) => samaKertas(k, ukuran)) && <> <button type="button" className="linklike" onClick={() => aturSisa(tanpa(ukuran))}>Hapus dari catatan</button></>}</span>
             </div>}
             {p.cara === 'potong' && !pakaiSisa && <Field group label="Jumlah kertas A4" hint="Makin banyak kertas, makin besar hurufnya"><Seg value={String(p.lembar)} onChange={(v) => ubah({ lembar: Number(v) })} options={['1', '2', '3'].map((value) => ({ value, label: value }))} /></Field>}
-            <Field group label="Huruf"><Seg value={p.huruf} onChange={(huruf) => ubah({ huruf })} options={(Object.keys(HURUF) as HurufId[]).map((value) => ({ value, label: HURUF[value].label }))} /></Field>
+            <Field group label="Huruf"><Seg value={hurufSendiri(p) ? 'sendiri' : p.huruf} onChange={pilihHuruf} options={[...(Object.keys(HURUF) as HurufId[]).map((value) => ({ value, label: HURUF[value].label })), { value: 'sendiri' as const, label: 'Pilih sendiri' }]} /></Field>
+            {hurufSendiri(p) && <HurufPerBagian p={p} onChange={pilihFont} />}
             <Field group label="Latar"><Seg value={p.latar} onChange={(latar) => ubah({ latar })} options={(Object.keys(LATAR) as LatarId[]).map((value) => ({ value, label: LATAR[value].label }))} /></Field>
             <label className="check"><input type="checkbox" checked={p.watermark} onChange={(e) => ubah({ watermark: e.target.checked })} /> Sertakan @buketstabatlangkat</label>
           </>}
@@ -159,6 +173,32 @@ export default function Ucapan() {
       </div>
       {cetakKartu && <CardPrintModal order={cetakKartu} onClose={() => setCetakKartu(null)} />}
       {atur && <PrinterModal now={printer} onSave={setPrinter} onClose={() => setAtur(false)} />}
+    </div>
+  );
+}
+
+const PILIH_HURUF: { bagian: Bagian; label: string; ikut?: string }[] = [
+  { bagian: 'ucapan', label: 'Ucapan' }, { bagian: 'acara', label: 'Jenis acara' }, { bagian: 'nama', label: 'Nama yang punya acara' },
+  { bagian: 'dari', label: 'From (pemesan)', ikut: 'Sama dengan nama' }, { bagian: 'komentar', label: 'Komentar', ikut: 'Sama dengan jenis acara' },
+];
+/** v1.33: jenis huruf tiap bagian; isian ditulis dengan huruf yang dipilih agar bentuknya langsung terlihat. */
+function HurufPerBagian({ p, onChange }: { p: Papan; onChange: (x: Partial<Papan>) => void }) {
+  const [siap, setSiap] = useState(false);
+  useEffect(() => { void muatHuruf().then(() => setSiap(true)); }, []);
+  const h = hurufPapan(p), gaya = (f: Font) => (siap ? { fontFamily: `"kb-${f}"` } : undefined);
+  return (
+    <div className="huruf-bagian" data-testid="huruf-bagian">
+      {PILIH_HURUF.map(({ bagian, label, ikut }) => {
+        const k = `font_${bagian}` as const;
+        return (
+          <Field key={bagian} label={label}>
+            <select value={p[k] || ''} style={gaya(h[bagian])} onChange={(e) => onChange({ [k]: (e.target.value || undefined) as Font | undefined })} data-testid={`huruf-${bagian}`}>
+              {ikut ? <option value="">{ikut}</option> : !p[k] && <option value="">{FONT[h[bagian]]}</option>}
+              {(Object.keys(FONT) as Font[]).map((f) => <option key={f} value={f} style={gaya(f)}>{FONT[f]}</option>)}
+            </select>
+          </Field>
+        );
+      })}
     </div>
   );
 }

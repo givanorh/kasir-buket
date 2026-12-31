@@ -502,6 +502,10 @@ test('v1.28 ucapan papan: perangkai boleh mengisi, server memotong isian dan men
   assert.ok((await push(perangkai, 'o-papan', { papan: { ...papan, nama: 'x'.repeat(400), nested: { a: 1 } }, total: 1 })).seq);
   o = await pull();
   assert.deepEqual([o.papan.nama.length, o.papan.nested, o.total, o.text_edited_name], [160, null, 80000, 'Perangkai 1']);
+  // v1.33: letak From dan huruf per bagian ikut tersimpan (17 kolom)
+  const lengkap = { ...papan, komentar: 'Semoga berkah', huruf: 'meriah', latar: 'transparan', cara: 'potong', papan: '25', dari_sebaris: true, font_ucapan: 'vibes', font_acara: 'kaushan', font_nama: 'bevan', font_komentar: 'kaushan', font_dari: 'bevan' };
+  assert.ok((await push(perangkai, 'o-papan', { papan: lengkap })).seq);
+  assert.deepEqual((await pull()).papan, lengkap);
   await push(kasir, 'o-papan', { production_status: 'selesai' });
   assert.match((await push(kasir, 'o-papan', { papan })).error, /hanya bisa diubah owner/);
   assert.ok((await push(owner, 'o-papan', { papan })).seq);

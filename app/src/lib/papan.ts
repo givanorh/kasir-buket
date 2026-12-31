@@ -4,19 +4,34 @@ export interface PapanTeks { ucapan: string; acara: string; nama: string; /** v1
 export type HurufId = 'meriah' | 'elegan' | 'tegas';
 export type LatarId = 'transparan' | 't1' | 't2' | 't3';
 export type PapanId = '15' | '25' | '50x80' | '80x50';
-export interface PapanOpsi { huruf: HurufId; latar: LatarId; cara: 'potong' | 'utuh'; lembar: number; papan: PapanId; watermark: boolean }
+export interface PapanOpsi { huruf: HurufId; latar: LatarId; cara: 'potong' | 'utuh'; lembar: number; papan: PapanId; watermark: boolean;
+  /** v1.33: "From:" satu baris dengan nama pemesan; kosong = kecil di atasnya */ dari_sebaris?: boolean;
+  /** v1.33: huruf pilihan sendiri per bagian, menggantikan kombinasi `huruf`. Komentar kosong = ikut jenis acara, pemesan kosong = ikut nama */
+  font_ucapan?: Font; font_acara?: Font; font_nama?: Font; font_komentar?: Font; font_dari?: Font }
 export type Papan = PapanTeks & PapanOpsi;
 export type Font = 'pacifico' | 'kaushan' | 'bevan' | 'vibes' | 'playfair' | 'cinzel';
+export const FONT: Record<Font, string> = { pacifico: 'Pacifico', kaushan: 'Kaushan Script', bevan: 'Bevan', vibes: 'Great Vibes', playfair: 'Playfair Display', cinzel: 'Cinzel' };
 export type Peran = 'ucapan' | 'acara' | 'nama' | 'komentar' | 'dari' | 'tanda';
 export type Ukur = (f: Font, teks: string) => { w: number; a: number; d: number }; // per 1 em: lebar, naik, turun
 
 export const WATERMARK = '@buketstabatlangkat';
-/** Paling banyak 3 kombinasi; tiap kombinasi paling banyak 3 jenis huruf. `nama` juga dipakai untuk kata kecil (Atas, From, tanda toko). */
+/** Kombinasi siap pakai, masing-masing paling banyak 3 jenis huruf. `nama` juga dipakai untuk pemesan dan kata kecil (Atas, From, tanda toko); `acara` juga untuk komentar. */
 export const HURUF: Record<HurufId, { label: string; ucapan: Font; acara: Font; nama: Font }> = {
   meriah: { label: 'Meriah', ucapan: 'pacifico', acara: 'kaushan', nama: 'bevan' },
   elegan: { label: 'Elegan', ucapan: 'vibes', acara: 'playfair', nama: 'playfair' },
   tegas: { label: 'Tegas', ucapan: 'cinzel', acara: 'cinzel', nama: 'playfair' },
 };
+export type Bagian = 'ucapan' | 'acara' | 'nama' | 'komentar' | 'dari';
+/** Huruf yang benar-benar dipakai tiap bagian (v1.33): pilihan sendiri, lalu kombinasi siap pakai. Pemesan mengikuti nama, komentar mengikuti jenis acara. */
+export function hurufPapan(p: Partial<PapanOpsi>): Record<Bagian, Font> {
+  const h = HURUF[p.huruf as HurufId] || HURUF.meriah, sah = (f?: string) => (f && f in FONT ? (f as Font) : undefined);
+  const ucapan = sah(p.font_ucapan) || h.ucapan, acara = sah(p.font_acara) || h.acara, nama = sah(p.font_nama) || h.nama;
+  return { ucapan, acara, nama, komentar: sah(p.font_komentar) || acara, dari: sah(p.font_dari) || nama };
+}
+const KUNCI_FONT = ['font_ucapan', 'font_acara', 'font_nama', 'font_komentar', 'font_dari'] as const;
+export const hurufSendiri = (p: Partial<PapanOpsi>) => KUNCI_FONT.some((k) => !!p[k]);
+/** Kembali ke kombinasi siap pakai: semua pilihan sendiri dilepas. */
+export const pakaiKombinasi = <T extends Partial<Papan>>(p: T, huruf: HurufId): T => { const x = { ...p, huruf }; for (const k of KUNCI_FONT) delete x[k]; return x; };
 export const PAPAN: Record<PapanId, { label: string; w: number; h: number; bulat?: boolean }> = {
   15: { label: '15 cm', w: 150, h: 150, bulat: true },
   25: { label: '25 cm', w: 250, h: 250, bulat: true },
@@ -84,7 +99,7 @@ const URUT: Peran[] = ['nama', 'acara', 'ucapan', 'komentar', 'dari', 'tanda'];
 /** Tinggi tampak satu jenis huruf (rata-rata huruf kapital dan huruf kecil): ukuran yang sama terlihat berbeda antarjenis huruf. */
 export const tampak = (ukur: Ukur, f: Font) => (ukur(f, 'H').a + ukur(f, 'x').a) / 2;
 function barisDari(p: Papan, n: number[], ukur: Ukur, besar = BESAR): Baris[] | null {
-  const h = HURUF[p.huruf] || HURUF.meriah;
+  const h = hurufPapan(p);
   const out: Baris[] = [];
   const add = (peran: Peran, teks: string[] | null, font: Font, kecil = false) => { for (const t of teks || []) out.push({ peran, teks: t, font, k: besar[kecil ? 'tanda' : peran] / tampak(ukur, font), kecil }); return !!teks; };
   const atas = /^atas\s+(\S[\s\S]*)$/i.exec(p.acara.trim()); // "Atas Grand Opening" → Atas (kecil) + Grand Opening
@@ -92,14 +107,17 @@ function barisDari(p: Papan, n: number[], ukur: Ukur, besar = BESAR): Baris[] | 
   if (atas) add('acara', ['Atas'], h.nama, true);
   if (p.acara.trim() && !add('acara', pecah(atas ? atas[1] : p.acara, n[1]), h.acara)) return null;
   if (p.nama.trim() && !add('nama', pecah(p.nama, n[2]), h.nama)) return null;
-  if (p.komentar?.trim() && !add('komentar', pecah(p.komentar, n[3]), h.acara)) return null;
-  if (p.dari.trim()) { add('dari', ['From:'], h.nama, true); if (!add('dari', pecah(p.dari, n[4]), h.ucapan)) return null; }
+  if (p.komentar?.trim() && !add('komentar', pecah(p.komentar, n[3]), h.komentar)) return null;
+  const dari = p.dari.trim() ? pecah(p.dari, n[4]) : [];
+  if (!dari) return null;
+  if (dari.length && p.dari_sebaris) dari[0] = `From: ${dari[0]}`; else if (dari.length) add('dari', ['From:'], h.nama, true);
+  add('dari', dari, h.dari);
   if (out.length && p.watermark) add('tanda', [WATERMARK], h.nama);
   return out;
 }
 /** Semua pembagian baris yang wajar; teks yang barisnya sudah diatur kasir (Enter) atau kosong tidak dibagi lagi. */
 function pembagian(p: Papan): number[][] {
-  const pilihan = ([['ucapan', 2], ['acara', 2], ['nama', p.cara === 'utuh' ? 3 : 4], ['komentar', 3], ['dari', 2]] as const).map(([k, maks]) => {
+  const pilihan = ([['ucapan', 2], ['acara', 2], ['nama', p.cara === 'utuh' ? 3 : 4], ['komentar', 3], ['dari', p.dari_sebaris ? 1 : 2]] as const).map(([k, maks]) => {
     const t = (p[k] || '').trim();
     return Array.from({ length: t.includes('\n') ? 1 : Math.max(1, Math.min(maks, t.split(/\s+/).length)) }, (_, i) => i + 1);
   });

@@ -350,6 +350,8 @@ body { background-image: none; background-color: #f7f6f7 }
 .tujuan-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; border-top: 1px solid var(--line); padding-top: 12px }
 .tujuan-harga { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: 8px; align-items: start }
 .ucapan .linklike { border: 0; background: none; padding: 0; color: var(--plum); text-decoration: underline; cursor: pointer; font: inherit }
+.huruf-bagian { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 10px }
+.huruf-bagian select { font-size: 17px; min-height: 48px }
 .sisa-saran { display: flex; align-items: center; justify-content: space-between; gap: 10px }
 
 /* v1.30: Produk › Hierarki. Kedalaman lewat --d; isian di baris baru berbingkai saat disentuh */

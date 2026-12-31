@@ -1311,9 +1311,18 @@ try {
   await B.getByTestId('ucapan-pesanan').filter({ hasText: 'Sinta' }).click();
   await B.getByTestId('papan-lembar').first().waitFor();
   await B.getByTestId('papan-dari').fill('Keluarga Zayyan');
+  // v1.33: From satu baris dan huruf per bagian; ikut tersimpan ke pesanan dan terbaca di perangkat lain
+  await B.getByRole('radio', { name: 'Satu baris' }).click();
+  await B.getByRole('radio', { name: 'Pilih sendiri' }).click();
+  await B.getByTestId('huruf-nama').selectOption('playfair');
+  assert(/Playfair/i.test(await B.getByTestId('huruf-nama').evaluate((e) => getComputedStyle(e).fontFamily)) === true && await B.getByTestId('huruf-dari').inputValue() === '', 'v1.33: pilihan huruf ditulis dengan hurufnya sendiri; From mengikuti huruf nama');
   await B.getByTestId('papan-simpan').click();
   await B.getByTestId('papan-simpan').waitFor({ state: 'detached' });
   await A.getByTestId('ucapan-pesanan').filter({ hasText: 'Keluarga Zayyan' }).waitFor({ timeout: 15000 });
+  await A.getByTestId('ucapan-pesanan').filter({ hasText: 'Keluarga Zayyan' }).click();
+  assert(await A.getByRole('radio', { name: 'Satu baris' }).getAttribute('aria-checked') === 'true' && await A.getByTestId('huruf-nama').inputValue() === 'playfair', 'v1.33: letak From & huruf pilihan perangkai terbaca di perangkat kasir');
+  await A.getByRole('radio', { name: 'Meriah' }).click();
+  assert((await A.getByTestId('huruf-bagian').count()) === 0 && await A.getByRole('radio', { name: 'Satu baris' }).getAttribute('aria-checked') === 'true', 'v1.33: kembali ke preset melepas huruf pilihan, letak From tetap');
   assert(!/Rp/.test(await B.locator('.ucapan').textContent()), 'v1.28: perangkai membuka Print Ucapan tanpa harga; perubahan ucapan tersinkron ke kasir');
   // cetakan bebas tanpa pesanan: tersimpan di perangkat untuk dicetak ulang
   await A.getByTestId('ucapan-baru').click();

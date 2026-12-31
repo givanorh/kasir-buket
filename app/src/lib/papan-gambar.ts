@@ -6,7 +6,7 @@ import vibes from '@fontsource/great-vibes/files/great-vibes-latin-400-normal.wo
 import playfair from '@fontsource/playfair-display/files/playfair-display-latin-900-normal.woff2?url';
 import cinzel from '@fontsource/cinzel/files/cinzel-latin-800-normal.woff2?url';
 import { drawDefault } from './card';
-import { bulatKecil, HURUF, labelKertas, PAPAN, type Font, type HurufId, type LatarId, type Letak, type Papan, type Tata, type Ukur } from './papan';
+import { bulatKecil, FONT, hurufPapan, labelKertas, PAPAN, type Font, type LatarId, type Letak, type Papan, type Tata, type Ukur } from './papan';
 
 const BERKAS: Record<Font, string> = { pacifico, kaushan, bevan, vibes, playfair, cinzel };
 export const LATAR: Record<LatarId, { label: string; dasar: string; teks: string }> = {
@@ -14,7 +14,7 @@ export const LATAR: Record<LatarId, { label: string; dasar: string; teks: string
   t2: { label: 'Bunga', dasar: '#fdeef2', teks: '#7a2a4a' }, t3: { label: 'Elegan', dasar: '#4a2545', teks: '#f1dfb1' },
 };
 const siap = new Map<Font, Promise<unknown>>();
-export const muatHuruf = (id: HurufId) => Promise.all([...new Set(Object.values(HURUF[id]).slice(1) as Font[])].map((f) => {
+export const muatHuruf = (p?: Papan) => Promise.all([...new Set(p ? Object.values(hurufPapan(p)) : (Object.keys(FONT) as Font[]))].map((f) => { // tanpa `p`: semua huruf, untuk daftar pilihan
   if (!siap.has(f)) siap.set(f, new FontFace(`kb-${f}`, `url(${BERKAS[f]})`).load().then((x) => document.fonts.add(x)));
   return siap.get(f)!;
 }));

@@ -25,7 +25,7 @@ import { createEventSync, KINDS as EV_KINDS } from './evsync.js';
 import { createLogger } from './log.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '1.32.2';
+export const VERSION = '1.33.0';
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const ROLES = ['owner', 'kasir', 'perangkai'];
@@ -756,7 +756,7 @@ export function createServer(opts = {}) {
    */
   const TEXT_MAX = 500;
   /** v1.28: ucapan papan = objek datar berisi teks pendek dan pilihan cetak. */
-  const cleanPapan = (p) => (p && typeof p === 'object' ? Object.fromEntries(Object.entries(p).slice(0, 12).map(([k, v]) => [String(k).slice(0, 20), typeof v === 'string' ? v.slice(0, 160) : typeof v === 'number' || typeof v === 'boolean' ? v : null])) : null);
+  const cleanPapan = (p) => (p && typeof p === 'object' ? Object.fromEntries(Object.entries(p).slice(0, 24).map(([k, v]) => [String(k).slice(0, 20), typeof v === 'string' ? v.slice(0, 160) : typeof v === 'number' || typeof v === 'boolean' ? v : null])) : null);
   function guardText(c, id, patch, user) {
     if (c !== 'orders') return null;
     for (const k of ['text_edited_at', 'text_edited_by', 'text_edited_name']) delete patch[k];

@@ -564,6 +564,12 @@ Semua setelan ada di Pengaturan › **Produksi & sewa** (owner).
 
 **Versi 1.32.1 (Print Ucapan):** pratinjau tetap di layar saat isian, template, atau daftar pesanan digulir, baik di jendela kartu ucapan maupun halaman papan akrilik. Papan dan semua lembar A4 tampil sekaligus dalam satu baris, dan tombol Print selalu terlihat. Berlaku di tablet (mendatar dan tegak) dan browser PC.
 
+## 8zj. Fitur Versi 1.33 (letak From dan pilihan huruf)
+Di Print Ucapan › Papan akrilik:
+1. **Letak From**: *Di atas nama pemesan* (tulisan From: kecil di atasnya) atau *Satu baris* (From: Bang Dedi kak Vicke). Pada Satu baris, tekan Enter di isian From bila namanya panjang.
+2. **Huruf**: Meriah, Elegan, dan Tegas tetap tersedia. **Pilih sendiri** menampilkan pilihan huruf untuk ucapan, jenis acara, nama, From, dan komentar. From mengikuti huruf nama, komentar mengikuti jenis acara, kecuali dipilih lain.
+3. Pilihan ikut tersimpan ke pesanan, dan kombinasi terakhir diingat di perangkat itu.
+
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.
 2. **Staf lupa sandi**: owner cukup menekan tombol **Sandi** di Pengaturan › Pengguna.
