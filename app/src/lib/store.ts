@@ -2,12 +2,13 @@
 import { bersihPapan, isiPapan } from './papan';
 import { cashIssue } from './tender';
 import { db, getMeta, setMeta } from './db';
-import { getSession } from './session';
+import { getSession, isNative } from './session';
 import { sync } from './sync';
 import { cartTotals, paidOf } from './calc';
 import { memberNo } from './format';
 import { selesaiSaatLunas } from './rules';
 import { isDenda } from './produksi';
+import { untukAndroid } from './print/bt';
 import type {
   CashMove, Collection, Customer, Fulfillment, Order, OrderItem, Payment, PrintJob, PrintTarget, ProductionStatus, Shift, StockMove,
 } from './types';
@@ -80,6 +81,7 @@ export async function getDeviceConfig(): Promise<DeviceConfig> {
   if (!deviceConfigCache) {
     const c = await getMeta<DeviceConfig | null>('device_config', null);
     deviceConfigCache = c ? { ...DEFAULT_DEVICE_CONFIG, ...c, printers: { ...DEFAULT_DEVICE_CONFIG.printers, ...c.printers } } : DEFAULT_DEVICE_CONFIG;
+    if (isNative()) deviceConfigCache = untukAndroid(deviceConfigCache); // v1.32.2
   }
   return deviceConfigCache;
 }

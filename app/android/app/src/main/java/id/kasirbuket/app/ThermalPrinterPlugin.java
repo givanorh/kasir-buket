@@ -1,6 +1,7 @@
 package id.kasirbuket.app;
 
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothClass;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothSocket;
@@ -141,6 +142,9 @@ public class ThermalPrinterPlugin extends Plugin {
                         String name = d.getName();
                         o.put("name", name != null ? name : "(tanpa nama)");
                         o.put("address", d.getAddress());
+                        o.put("type", d.getType()); // 1 klasik, 2 BLE saja, 3 keduanya
+                        BluetoothClass kelas = d.getBluetoothClass();
+                        o.put("printer", kelas != null && kelas.getMajorDeviceClass() == BluetoothClass.Device.Major.IMAGING);
                         arr.put(o);
                     }
                 }
@@ -156,6 +160,52 @@ public class ThermalPrinterPlugin extends Plugin {
         }
     }
 
+    /** v1.32.2: layar Bluetooth Android, untuk memasangkan printer tanpa mencari menunya. */
+    @PluginMethod
+    public void openBluetoothSettings(PluginCall call) {
+        try {
+            getActivity().startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Pengaturan Bluetooth tidak bisa dibuka: " + e.getMessage(), e);
+        }
+    }
+
+    private static void tutup(BluetoothSocket s) {
+        try { if (s != null) s.close(); } catch (Exception ignored) { }
+    }
+
+    /**
+     * v1.32.2: tiga cara menyambung, dari yang baku: SPP aman, SPP tanpa enkripsi (sebagian printer murah), lalu kanal 1 langsung
+     * (printer yang tidak mengumumkan layanan SPP). Percobaan yang habis waktu (> 8 detik) berarti printer tidak menjawab,
+     * jadi cara lain tidak dicoba agar kasir tidak menunggu lama. `jejak` = alasan tiap percobaan, untuk pesan galat dan log.
+     */
+    private BluetoothSocket sambung(BluetoothDevice device, StringBuilder jejak) throws Exception {
+        String[] nama = { "aman", "tanpa enkripsi", "kanal 1" };
+        for (int cara = 0; cara < nama.length; cara++) {
+            BluetoothSocket s = null;
+            long mulai = System.currentTimeMillis();
+            try {
+                if (cara == 0) s = device.createRfcommSocketToServiceRecord(SPP_UUID);
+                else if (cara == 1) s = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID);
+                else s = (BluetoothSocket) device.getClass().getMethod("createRfcommSocket", int.class).invoke(device, 1);
+                s.connect();
+                jejak.append(jejak.length() > 0 ? "; " : "").append(nama[cara]).append(": tersambung");
+                return s;
+            } catch (SecurityException e) {
+                tutup(s);
+                throw e;
+            } catch (Exception e) {
+                tutup(s);
+                long lama = System.currentTimeMillis() - mulai;
+                jejak.append(jejak.length() > 0 ? "; " : "").append(nama[cara]).append(": ").append(e.getMessage()).append(" (").append(lama).append(" ms)");
+                if (lama > 8000) break;
+                Thread.sleep(300); // beberapa HP butuh jeda sebelum menyambung lagi
+            }
+        }
+        return null;
+    }
+
     private void doPrintBluetooth(final PluginCall call) {
         final String address = call.getString("address");
         final String data = call.getString("data");
@@ -165,20 +215,19 @@ public class ThermalPrinterPlugin extends Plugin {
         }
         queue.execute(() -> {
             BluetoothSocket socket = null;
+            StringBuilder jejak = new StringBuilder();
             try {
                 BluetoothAdapter a = adapter();
                 if (a == null) throw new Exception("Perangkat ini tidak punya Bluetooth");
-                if (!a.isEnabled()) throw new Exception("Bluetooth mati. Nyalakan Bluetooth dulu.");
+                if (!a.isEnabled()) throw new Exception("Bluetooth HP mati. Nyalakan Bluetooth dulu.");
                 BluetoothDevice device = a.getRemoteDevice(address);
                 byte[] bytes = Base64.decode(data, Base64.DEFAULT);
-                try {
-                    socket = device.createRfcommSocketToServiceRecord(SPP_UUID);
-                    socket.connect();
-                } catch (Exception first) {
-                    // sebagian printer murah hanya menerima koneksi insecure
-                    try { if (socket != null) socket.close(); } catch (Exception ignored) { }
-                    socket = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID);
-                    socket.connect();
+                socket = sambung(device, jejak);
+                if (socket == null) {
+                    throw new Exception((device.getType() == BluetoothDevice.DEVICE_TYPE_LE
+                        ? "Printer ini hanya memakai Bluetooth hemat daya (BLE), belum didukung."
+                        : "Printer tidak menjawab. Pastikan printer menyala, dekat, dan tidak sedang tersambung ke HP atau tablet lain.")
+                        + " [" + jejak + "]");
                 }
                 OutputStream out = socket.getOutputStream();
                 int chunk = 512;
@@ -187,14 +236,18 @@ public class ThermalPrinterPlugin extends Plugin {
                     out.flush();
                     Thread.sleep(20);
                 }
-                Thread.sleep(300); // beri waktu buffer printer sebelum koneksi ditutup
-                call.resolve();
+                // koneksi ditutup setelah printer sempat menerima semua data (± 4 KB per detik), paling lama 3 detik
+                Thread.sleep(Math.min(3000, 500 + bytes.length / 4));
+                JSObject ret = new JSObject();
+                ret.put("jejak", jejak.toString());
+                ret.put("bytes", bytes.length);
+                call.resolve(ret);
             } catch (SecurityException e) {
-                call.reject("Izin Bluetooth belum diberikan", e);
+                call.reject("Izin Bluetooth belum diberikan. Aktifkan izin Perangkat Sekitar untuk Kasir Buket.", e);
             } catch (Exception e) {
-                call.reject("Gagal cetak Bluetooth: " + e.getMessage(), e);
+                call.reject(e.getMessage() != null ? e.getMessage() : "Gagal cetak Bluetooth", e);
             } finally {
-                try { if (socket != null) socket.close(); } catch (Exception ignored) { }
+                tutup(socket);
             }
         });
     }

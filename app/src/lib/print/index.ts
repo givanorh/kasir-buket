@@ -3,15 +3,20 @@ import { registerPlugin } from '@capacitor/core';
 import { setStationMode } from '../tab';
 import { liveQuery, type Subscription } from 'dexie';
 import { db, getMeta, setMeta } from '../db';
-import { getSession, isNative } from '../session';
+import { api, getSession, isNative } from '../session';
 import { getDeviceConfig, newId, save, setDeviceConfig, type DeviceConfig, type PrinterConfig } from '../store';
 import type { Order, PrintJob, PrintTarget } from '../types';
 import { encode, layout, toBase64, type Line } from './escpos';
+import { siapDituju, type AlatBt } from './bt';
+import { seenRecently } from '../errlog';
 import { buildStruk, buildTiket } from './receipts';
 
 export interface ThermalPrinterPlugin {
-  listPaired(): Promise<{ devices: { name: string; address: string }[] }>;
-  printBluetooth(o: { address: string; data: string }): Promise<void>;
+  listPaired(): Promise<{ devices: AlatBt[]; enabled?: boolean }>;
+  /** v1.32.2: `jejak` = cara menyambung yang dipakai, untuk log */
+  printBluetooth(o: { address: string; data: string }): Promise<{ jejak?: string } | void>;
+  /** v1.32.2: buka layar Bluetooth Android */
+  openBluetoothSettings(): Promise<void>;
   printTcp(o: { host: string; port: number; data: string; timeout?: number }): Promise<void>;
   /** v1.11: layar tetap menyala (Mode Stasiun cetak) */
   keepAwake(o: { on: boolean }): Promise<void>;
@@ -83,13 +88,14 @@ export async function sendToPrinter(target: string, cfg: PrinterConfig, doc: Lin
       if (!isNative()) throw new Error('Printer Bluetooth/LAN hanya bisa dari aplikasi Android');
       const data = toBase64(encode(doc, cfg.width));
       if (cfg.mode === 'bluetooth') {
-        if (!cfg.address) throw new Error('Printer Bluetooth belum dipilih');
+        if (!cfg.address) throw new Error('Printer Bluetooth belum dipilih. Buka Pengaturan › Printer');
         await ThermalPrinter.printBluetooth({ address: cfg.address, data });
       } else {
         if (!cfg.host) throw new Error('Alamat IP printer belum diisi');
         await ThermalPrinter.printTcp({ host: cfg.host, port: cfg.port || 9100, data, timeout: 5000 });
       }
     } else if (cfg.mode === 'system') {
+      if (isNative()) throw new Error('Aplikasi Android tidak bisa mencetak lewat dialog sistem. Pilih Bluetooth di Pengaturan › Printer');
       if ((window as any).__KB_TEST__) continue; // mode uji otomatis: tanpa dialog cetak
       await printViaBrowser(doc, cfg.width);
     }
@@ -115,6 +121,13 @@ export async function docFor(order: Order, kind: 'struk' | 'tiket', copyLabel?: 
 }
 
 export interface PrintResult { target: PrintTarget; ok: boolean; mode: string; error?: string; copies?: number }
+
+/** v1.32.2: catat hasil cetak ke log server (Pengaturan › Log server) agar gangguan printer bisa dilacak dari jauh. Tanpa alamat printer. */
+export function catatCetak(level: 'info' | 'warn', apa: string, cfg: PrinterConfig, hasil: string) {
+  const message = `Cetak ${apa} (${cfg.mode}${cfg.mode === 'bluetooth' ? ` "${cfg.name || 'belum dipilih'}"` : ''}): ${hasil}`;
+  if (!getSession().token || seenRecently(message)) return;
+  api('/api/client-log', { body: { level, message, version: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '', page: location.hash }, timeout: 20000 }).catch(() => {});
+}
 
 /** Ringkasan pengaturan printer satu perangkat untuk log server (tanpa alamat printer). */
 export function printerSummary(cfg: DeviceConfig): string {
@@ -158,7 +171,9 @@ export async function printOrder(order: Order, targets: PrintTarget[] = ['kasir'
       await sendToPrinter(target, pc, await docFor(order, kind, opts.copyLabel));
       results.push({ target, ok: true, mode: pc.mode, copies: Math.max(1, pc.copies || 1) });
     } catch (e) {
-      results.push({ target, ok: false, mode: pc.mode, error: (e as Error).message || String(e) });
+      const error = (e as Error).message || String(e);
+      catatCetak('warn', kind, pc, error);
+      results.push({ target, ok: false, mode: pc.mode, error });
     }
   }
   return results;
@@ -233,13 +248,12 @@ export const ticketNeeded = (o?: Pick<Order, 'void' | 'deleted' | 'history_hidde
 export const openTickets = <J extends Pick<PrintJob, 'status' | 'created_at' | 'target' | 'order_id'>>(jobs: J[], orders: Map<string, Order>, now = Date.now()): J[] =>
   jobs.filter((j) => j.target === 'produksi' && j.status !== 'done' && (ticketNeeded(orders.get(j.order_id)) || !isStale(j, now)));
 
-const wired = (p: PrinterConfig) => p.mode === 'bluetooth' || p.mode === 'lan';
 /** Perangkat ini tersambung langsung ke printer perangkai tetapi belum mencetak tiket kiriman perangkat lain. */
-export const canBeStation = (cfg: DeviceConfig) => wired(cfg.printers.produksi) && !cfg.stationTargets.includes('produksi');
+export const canBeStation = (cfg: DeviceConfig) => siapDituju(cfg.printers.produksi) && !cfg.stationTargets.includes('produksi');
 /** Printer untuk "Cetak di sini": printer perangkai, lalu printer struk, lalu dialog cetak browser. */
 export function printerHere(cfg: DeviceConfig, native = isNative()): PrinterConfig | null {
   const { produksi, kasir } = cfg.printers;
-  const p = [produksi, kasir].find((x) => wired(x) || x.mode === 'system') || (native ? null : { ...produksi, mode: 'system' as const });
+  const p = [produksi, kasir].find((x) => siapDituju(x) || (x.mode === 'system' && !native)) || (native ? null : { ...produksi, mode: 'system' as const });
   return p && { ...p, copies: 1 };
 }
 /** Tutup tiket tanpa mencetak lewat stasiun. */

@@ -116,7 +116,7 @@ Buka alamat server di Chrome komputer/tablet. Menu Chrome › “Instal aplikasi
 | C (komputer kasir) | Dialog cetak sistem (printer USB terpasang driver) | relay ke stasiun ruang perangkai | Ya |
 
 ### 5.3. Langkah atur
-1. **Bluetooth**: pasangkan printer di Pengaturan Bluetooth Android (PIN umumnya 0000 atau 1234). Di aplikasi: Pengaturan › Printer › pilih “Bluetooth (Android)” › pilih printer › Tes cetak. Izinkan “Perangkat sekitar” bila diminta.
+1. **Bluetooth** (hanya di aplikasi Android, tidak bisa lewat browser): Pengaturan › Printer › Printer kasir › **Pasangkan printer baru** (PIN umumnya 0000 atau 1234), lalu kembali ke aplikasi. Bila hanya ada satu printer, namanya langsung terpilih. Tekan **Tes cetak**; bila gagal, alasannya tampil di bawah tombol dan tercatat di Pengaturan › Log server. Izinkan “Perangkat sekitar” bila diminta. Satu printer hanya bisa tersambung ke satu HP atau tablet pada satu waktu.
 2. **WiFi/LAN**: sambungkan printer ke WiFi toko, beri IP tetap (lewat menu printer atau reservasi DHCP di router). Cek IP di cetakan self-test printer. Di aplikasi: pilih “WiFi/LAN IP”, isi IP, port 9100, Tes cetak.
 3. **Stasiun cetak (susunan B/C)**: di HP kasir, printer ruang perangkai diatur “Dicetak perangkat lain”. Di HP/tablet ruang perangkai: login akun perangkai › Pengaturan › Printer › printer ruang perangkai = Bluetooth/LAN › centang “Stasiun cetak”. Biarkan aplikasi terbuka di menu Produksi.
 4. Lebar kertas 58 mm = 32 karakter per baris, 80 mm = 48 karakter.

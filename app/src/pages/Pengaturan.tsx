@@ -5,7 +5,8 @@ import { api, isNative, useSession } from '../lib/session';
 import { useLogout } from '../components/Logout';
 import { sync, useSyncStatus } from '../lib/sync';
 import { getDeviceConfig, newId, save, saveMany, setDeviceConfig, type DeviceConfig, type PrinterConfig, type PrinterMode } from '../lib/store';
-import { sendToPrinter, ThermalPrinter } from '../lib/print';
+import { catatCetak, sendToPrinter, ThermalPrinter } from '../lib/print';
+import { miripPrinter, printerTunggal, urutPrinter, type AlatBt } from '../lib/print/bt';
 import { buildTest } from '../lib/print/receipts';
 import { planImport, runImport, type ImportPlan } from '../lib/kasirpintar';
 import exportScript from '../../../tools/ekspor-kasirpintar.js?raw';
@@ -204,17 +205,44 @@ const MODE_LABEL: Record<PrinterMode, string> = {
 
 function PrinterTab() {
   const [cfg, setCfg] = useDeviceConfig();
-  const [paired, setPaired] = useState<{ name: string; address: string }[]>([]);
+  const [bt, setBt] = useState<{ daftar: AlatBt[]; nyala: boolean; galat?: string } | null>(null);
+  const [tes, setTes] = useState<{ target: PrintTarget; keadaan: 'jalan' | 'ok' | 'gagal'; pesan?: string } | null>(null);
   const settings = useLiveQuery(() => db.settings.get('toko'));
+  const baca = () => ThermalPrinter.listPaired()
+    .then((r) => setBt({ daftar: urutPrinter(r.devices), nyala: r.enabled !== false }))
+    .catch((e) => setBt({ daftar: [], nyala: true, galat: (e as Error).message }));
+  // kembali dari layar Bluetooth HP → daftar dibaca ulang
   useEffect(() => {
-    if (isNative()) ThermalPrinter.listPaired().then((r) => setPaired(r.devices)).catch((e) => toast('Bluetooth: ' + e.message, 'err'));
+    if (!isNative()) return;
+    const lihat = () => { if (!document.hidden) void baca(); };
+    lihat();
+    document.addEventListener('visibilitychange', lihat);
+    return () => document.removeEventListener('visibilitychange', lihat);
   }, []);
+  // printer kasir belum dipilih dan hanya ada satu perangkat mirip printer → dipilihkan
+  useEffect(() => {
+    const p = bt && printerTunggal(bt.daftar), k = cfg?.printers.kasir;
+    if (cfg && p && k?.mode === 'bluetooth' && !k.address) setCfg({ ...cfg, printers: { ...cfg.printers, kasir: { ...k, address: p.address, name: p.name } } });
+  }, [bt, cfg]); // eslint-disable-line
+  async function tesCetak(t: PrintTarget, p: PrinterConfig) {
+    setTes({ target: t, keadaan: 'jalan' });
+    try {
+      await sendToPrinter(t, p, buildTest(t, p.width, settings));
+      setTes({ target: t, keadaan: 'ok' });
+      catatCetak('info', `tes ${t}`, p, 'terkirim');
+    } catch (e) {
+      const pesan = (e as Error).message;
+      setTes({ target: t, keadaan: 'gagal', pesan });
+      catatCetak('warn', `tes ${t}`, p, pesan);
+    }
+  }
   if (!cfg) return null;
   const upd = (t: PrintTarget, p: Partial<PrinterConfig>) => setCfg({ ...cfg, printers: { ...cfg.printers, [t]: { ...cfg.printers[t], ...p } } });
-  const modes: PrinterMode[] = isNative() ? ['bluetooth', 'lan', 'relay', 'system', 'none'] : ['system', 'relay', 'none'];
+  const modes: PrinterMode[] = isNative() ? ['bluetooth', 'lan', 'relay', 'none'] : ['system', 'relay', 'none'];
   return (
     <>
       <p className="muted">Setiap transaksi berhasil mencetak 2 lembar: <b>struk pelanggan</b> ke printer kasir dan <b>tiket produksi</b> ke printer ruang perangkai. Bila printer ruang perangkai tidak terjangkau dari perangkat kasir, pilih “Dicetak perangkat lain”, lalu di HP/tablet ruang perangkai aktifkan “Stasiun cetak”.</p>
+      {!isNative() && <div className="note small" data-testid="bt-web">Browser tidak bisa tersambung ke printer Bluetooth. {/Android/.test(navigator.userAgent) ? <>Pasang <a href="https://github.com/givanorh/kasir-buket/releases/latest">aplikasi Kasir Buket</a> di HP atau tablet ini, lalu pilih printernya di halaman yang sama.</> : /iPhone|iPad/.test(navigator.userAgent) ? <>Dari iPhone, pilih “Dicetak perangkat lain (stasiun)”.</> : <>Di komputer, pasang driver printernya lalu pilih “Dialog cetak sistem/browser”.</>}</div>}
       <div className="two">
         {(['kasir', 'produksi'] as PrintTarget[]).map((t) => {
           const p = cfg.printers[t];
@@ -226,13 +254,20 @@ function PrinterTab() {
                   {modes.map((m) => <option key={m} value={m}>{MODE_LABEL[m]}</option>)}
                 </select>
               </Field>
-              {p.mode === 'bluetooth' && (
-                <Field label="Printer Bluetooth (pasangkan dulu di pengaturan Bluetooth HP)">
-                  <select value={p.address || ''} onChange={(e) => upd(t, { address: e.target.value, name: paired.find((d) => d.address === e.target.value)?.name })}>
-                    <option value="">— pilih —</option>
-                    {paired.map((d) => <option key={d.address} value={d.address}>{d.name} ({d.address})</option>)}
-                  </select>
-                </Field>
+              {p.mode === 'bluetooth' && bt && (
+                <>
+                  {bt.galat ? <div className="note warn small">{bt.galat}</div>
+                    : !bt.nyala ? <div className="note warn small">Bluetooth HP mati. Nyalakan dulu.</div>
+                    : !bt.daftar.some(miripPrinter) && <div className="note small">Belum ada printer yang dipasangkan ke HP ini. Nyalakan printer, pasangkan di Bluetooth HP (PIN umumnya 0000 atau 1234), lalu kembali ke sini.</div>}
+                  <Field label="Printer Bluetooth">
+                    <select value={p.address || ''} data-testid={`bt-${t}`} onChange={(e) => upd(t, { address: e.target.value, name: bt.daftar.find((d) => d.address === e.target.value)?.name })}>
+                      <option value="">Pilih printer</option>
+                      {p.address && !bt.daftar.some((d) => d.address === p.address) && <option value={p.address}>{p.name || p.address} (tidak lagi dipasangkan)</option>}
+                      {bt.daftar.map((d) => <option key={d.address} value={d.address}>{d.name} ({d.address.slice(-5)}){miripPrinter(d) ? '' : ' · bukan printer?'}</option>)}
+                    </select>
+                  </Field>
+                  <button className="btn small" onClick={() => ThermalPrinter.openBluetoothSettings().catch((e) => toast((e as Error).message, 'err'))} data-testid={`bt-buka-${t}`}>Pasangkan printer baru</button>
+                </>
               )}
               {p.mode === 'lan' && (
                 <div className="cols">
@@ -252,7 +287,9 @@ function PrinterTab() {
                     Stasiun cetak: cetak otomatis {t === 'kasir' ? 'struk' : 'tiket'} yang dikirim perangkat lain (semua cabang)
                   </label>
                   {cfg.stationTargets.includes(t) && <a className="btn small" href="#/stasiun">Buka Mode Stasiun (layar tetap menyala)</a>}
-                  <button className="btn" onClick={async () => { try { await sendToPrinter(t, p, buildTest(t, p.width, settings)); toast('Tes dikirim'); } catch (e) { toast((e as Error).message, 'err'); } }}>Tes cetak</button>
+                  <button className="btn" disabled={tes?.keadaan === 'jalan' || (p.mode === 'bluetooth' && !p.address)} onClick={() => tesCetak(t, p)} data-testid={`tes-${t}`}>{tes?.target === t && tes.keadaan === 'jalan' ? 'Menghubungi printer…' : 'Tes cetak'}</button>
+                  {tes?.target === t && tes.keadaan === 'ok' && <div className="note ok small" role="status" data-testid="tes-hasil">{p.mode === 'system' ? 'Dialog cetak dibuka.' : 'Terkirim ke printer. Bila kertas tidak keluar, periksa kertas dan sisi cetaknya, atau pilih perangkat lain di daftar.'}</div>}
+                  {tes?.target === t && tes.keadaan === 'gagal' && <div className="note warn small" role="alert" data-testid="tes-hasil">{tes.pesan}</div>}
                 </>
               )}
             </section>
