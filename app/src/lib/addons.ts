@@ -27,7 +27,7 @@ export const ADDON_FREE: Partial<Record<AddonKey, number>> = { kupu: 2 };
 /** Add-on bertingkat: harga lain bila harga dasar buket > batas (300.000; sama dengan aturan plastik). */
 export const ADDON_TIER_LIMIT = 300000;
 export const ADDON_TIER: Partial<Record<AddonKey, AddonKey>> = { tile: 'tileAtas' };
-/** Harga bawaan sesuai daftar toko; owner dapat mengubahnya di Produk › Kelola › Add-on checkout. */
+/** Harga bawaan sesuai daftar toko; owner dapat mengubahnya di Produk › Add-on. */
 export const DEFAULT_ADDONS: AddonPrices = {
   edelweiss: 0, plastik: 5000, kartu: 5000, pita: 0, hologram: 10000, mahkotaK: 30000, mahkotaB: 50000, glitter: 1000,
   tile: 25000, tileAtas: 50000, bunga: 25000, bungaL: 50000, bungaPremium: 15000, bungaBiasa: 10000, satin: 10000,
@@ -48,11 +48,10 @@ export function addonPrices(raw?: Partial<AddonPrices> | null): AddonPrices {
   return out;
 }
 
-/** v1.23: add-on buatan owner = produk `type: 'addon'` dengan `tampil` checkout/keduanya (ID, HPP, stok, laporan mengikuti produk). */
-export type ExtraAddon = Pick<Product, 'id' | 'name' | 'price' | 'cost' | 'unit'>;
-export const inCheckout = (p: Pick<Product, 'type' | 'tampil'>) => p.type === 'addon' && (p.tampil === 'checkout' || p.tampil === 'keduanya');
-/** Kartu tersendiri di Kasir: semua produk selain add-on checkout, yang terkumpul di satu kartu "Add-on" (v1.27). */
-export const inKatalog = (p: Pick<Product, 'type' | 'tampil'>) => !inCheckout(p);
+/** v1.23: add-on buatan owner = produk `type: 'addon'` (ID, HPP, stok, laporan mengikuti produk). */
+export type ExtraAddon = Pick<Product, 'id' | 'name' | 'price' | 'cost' | 'unit' | 'katalog'>;
+/** v1.35: satu kelompok. Semua add-on ditawarkan saat pembayaran; sakelar katalog menentukan apakah juga ada di kartu "Add-on" Kasir. */
+export const isAddon = (p: Pick<Product, 'type'>) => p.type === 'addon';
 
 /** `lain`: jumlah add-on buatan owner per ID produk. */
 export type AddonPick = { plastik: number; kartu: boolean; pitaWarna: string; lain: Record<string, number> } & Record<DecorKey, number>;
@@ -112,13 +111,13 @@ export const ADDON_GROUPS = {
 export interface AddonOption { id: string; name: string; price: number; cost: number; unit?: string; group: string }
 /**
  * Semua add-on yang bisa dibeli satuan, tanpa buket. Harga satu tingkat (kain tile = harga pertama) dan tanpa jatah gratis;
- * yang berharga 0 (gratis bila ikut buket) tidak dijual satuan.
+ * yang berharga 0 (gratis bila ikut buket) tidak dijual satuan. Yang sakelar katalognya mati (v1.35) hanya ditawarkan saat pembayaran.
  */
-export function addonOptions(prices: AddonPrices, extras: ExtraAddon[]): AddonOption[] {
+export function addonOptions(prices: AddonPrices, extras: ExtraAddon[], katalog: Partial<Record<AddonKey, boolean>> = {}): AddonOption[] {
   const own = (k: AddonKey, group: string): AddonOption => ({ id: `addon-${k}`, name: ADDON_LABEL[k], price: prices[k], cost: 0, unit: ADDON_UNIT[k], group });
   return [
-    ...extras.map((x) => ({ id: x.id, name: x.name, price: x.price, cost: x.cost || 0, unit: x.unit, group: 'Lainnya' })), // buatan owner (mis. cutting sticker) paling atas
-    ...Object.entries(ADDON_GROUPS).flatMap(([g, keys]) => [...keys.map((k) => own(k, g)), ...(g === 'Bungkus' ? [own('plastik', g), own('kartu', g)] : [])]),
+    ...extras.filter((x) => x.katalog !== false).map((x) => ({ id: x.id, name: x.name, price: x.price, cost: x.cost || 0, unit: x.unit, group: 'Lainnya' })), // buatan owner (mis. cutting sticker) paling atas
+    ...Object.entries(ADDON_GROUPS).flatMap(([g, keys]) => [...keys, ...(g === 'Bungkus' ? ['plastik', 'kartu'] as AddonKey[] : [])].filter((k) => katalog[k] !== false).map((k) => own(k, g))),
   ].filter((o) => o.price > 0);
 }
 export const satuanLines = (options: AddonOption[], qty: Record<string, number>): OrderItem[] =>

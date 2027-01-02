@@ -388,7 +388,7 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 - **Checkout** menampilkan tetap dua pilihan: **Plastik** (dengan jumlah) dan **Kartu ucapan**. Plastik tercentang otomatis sebanyak buket berharga dasar di atas Rp 300.000; kasir boleh mengubahnya. Kartu ucapan tercentang otomatis saat kolom kartu ucapan diisi.
 - Di bagian **Kartu ucapan & catatan**, kasir memilih dekorasi: **Pita** (isi warnanya), **Kupu-kupu kertas**, **Kain tile**, **Bunga kecil**. Dekorasi tidak tersedia untuk pesanan Ready.
 - Semua add-on masuk sebagai baris tersendiri di struk dan laporan, dan tercetak di tiket produksi tanpa harga.
-- **Harga add-on** diatur owner di **Produk › Kelola › Add-on checkout**. Bawaan: plastik Rp 5.000, lainnya Rp 0 (tampil "gratis") sampai diisi.
+- **Harga add-on** diatur owner di **Produk › Add-on** (sebelum v1.35: Kelola › Add-on checkout). Bawaan: plastik Rp 5.000, lainnya Rp 0 (tampil "gratis") sampai diisi.
 - Halaman pelanggan `/pesan` belum berubah (masih memakai add-on per varian).
 
 ## 8r. Fitur Versi 1.19.3 (harga Kasir = harga dasar)
@@ -437,8 +437,8 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 
 ## 8v. Fitur Versi 1.23 (add-on buatan sendiri, tambah varian)
 
-- **Menambah add-on checkout**: Produk › **Kelola** › **Add-on checkout** › **Tambah add-on**, isi nama, harga, dan satuan (opsional), lalu Simpan. Kasir memilihnya di Pembayaran › Add-on › **Tambah** (kelompok **Lainnya**). Jalan lain dengan hasil sama: **＋ Produk** › **Add-on** › Tampil di **Add-on**.
-- **Tampil di** (sejak v1.27): **Add-on** (kartu Add-on di Kasir dan saat pembayaran) atau **Kartu sendiri** (kartu tersendiri di Kasir, mis. kertas cello). Add-on lama tanpa pilihan ini tetap menjadi kartu sendiri. HPP (Harga Pokok Penjualan) dan stok diisi di detail produk seperti biasa.
+- **Menambah add-on**: Produk › **Add-on** › **Tambah add-on**, isi nama, harga, dan satuan (opsional), lalu Simpan. Kasir memilihnya di Pembayaran › Add-on › **Tambah** (kelompok **Lainnya**). Jalan lain dengan hasil sama: **＋ Produk** › **Add-on**.
+- Pilihan **Kartu sendiri** dihapus di v1.35 (bagian 8zl). HPP (Harga Pokok Penjualan) dan stok diisi di detail produk seperti biasa.
 - **Menambah varian**: Produk › ketuk jenisnya (mis. Hand Bouquet · Cello) › **Tambah varian** › isi nama varian, harga, isi per buket, dan satuan. Ukuran berikutnya: pilih varian itu › **Tambah ukuran**.
 - Di formulir varian, istilah add-on diganti: **Pembeda varian** (mis. tanpa/dengan Lace) dan **Tambahan khusus varian ini** (mis. edelweiss per ukuran). Kolom Excel tetap bernama Add-On Wajib dan Add-On Opsional.
 
@@ -491,7 +491,7 @@ Sinkron berjalan sendiri. Lencana di kanan atas: hijau “Tersinkron”, kuning 
 - Mengatur potongan: Produk › pilih ukuran › **Pembeda harga, sewa & katalog pelanggan** › **Bisa dipesan tanpa bunga** › isi potongan. Ukuran baru belum punya tombol ini sampai diatur.
 
 ## 8zd. Fitur Versi 1.27 (beli add-on satuan)
-- Kartu **Add-on** di Kasir memuat semua add-on checkout sebagai pilihan. Pelanggan bisa membeli, misalnya, cutting sticker saja tanpa buket.
+- Kartu **Add-on** di Kasir memuat add-on yang sakelar katalognya menyala (v1.35) sebagai pilihan. Pelanggan bisa membeli, misalnya, cutting sticker saja tanpa buket.
 - Caranya: ketuk **Add-on**, ketuk barangnya, atur jumlah dengan − dan +, lalu **Tambah**. Beberapa barang bisa dipilih sekaligus. Mengetik nama barang di kolom cari juga memunculkan kartu ini.
 - Pilihan yang sama tetap ada di Pembayaran › Add-on › **Tambah** untuk pembelian bersama buket.
 - Harga satuan: kain tile memakai harga pertama (25.000), kupu-kupu kecil dibayar sejak pcs pertama. Add-on berharga 0 tidak dijual satuan.
@@ -575,6 +575,14 @@ Di Print Ucapan › Papan akrilik › **Ukuran huruf**:
 1. **Otomatis**: huruf sebesar mungkin untuk 1 sampai 3 lembar A4. Di papan 50 × 80 dan 80 × 50 cm, baris yang lebih panjang dari A4 dicetak beberapa potong lalu disambung di antara kata, sehingga tulisan bisa selebar papan.
 2. **Atur sendiri**: tinggi huruf kapital tiap bagian dalam cm (tombol − dan +, atau ketik angkanya). **Semua −10% / +10%** mengubah semuanya bersama, **Sebesar mungkin** membesarkan sampai batas papan atau kata terpanjang selebar A4. Jumlah kertas mengikuti ukuran.
 3. Bagian yang sudah sebesar mungkin diberi keterangan. Ganti ukuran papan menyesuaikan ukuran hurufnya.
+
+## 8zl. Fitur Versi 1.35 (sakelar katalog, satu daftar add-on, hapus akun)
+- **Sakelar Katalog** ada di samping setiap produk di halaman Produk, di tampilan Simple maupun Hierarki. Mati = tidak tampil di layar Kasir dan halaman pelanggan `/pesan`. Produknya tetap ada di daftar owner dengan tanda "tidak di katalog".
+- Sakelar di baris jenis (mis. Hand Bouquet · Cello) berlaku untuk semua ukurannya sekaligus. Tombol **Urungkan** muncul 7 detik sesudahnya.
+- **Satu daftar add-on**: Produk › **Add-on** memuat add-on buatan sendiri dan bawaan. Semuanya ditawarkan saat pembayaran; sakelarnya menentukan apakah add-on juga dijual satuan di kartu Add-on Kasir. Harga add-on buatan sendiri diubah dengan mengetuk namanya, harga bawaan langsung di kolomnya lalu **Simpan harga bawaan**.
+- Tambahan khusus varian (mis. edelweiss Rp 50.000 atau Rp 100.000 menurut ukuran) tetap diatur di variannya.
+- **Hapus akun**: Pengaturan › **Staff** › **Hapus**. Email, sandi, dan data pribadinya hilang permanen dan perangkatnya keluar. Transaksi, shift, dan laporan tetap menyebut namanya. Akun owner yang sedang masuk tidak bisa dihapus. Untuk menghentikan sementara, pakai **Nonaktifkan**.
+- Gaji pegawai yang keluar tetap dihitung di Laporan › Perhitungan HPP › Gaji & biaya sampai diatur owner di sana.
 
 ## 9. Lupa Kata Sandi
 1. **Lewat email (disarankan).** Owner mengatur sekali: Pengaturan › Reset Password › Email Reset › isi **Akun GMAIL Toko** dan **Pass Email Toko** (*app password*: Akun Google › Keamanan › Verifikasi 2 Langkah aktif › myaccount.google.com/apppasswords) › Simpan › **Tes Email**. Lalu isi email tiap pengguna di Pengaturan › Pengguna. Di halaman masuk, ketuk **Lupa kata sandi?**, masukkan username atau email, masukkan kode 6 digit dari email (berlaku 15 menit), lalu buat sandi baru.

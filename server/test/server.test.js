@@ -539,6 +539,20 @@ test('v1.12 katalog publik /api/public/catalog: tanpa login, hanya produk daftar
   assert.ok((await json('GET', '/api/public/catalog')).status === 200);
 });
 
+test('v1.35 katalog publik mengikuti sakelar produk, dan harga kembaran yang disembunyikan tidak berubah', async () => {
+  const push = (id, patch) => json('POST', '/api/sync/push', { changes: [{ c: 'products', id, patch }] }, owner).then((r) => r.body.results[0]);
+  const cat = { list: '2612', group: 'Hand Bouquet · Cello', jenis: 'Hand Bouquet', bahan: 'Cello', varian: 'Kembar', jumlah: 10, satuan: 'kuntum', wajib: [], opsional: [], plastik: 0 };
+  const isi = async (id) => (await json('GET', '/api/public/catalog')).body.products.find((p) => p.id === id);
+  await push('pl2612-kembar1', { name: 'Kembar', price: 100000, cost: 1, type: 'buket', catalog: cat });
+  await push('pl2612-kembar2', { name: 'Kembar Lace', price: 100000, cost: 1, type: 'buket', catalog: { ...cat, wajib: [{ name: 'Lace', price: 25000 }] } });
+  assert.ok(await isi('pl2612-kembar1') && !(await isi('pl2612-kembar2')).catalog.pembeda, 'keduanya tampil: pembeda dihitung di halaman dari daftar yang lengkap');
+  await push('pl2612-kembar1', { katalog: false });
+  assert.equal(await isi('pl2612-kembar1'), undefined, 'sakelar mati: tidak tampil di halaman pelanggan');
+  assert.equal((await isi('pl2612-kembar2')).catalog.pembeda, true, 'Lace tetap ditagih');
+  await push('pl2612-kembar1', { katalog: true });
+  assert.ok(await isi('pl2612-kembar1'));
+});
+
 test('v1.13 log server: berkas harian WIB, login gagal, push ditolak, galat aplikasi; hanya owner yang membaca', async () => {
   const today = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
   await json('POST', '/api/auth/login', { username: 'vano', password: 'salah-log' });
@@ -563,4 +577,39 @@ test('v1.13 log server: berkas harian WIB, login gagal, push ditolak, galat apli
   const errs = (await json('GET', `/api/logs/${today}?level=ERROR`, null, owner)).body.lines;
   assert.ok(errs.length >= 1 && errs.every((l) => l.includes(' ERROR ')));
   assert.equal((await json('GET', '/api/logs/..%2F..%2Fkasir', null, owner)).status, 400, 'nama tanggal divalidasi (tidak bisa membaca berkas lain)');
+});
+
+test('v1.35 hapus akun: khusus owner, bukan akun sendiri, nama di transaksi dan perangkat tetap ada', async () => {
+  const daftar = async () => (await json('GET', '/api/users', null, owner)).body.users;
+  const baru = await json('POST', '/api/users', { name: 'Sari Sementara', username: 'sari9', password: 'sementara1', roles: ['kasir', 'perangkai'], email: 'sari9@example.com' }, owner);
+  const id = baru.body.id;
+  const tok = (await json('POST', '/api/auth/login', { username: 'sari9', password: 'sementara1', deviceId: 'dev-sari9', deviceKind: 'H' })).body.token;
+  const order = { no: 'X-SARI', outlet_id: 'outlet-utama', items: [], total: 0, cashier_id: id, cashier_name: 'Sari Sementara' };
+  assert.ok((await json('POST', '/api/sync/push', { changes: [{ c: 'orders', id: 'ord-sari9', patch: order }] }, tok)).body.results[0].seq);
+
+  assert.equal((await json('DELETE', `/api/users/${id}`, null, kasir)).status, 403, 'kasir ditolak');
+  const saya = (await json('GET', '/api/auth/me', null, owner)).body.user;
+  assert.equal((await json('DELETE', `/api/users/${saya.id}`, null, owner)).status, 400, 'akun sendiri tidak bisa dihapus');
+  assert.equal((await json('DELETE', '/api/users/tidak-ada', null, owner)).status, 404);
+  assert.equal((await json('DELETE', '/api/users', null, owner)).status, 405, 'tanpa ID tidak menghapus apa pun');
+  assert.ok((await daftar()).some((u) => u.id === id), 'penolakan di atas tidak menghapus akun');
+
+  assert.equal((await json('DELETE', `/api/users/${id}`, null, owner)).status, 200);
+  assert.ok(!(await daftar()).some((u) => u.id === id));
+  assert.equal((await json('GET', '/api/auth/me', null, tok)).status, 401, 'perangkat yang masih masuk langsung ditolak');
+  assert.equal((await json('POST', '/api/auth/login', { username: 'sari9', password: 'sementara1' })).status, 401);
+  assert.equal((await json('DELETE', `/api/users/${id}`, null, owner)).status, 404, 'hapus kedua kali tidak berefek');
+
+  const rec = (c, rid) => JSON.parse(store.db.prepare('SELECT data FROM records WHERE c = ? AND id = ?').get(c, rid).data);
+  const staff = rec('staff', id);
+  assert.ok(staff.deleted === true && staff.active === false && staff.name === 'Sari Sementara', 'rekaman pegawai ditandai terhapus, namanya tetap');
+  assert.equal(rec('orders', 'ord-sari9').cashier_name, 'Sari Sementara', 'transaksi tidak berubah');
+  const perangkat = (await json('GET', '/api/devices', null, owner)).body;
+  assert.equal(perangkat.devices.find((d) => d.id === 'dev-sari9').user_name, 'Sari Sementara', 'riwayat perangkat masih menyebut namanya');
+
+  const lagi = await json('POST', '/api/users', { name: 'Sari Baru', username: 'sari9', password: 'sementara2', role: 'kasir' }, owner);
+  assert.equal(lagi.status, 200, 'username bisa dipakai lagi');
+  assert.notEqual(lagi.body.id, id);
+  assert.equal((await json('GET', '/api/auth/me', null, tok)).status, 401, 'token lama tidak ikut hidup');
+  await json('DELETE', `/api/users/${lagi.body.id}`, null, owner);
 });

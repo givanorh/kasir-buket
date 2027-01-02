@@ -675,6 +675,8 @@ function UsersTab() {
   const startOf = (u: UserRow) => pegawaiOf(u, users, costs)?.start || '';
   const [creating, setCreating] = useState(false);
   const [personal, setPersonal] = useState<UserRow | null>(null);
+  const [hapus, setHapus] = useState<UserRow | null>(null);
+  const saya = useSession().user?.id;
   const outlets = useLiveQuery(() => db.outlets.toArray(), []) || [];
   const [shown, setShown] = useState<Record<string, string>>({});
   const load = () => api<{ users: UserRow[] }>('/api/users').then((r) => setUsers(r.users)).catch((e) => toast(e.message, 'err'));
@@ -701,7 +703,9 @@ function UsersTab() {
     await patch(u.id, { roles: next });
   }
   const taken = new Set(users.map((u) => firstName(u.name)));
-  const noAccount = costs.filter((c) => c.kind === 'pegawai' && c.active !== false && !c.deleted && !users.some((u) => u.id === c.user_id) && !taken.has(firstName(c.name)))
+  // v1.35: pegawai yang akunnya sengaja dihapus tidak ditawari akun baru
+  const dihapus = new Set((useLiveQuery(() => db.staff.toArray(), []) || []).filter((s) => s.deleted).map((s) => s.id));
+  const noAccount = costs.filter((c) => c.kind === 'pegawai' && c.active !== false && !c.deleted && !dihapus.has(c.user_id || '') && !users.some((u) => u.id === c.user_id) && !taken.has(firstName(c.name)))
     .sort((a, b) => (a.sort || 0) - (b.sort || 0));
   const pendOf = (id: string, role?: string): StaffRoles => pend[id] || { kasir: role === 'admin', perangkai: role === 'perangkai', owner: false };
   async function createFor(list: typeof noAccount) {
@@ -751,6 +755,7 @@ function UsersTab() {
                   aria-label={`${shown[u.id] !== undefined ? 'Sembunyikan' : 'Lihat'} sandi ${u.name}`}><Icon name={shown[u.id] !== undefined ? 'eyeoff' : 'eye'} size={16} />{shown[u.id] !== undefined ? 'Tutup' : 'Lihat'}</button>
                 <button className="btn small ghost" onClick={() => { const pw = prompt(`Kata sandi baru untuk ${u.name} (min. 6)`); if (pw) { patch(u.id, { password: pw }); const { [u.id]: _, ...rest } = shown; setShown(rest); } }}>Sandi</button>
                 <button className={`btn small ${u.active ? 'ghost danger' : 'primary'}`} onClick={() => patch(u.id, { active: !u.active })}>{u.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+                {u.id !== saya && <button className="btn small ghost danger" onClick={() => setHapus(u)} aria-label={`Hapus akun ${u.name}`} data-testid="hapus-akun">Hapus</button>}
               </div>
             </div>
           ))}
@@ -801,12 +806,34 @@ function UsersTab() {
         </div>
         <button className="btn primary" style={{ alignSelf: 'flex-start' }} disabled={!f.name || !f.username || f.password.length < 6 || (!f.roles.owner && !f.start)} onClick={add}>Tambah staff</button>
       </section>
+      {hapus && <HapusAkunModal u={hapus} onClose={() => setHapus(null)} onDone={() => { setHapus(null); load(); }} />}
       {personal && <PersonalModal u={personal} start={startOf(personal)} onClose={() => setPersonal(null)} onSave={async (body, start) => {
         if (!(await patch(personal.id, body))) return;
         if (start !== startOf(personal)) await saveStart({ id: personal.id, name: personal.name, roles: uRoles(personal) }, start);
         setPersonal(null);
       }} />}
     </div>
+  );
+}
+
+/** v1.35: hapus akun permanen. Server menolak akun sendiri; riwayat transaksi tetap menyebut namanya. */
+function HapusAkunModal({ u, onClose, onDone }: { u: UserRow; onClose: () => void; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const tugas = useLiveQuery(() => db.orders.filter((o) => o.florist_id === u.id && !o.void && !o.deleted && (o.production_status === 'antri' || o.production_status === 'dirangkai')).count(), [u.id]) || 0;
+  async function ya() {
+    setBusy(true);
+    try { await api(`/api/users/${u.id}`, { method: 'DELETE' }); toast(`Akun ${u.name} dihapus`); onDone(); }
+    catch (e) { toast((e as Error).message, 'err'); setBusy(false); }
+  }
+  return (
+    <Modal title={`Hapus akun ${u.name}?`} onClose={() => !busy && onClose()}
+      footer={<><button className="btn" onClick={onClose} disabled={busy}>Batal</button><button className="btn danger grow" onClick={ya} disabled={busy} data-testid="hapus-akun-ya">{busy ? 'Menghapus…' : 'Hapus akun'}</button></>}>
+      <div className="stack">
+        <p>Akun <b>@{u.username}</b> beserta email, sandi, dan data pribadinya dihapus permanen, dan perangkat yang memakainya langsung keluar. Untuk menghentikan sementara, pakai <b>Nonaktifkan</b>.</p>
+        <p className="muted small">Transaksi, shift, dan laporan yang mencatat namanya tidak berubah. Gajinya di Laporan › Perhitungan HPP juga tidak berubah.</p>
+        {tugas > 0 && <div className="note warn small" data-testid="hapus-akun-tugas">{tugas} pesanan yang belum Siap masih ditugaskan kepadanya. Tunjuk perangkai lain di Produksi.</div>}
+      </div>
+    </Modal>
   );
 }
 

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
-import { currentList, isPembeda, isSellable, unitLabel, unitOf, type CatalogProduct } from '../lib/catalog';
+import { adaSakelar, currentList, diKatalog, isPembeda, isSellable, unitLabel, unitOf, type CatalogProduct } from '../lib/catalog';
 import { db } from '../lib/db';
 import { num, parseRp, rp } from '../lib/format';
-import { aktifkan, anakBaru, bolehPindah, bukaUlang, geser, hapus, kebalikan, masihSama, pindah, rantai, setelah, susun, tambah, ubahJumlah, ubahNama, type Data, type Hasil, type Simpul, type Tulis } from '../lib/pohon';
+import { aktifkan, anakBaru, bolehPindah, bukaUlang, geser, hapus, katalogkan, kebalikan, masihSama, pindah, rantai, setelah, susun, tambah, ubahJumlah, ubahNama, type Data, type Hasil, type Simpul, type Tulis } from '../lib/pohon';
 import { saveMany } from '../lib/store';
 import type { Category, Product } from '../lib/types';
 import { Icon } from './icons';
-import { Empty, Modal, toast } from './ui';
+import { Empty, Modal, Sakelar, toast } from './ui';
 
 // bertahan selama aplikasi terbuka, juga saat berpindah menu
 let terbuka = new Set<string>();
@@ -146,24 +146,25 @@ export function PohonProduk({ products, categories, thumbs, list, cari, onRinci,
       </span>
       <Sel nilai={p.price} kol="harga" uang label={`Harga ${p.name}`} testid="ph-harga" simpan={(v) => { const n = parseRp(v); if (n <= 0) { toast('Harga harus lebih dari 0', 'err'); return false; } return jalankan(ubah(p, { price: n }), `harga ${sebut(p)} ${num(p.price)} → ${num(n)}`); }} />
       <Sel nilai={p.cost} kol="modal" uang label={`Modal ${p.name}`} testid="ph-modal" simpan={(v) => jalankan(ubah(p, { cost: parseRp(v) }), `modal ${sebut(p)} ${num(p.cost)} → ${num(parseRp(v))}`)} />
-      <span className="ph-aksi"><button className="icon-btn" aria-label={`Menu ${p.name}`} onClick={() => setMenu({ p, induk, saudara: [], i: 0 })} data-testid="ph-menu"><Icon name="more" size={20} /></button></span>
+      <span className="ph-aksi">{adaSakelar(p) && <Sakelar on={diKatalog(p)} label={`Tampil di katalog: ${p.name}`} onChange={(on) => jalankan(katalogkan([p], on), `${sebut(p)} ${on ? 'tampil di katalog' : 'disembunyikan dari katalog'}`)} testid="ph-sakelar" />}<button className="icon-btn" aria-label={`Menu ${p.name}`} onClick={() => setMenu({ p, induk, saudara: [], i: 0 })} data-testid="ph-menu"><Icon name="more" size={20} /></button></span>
     </div>;
   };
   const cabang = (n: Simpul, saudara: Simpul[], i: number, d: number): ReactNode => {
     const on = buka(n), hrg = n.tampil.map((p) => p.price), min = Math.min(...hrg), max = Math.max(...hrg), kosong = n.tampil.filter((p) => !p.cost).length;
     const versi = n.macam === 'jenis' && n.jalur[0] !== berlaku ? ` · daftar ${n.jalur[0]}` : '';
+    const bisa = n.tampil.filter(adaSakelar), nyala = bisa.filter(diKatalog).length;
     const daunnya = penuh.has(n.key) ? n.daun : n.daun.slice(0, MAKS_DAUN);
     return <div key={n.key} role="presentation">
       <div className={`ph-row cabang t${Math.min(d, 2)}`} style={{ '--d': d } as CSSProperties} role="row" aria-level={d + 1} aria-expanded={on} data-testid="ph-cabang">
         <span className="ph-nama" role="gridcell">
           {nama === n.key
             ? <Sel nilai={n.label} kol="cabang" fokus label={`Nama ${n.label}`} testid="ph-ganti-nama" selesai={() => setNama('')} simpan={(v) => jalankan(ubahNama(data, n, v), `nama ${n.label} → ${v.trim()}`)} />
-            : <><button type="button" className="ph-buka" onClick={() => alih(n)}><Icon name="right" size={18} /><b>{n.label}</b><span className="muted small">{n.tampil.length}{versi}</span></button>
+            : <><button type="button" className="ph-buka" onClick={() => alih(n)}><Icon name="right" size={18} /><b>{n.label}</b><span className="muted small">{n.tampil.length}{versi}{nyala < bisa.length ? ` · ${nyala || 'tidak'} di katalog` : ''}</span></button>
               {!n.tetap && n.macam !== 'satuan' && <button className="icon-btn ph-pensil" aria-label={`Ubah nama ${n.label}`} onClick={() => setNama(n.key)}><Icon name="pensil" size={17} /></button>}</>}
         </span>
         <span className="ph-harga">{min === max ? num(min) : `${num(min)} – ${num(max)}`}</span>
         <span className="ph-modal muted small">{kosong ? `${kosong} belum diisi` : ''}</span>
-        <span className="ph-aksi"><button className="icon-btn" aria-label={`Menu ${n.label}`} onClick={() => setMenu({ n, saudara, i, induk: undefined })} data-testid="ph-menu"><Icon name="more" size={20} /></button></span>
+        <span className="ph-aksi">{bisa.length > 0 && <Sakelar on={nyala > 0} label={`Tampil di katalog: ${n.label}, ${bisa.length} pilihan`} onChange={(on) => jalankan(katalogkan(bisa, on), `${n.label} (${bisa.length}) ${on ? 'tampil di katalog' : 'disembunyikan dari katalog'}`)} testid="ph-sakelar" />}<button className="icon-btn" aria-label={`Menu ${n.label}`} onClick={() => setMenu({ n, saudara, i, induk: undefined })} data-testid="ph-menu"><Icon name="more" size={20} /></button></span>
       </div>
       {on && <>
         {n.anak.map((a, k) => cabang(a, n.anak, k, d + 1))}
@@ -220,7 +221,7 @@ export function PohonProduk({ products, categories, thumbs, list, cari, onRinci,
     <div className="ph" role="treegrid" aria-label="Hierarki produk" data-testid="ph">
       <div className="ph-row ph-head" role="row">
         <span className="ph-nama"><button className="btn small ghost" onClick={() => aturBuka(new Set(semuaCabang(pohon)))}>Buka semua</button><button className="btn small ghost" onClick={() => aturBuka(new Set())}>Tutup semua</button>{akhir && <button className="btn small ghost" onClick={urungkan} title={`Urungkan: ${akhir.label}`} data-testid="ph-urung">Urungkan</button>}</span>
-        <span className="ph-harga">Harga dasar</span><span className="ph-modal">Modal (HPP)</span><span />
+        <span className="ph-harga">Harga dasar</span><span className="ph-modal">Modal (HPP)</span><span className="ph-katalog">Katalog</span>
       </div>
       {pohon.map((n, i) => cabang(n, pohon, i, 0))}
       {!pohon.length && <Empty>{cari ? 'Tidak ada produk yang cocok.' : 'Belum ada produk.'}</Empty>}

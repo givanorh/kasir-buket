@@ -3,10 +3,10 @@ import { useLiveQuery } from '../lib/live';
 import { db } from '../lib/db';
 import { num, rp } from '../lib/format';
 import { getDeviceConfig, newId, save, saveMany, stockLevels } from '../lib/store';
-import { Empty, Field, Modal, MoneyInput, Seg, toast } from '../components/ui';
+import { Empty, Field, Modal, MoneyInput, Sakelar, Seg, toast } from '../components/ui';
 import { Icon } from '../components/icons';
 import { fmtDate } from '../lib/format';
-import { buildCatalogProduct, searchText, carryOver, draftOf, isSellable, skuKey, type CatalogDraft, type CatalogInfo, parsePriceList, photoFrom, groupThumb, unitLabel, PLASTIK_FREE_MAX, isPembeda, productsFromRows, skuPrice, TEMPLATE_GUIDE, templateGrid, type CatalogProduct, type PriceRow } from '../lib/catalog';
+import { buildCatalogProduct, searchText, adaSakelar, carryOver, diKatalog, draftOf, isSellable, skuKey, type CatalogDraft, type CatalogInfo, parsePriceList, photoFrom, groupThumb, unitLabel, PLASTIK_FREE_MAX, isPembeda, productsFromRows, skuPrice, TEMPLATE_GUIDE, templateGrid, type CatalogProduct, type PriceRow } from '../lib/catalog';
 import { parseXlsxGrid, parseCsv, writeXlsx } from '../lib/sheet';
 import { setGroupThumb } from '../lib/photo';
 import { PhotoSource } from '../components/PhotoSource';
@@ -15,7 +15,7 @@ import { CatalogEditor } from '../components/CatalogEditor';
 import { PohonProduk } from '../components/PohonProduk';
 import { saveFile } from '../lib/share';
 import { useSession } from '../lib/session';
-import { ADDON_FREE, ADDON_KEYS, ADDON_LABEL, ADDON_UNIT, addonPrices, inCheckout, type AddonPrices } from '../lib/addons';
+import { ADDON_FREE, ADDON_GROUPS, ADDON_KEYS, ADDON_LABEL, ADDON_UNIT, addonPrices, isAddon, type AddonKey, type AddonPrices } from '../lib/addons';
 import type { Category, Product, ProductType, StockMove } from '../lib/types';
 
 const TYPE_LABEL: Record<ProductType, string> = { buket: 'Buket', addon: 'Add-on', jasa: 'Jasa', bahan: 'Bahan baku' };
@@ -33,6 +33,14 @@ function groupProducts(products: Product[]) {
     groups.get(key)!.push(p);
   }
   return groups;
+}
+
+/** Ubah sakelar katalog. Satu produk cukup terlihat dari sakelarnya; beberapa sekaligus diberi notifikasi yang bisa diurungkan. */
+async function aturKatalog(ps: Product[], on: boolean, nama: string) {
+  const ubah = ps.filter((p) => diKatalog(p) !== on);
+  if (!ubah.length) return;
+  await saveMany(ubah.map((p) => ({ c: 'products' as const, id: p.id, patch: { katalog: on } })));
+  if (ps.length > 1) toast(`${nama} ${on ? 'tampil di katalog' : 'disembunyikan dari katalog'}`, 'ok', { label: 'Urungkan', fn: () => void saveMany(ubah.map((p) => ({ c: 'products' as const, id: p.id, patch: { katalog: !on } }))) });
 }
 
 const KUNCI_TAMPILAN = 'kb_produk_tampilan';
@@ -86,14 +94,21 @@ export default function Produk() {
   const [chosen,setChosen] = useState<Record<string,string>>({});
   const [seed,setSeed] = useState<Product|null>(null);
   const [variantOf,setVariantOf] = useState<Product|null>(null); // v1.23: tambah varian pada jenis yang sudah ada
-  const thumbs = useLiveQuery(async()=> (await db.settings.get('toko'))?.group_thumbs, []);
+  const toko = useLiveQuery(() => db.settings.get('toko'), []);
+  const thumbs = toko?.group_thumbs;
   const blank = (): Product => ({ id:'', name:'', type:'buket', price:0, cost:0, active:true });
-  const families = useMemo(()=>groupProducts(list),[list]);
+  // v1.35: add-on terkumpul di satu baris "Add-on" (daftarnya sama dengan pembayaran dan kartu Add-on Kasir); saat mencari atau di Arsip muncul satu per satu
+  const addonSatuBaris = !q.trim() && view !== 'arsip';
+  const families = useMemo(() => groupProducts(addonSatuBaris ? list.filter((p) => !isAddon(p)) : list), [list, addonSatuBaris]);
+  const addonList = useMemo(() => products.filter((p) => !p.deleted && isAddon(p)).sort((a, b) => a.name.localeCompare(b.name)), [products]);
+  const addonBawaan = ADDON_KEYS.filter((k) => k !== 'tileAtas' && (k !== 'edelweiss' || toko?.addons?.edelweiss != null));
+  const kataCari = searchText(q).split(/\s+/).filter(Boolean);
+  const barisAddon = loaded && view !== 'arsip' && (!kataCari.length || addonBawaan.some((k) => kataCari.every((w) => searchText(ADDON_LABEL[k]).includes(w))));
   const catalogGroups = useMemo(()=>groupProducts(products.filter(p=>!p.deleted && !!p.catalog)),[products]);
 
   function productLine(p: Product,title: string,category: string,price=p.price) {
     const level = stock.get(p.id) || 0;
-    const meta = [category === '-' ? TYPE_LABEL[p.type] : category,inCheckout(p) ? 'kartu Add-on & checkout' : '',statusOf(p)].filter(Boolean).join(' · ');
+    const meta = [category === '-' ? TYPE_LABEL[p.type] : category,statusOf(p),adaSakelar(p) && !diKatalog(p) ? 'tidak di katalog' : ''].filter(Boolean).join(' · ');
     return <>
       <button className="product-edit" aria-label={'Ubah '+p.name} onClick={()=>setEdit(p)}>
         <span><b>{title}</b>{meta && <span className="muted small">{meta}</span>}</span>
@@ -101,6 +116,7 @@ export default function Produk() {
         <Icon name="right" size={16}/>
       </button>
       {p.track_stock && <button className={`btn small ${level <= (p.min_stock || 0) ? 'danger' : ''}`} onClick={()=>setAdj(p)}>Stok {num(level)}</button>}
+      {adaSakelar(p) && <Sakelar on={diKatalog(p)} label={`Tampil di katalog: ${p.name}`} onChange={(on) => aturKatalog([p], on, p.name)} testid="sakelar-katalog" />}
     </>;
   }
 
@@ -116,13 +132,13 @@ export default function Produk() {
       </div>
       {manage && <Modal title="Kelola produk" onClose={() => setManage(false)}>
         <div className="stack">
-          <button className="btn" onClick={() => {setManage(false); setAddonEdit(true)}} data-testid="btn-harga-addon">Add-on checkout</button>
+          <button className="btn" onClick={() => {setManage(false); setAddonEdit(true)}} data-testid="btn-harga-addon">Add-on</button>
           <button className="btn" onClick={() => {setManage(false); setCats(true)}}>Kategori</button>
           <button className="btn" onClick={() => {setManage(false); setImp(true)}} data-testid="btn-impor-harga"><Icon name="upload" size={18} />Impor daftar harga</button>
           <button className="btn" onClick={() => {setManage(false); downloadTemplate(products)}} data-testid="btn-template-harga"><Icon name="download" size={18}/>Unduh contoh Excel</button>
         </div>
       </Modal>}
-      {addonEdit && <AddonPriceModal extras={products.filter(p => !p.deleted && inCheckout(p))} onEdit={setEdit} onAdd={() => setEdit({...blank(), type:'addon', tampil:'checkout'})} onClose={() => setAddonEdit(false)} />}
+      {addonEdit && <AddonListModal extras={addonList} onEdit={setEdit} onAdd={() => setEdit({...blank(), type:'addon'})} onClose={() => setAddonEdit(false)} />}
       {fixes.length > 0 && (
         <div className="note warn" data-testid="fix-hpp">
           <b>{fixes.length} produk hasil impor punya HPP lebih besar dari harga jual.</b> Penyebab: impor lama membaca nilai modal total (HPP × stok) dari Kasir Pintar. Contoh: {fixes[0].p.name}: {rp(fixes[0].p.cost)} ÷ stok {num(fixes[0].stok)} = {rp(fixes[0].unit)} per unit.
@@ -131,6 +147,7 @@ export default function Produk() {
       )}
       {tampilan === 'hierarki' ? (loaded ? <PohonProduk products={products} categories={categories} thumbs={thumbs} list={list} cari={q} onRinci={setEdit} onStok={setAdj} onBaru={(category_id) => setEdit({ ...blank(), category_id })} /> : <Empty>Memuat produk…</Empty>) :
       <div className="product-list" data-testid="product-list">
+        {view !== 'arsip' && list.length > 0 && <div className="katalog-kepala muted small"><span>Sakelar mati: tidak tampil di layar Kasir dan halaman pelanggan.</span><b>Katalog</b></div>}
         {Array.from(families, ([key, group]) => {
           const first = group[0], c = first.catalog;
           if (!c) return <div className="trow product-single" key={key}>{productLine(first, first.name, catName(first.category_id))}</div>;
@@ -148,13 +165,17 @@ export default function Produk() {
           const selected = kinds.has(chosen[key]) ? chosen[key] : Array.from(kinds.keys())[0];
           const rows = kinds.get(selected)!.slice().sort((a,b) => (a.catalog!.jumlah||0)-(b.catalog!.jumlah||0));
           const sample = rows.find(p=>isSellable(p) && p.catalog?.jumlah);
+          const bisa = group.filter(adaSakelar), nyala = bisa.filter(diKatalog).length;
           return <section key={key} className={'family' + (expanded ? ' expanded' : '')}>
+            <div className="family-top">
             <button className="family-head" data-testid="family" aria-expanded={expanded} onClick={() => setOpened(expanded ? '' : key)}>
               <span className="family-photo" style={picture ? {backgroundImage: `url(${picture})`} : undefined}>{!picture && <Icon name="flower" size={26}/>}</span>
-              <span className="family-name"><b>{c.group}</b><span className="muted">{group.length} pilihan{view !== 'aktif' || statusOf(first) ? ' · '+listLabel(c.list) : ''}{statusOf(first) ? ' · '+statusOf(first) : ''}</span></span>
+              <span className="family-name"><b>{c.group}</b><span className="muted">{group.length} pilihan{view !== 'aktif' || statusOf(first) ? ' · '+listLabel(c.list) : ''}{statusOf(first) ? ' · '+statusOf(first) : ''}{nyala < bisa.length ? ` · ${nyala || 'tidak'} di katalog` : ''}</span></span>
               <span className="family-price">{min === max ? rp(min) : 'Mulai '+rp(min)}</span>
               <Icon name="right" size={18}/>
             </button>
+            {bisa.length > 0 && <Sakelar on={nyala > 0} label={`Tampil di katalog: ${c.group}, ${bisa.length} pilihan`} onChange={(on) => aturKatalog(bisa, on, `${c.group} (${bisa.length} pilihan)`)} testid="sakelar-keluarga" />}
+            </div>
             {expanded && <div className="family-body">
               <div className="chips" role="group" aria-label="Varian">
                 {Array.from(kinds.keys(), name => <button key={name} aria-pressed={name === selected} className={name === selected ? 'on' : ''} onClick={()=>setChosen(prev=>({...prev,[key]:name}))}>{name}</button>)}
@@ -176,7 +197,14 @@ export default function Produk() {
             </div>}
           </section>;
         })}
-        {!list.length && <Empty>{!loaded ? 'Memuat produk…' : q ? 'Tidak ada produk yang cocok.' : 'Belum ada produk.'}</Empty>}
+        {barisAddon && <section className="family" key="addon">
+          <button className="family-head" data-testid="baris-addon" onClick={() => setAddonEdit(true)}>
+            <span className="family-photo"><Icon name="plus" size={26}/></span>
+            <span className="family-name"><b>Add-on</b><span className="muted">{addonList.length} buatan sendiri, {addonBawaan.length} bawaan</span></span>
+            <Icon name="right" size={18}/>
+          </button>
+        </section>}
+        {!families.size && !barisAddon && <Empty>{!loaded ? 'Memuat produk…' : q ? 'Tidak ada produk yang cocok.' : 'Belum ada produk.'}</Empty>}
       </div>}
       {edit && <ProductForm p={edit} seed={seed} variantOf={variantOf} products={products} categories={categories} onClose={saved => {
         setEdit(null); setSeed(null); setVariantOf(null);
@@ -258,7 +286,7 @@ function ProductForm({ p, seed, variantOf, products, categories, onClose }: { p:
         ...built.product, composition, name: shownName.trim() || built.product.name, sku: f.sku || undefined, cost: f.cost || 0, active: f.active !== false, category_id: built.category.id,
         track_stock: !!f.track_stock, min_stock: f.min_stock || 0,
         // ID varian dibentuk dari isinya: menambah lagi varian yang pernah dihapus harus mencabut tanda hapus lama
-        ...(built.isNew ? { deleted: false, valid_from: null, valid_until: null, created_at: now } : {}),
+        ...(built.isNew ? { deleted: false, valid_from: null, valid_until: null, katalog: null, created_at: now } : {}),
         ...(photoChanged && photo ? { photo } : {}),
       } });
       await saveMany(writes);
@@ -269,7 +297,7 @@ function ProductForm({ p, seed, variantOf, products, categories, onClose }: { p:
     const id = f.id || newId('pr');
     const { id: _, created_at, updated_at, photo, ...rest } = f;
     const photoChanged = photo !== p.photo;
-    await save<Product>('products', id, { ...rest, composition, ...(photoChanged || !p.id ? { photo } : {}) });
+    await save<Product>('products', id, { ...rest, composition, ...(f.type === 'addon' ? { tampil: 'checkout' as const } : {}), ...(photoChanged || !p.id ? { photo } : {}) });
     toast('Produk disimpan');
     onClose();
   }
@@ -282,11 +310,9 @@ function ProductForm({ p, seed, variantOf, products, categories, onClose }: { p:
       <div className="stack">
         {!p.id && !seed && !variantOf && p.type !== 'addon' && <Seg value={kind} onChange={next => {
           setKind(next);
-          setF({ ...f, type: next === 'addon' ? 'addon' : 'buket', tampil: next === 'addon' ? f.tampil || 'checkout' : undefined });
+          setF({ ...f, type: next === 'addon' ? 'addon' : 'buket' });
         }} options={[{ value: 'biasa', label: 'Produk satuan' }, { value: 'varian', label: 'Dengan varian' }, { value: 'addon', label: 'Add-on' }]} />}
-        {kind === 'addon' && <Field label="Tampil di" group hint={inCheckout({ type: 'addon', tampil: f.tampil }) ? 'Ada di dua tempat: kartu Add-on di Kasir (beli satuan) dan Add-on › Tambah saat pembayaran.' : 'Dijual sebagai kartu tersendiri di Kasir, tidak ditawarkan saat pembayaran.'}>
-          <Seg value={inCheckout({ type: 'addon', tampil: f.tampil }) ? 'checkout' : 'katalog'} onChange={(tampil) => setF({ ...f, tampil })} options={[{ value: 'checkout', label: 'Add-on' }, { value: 'katalog', label: 'Kartu sendiri' }]} />
-        </Field>}
+        {kind === 'addon' && !p.id && <p className="muted small">Ditawarkan saat pembayaran dan dijual satuan di kartu Add-on Kasir. Sakelarnya di daftar Add-on bisa menyembunyikannya dari katalog.</p>}
         {!seed && !variantOf && <div className="photo-row product-photo">
           <div className="stack" style={{ gap: 6 }}>
             <label htmlFor="produk-foto-file" className="photo ig" style={{ backgroundImage: shown ? `url(${shown})` : undefined }} data-testid="produk-foto">
@@ -338,7 +364,7 @@ function ProductForm({ p, seed, variantOf, products, categories, onClose }: { p:
         {f.cost > 0 && (built ? draft.harga : f.price)>0 && <span className="muted small">Margin {Math.round((1-f.cost/(built ? draft.harga : f.price))*100)}%</span>}
         <label className="check"><input type="checkbox" checked={!!f.track_stock} onChange={(e) => setF({ ...f, track_stock: e.target.checked })} /> Lacak stok (untuk buket siap jual, add-on, bahan)</label>
         {f.track_stock && <Field label="Stok minimum (peringatan)"><input type="number" value={f.min_stock || 0} onChange={(e) => setF({ ...f, min_stock: Number(e.target.value) })} /></Field>}
-        <label className="check"><input type="checkbox" checked={f.active !== false} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Aktif (tampil di kasir)</label>
+        <label className="check"><input type="checkbox" checked={f.active !== false} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Aktif (bisa dijual)</label>
         {pinjam.from && <p className="muted small" data-testid="foto-pinjam">Belum ada foto sendiri, menampilkan foto {unitLabel(pinjam.from.catalog!)}. Unggah foto untuk ukuran ini; ukuran lain tidak ikut berubah.</p>}
         <Field label="Deskripsi" hint={cat ? 'Tampil di panel Kasir saat varian ini dipilih' : undefined}>
           <textarea rows={2} value={built ? draft.deskripsi || '' : f.description || ''} placeholder={cat?.deskripsi || ''} data-testid="produk-deskripsi"
@@ -468,37 +494,55 @@ function PriceListImport({ products, onClose }: { products: Product[]; onClose: 
   );
 }
 
-/** v1.19: harga add-on toko yang dipakai di checkout Kasir (plastik, kartu ucapan, pita, kupu-kupu kertas, kain tile, bunga kecil). */
-function AddonPriceModal({ extras, onAdd, onEdit, onClose }: { extras: Product[]; onAdd: () => void; onEdit: (p: Product) => void; onClose: () => void }) {
+/**
+ * v1.35: satu daftar untuk semua add-on, buatan sendiri dan bawaan (v1.19). Semuanya ditawarkan saat pembayaran; sakelar Katalog
+ * menentukan apakah juga dijual satuan di kartu Add-on Kasir. Sakelar langsung tersimpan, harga bawaan tersimpan lewat tombol Simpan.
+ */
+function AddonListModal({ extras, onAdd, onEdit, onClose }: { extras: Product[]; onAdd: () => void; onEdit: (p: Product) => void; onClose: () => void }) {
   const settings = useLiveQuery(() => db.settings.get('toko'));
   const isOwner = useSession().user?.role === 'owner';
   const [v, setV] = useState<AddonPrices | null>(null);
   const cur = v || addonPrices(settings?.addons);
   const [offer, setEnabled] = useState<boolean>();
   const enabled = offer ?? (settings?.addons?.edelweiss != null);
+  const katalog = settings?.addons_katalog || {};
   async function simpan() {
     const { edelweiss, ...others } = cur;
     await save<import('../lib/types').Settings>('settings', 'toko', { addons: enabled ? cur : others });
     toast('Harga add-on disimpan');
     onClose();
   }
+  async function aturBawaan(k: AddonKey, on: boolean) {
+    await save<import('../lib/types').Settings>('settings', 'toko', { addons_katalog: { ...katalog, [k]: on } });
+  }
+  const gratis = 'Harga Rp0 tidak dijual satuan';
+  const kelompok: [string, AddonKey[]][] = [['Bunga', ADDON_GROUPS.Bunga], ['Dekorasi', ADDON_GROUPS.Dekorasi], ['Bungkus', ['pita', 'hologram', 'tile', 'tileAtas', 'plastik', 'kartu']], ['Boneka', ADDON_GROUPS.Boneka]];
   return (
-    <Modal title="Add-on checkout" onClose={onClose}
-      footer={<>{isOwner ? <button className="btn primary grow" onClick={simpan} data-testid="addon-simpan">Simpan</button> : <span className="muted small">Hanya owner yang dapat mengubah harga.</span>}</>}>
+    <Modal title="Add-on" onClose={onClose}
+      footer={<>{isOwner ? <button className="btn primary grow" onClick={simpan} data-testid="addon-simpan">Simpan harga bawaan</button> : <span className="muted small">Hanya owner yang dapat mengubah harga.</span>}</>}>
       <div className="stack">
-        <div className="row"><b>Buatan sendiri</b><button className="btn small" onClick={onAdd} data-testid="addon-baru"><Icon name="plus" size={16}/>Tambah add-on</button></div>
-        {extras.map(x => <button key={x.id} className="btn addon-own" onClick={() => onEdit(x)} data-testid="addon-own">
-          <span>{x.name}{x.active === false && <small className="muted"> · nonaktif</small>}</span><span>{rp(x.price)}{x.unit ? ' / ' + x.unit : ''}</span>
-        </button>)}
-        {!extras.length && <span className="muted small">Belum ada. Ketuk Tambah add-on, isi nama dan harga.</span>}
-        <b>Bawaan</b>
-        <p className="muted small">Berlaku saat pembayaran dan di kartu Add-on Kasir (beli satuan). Harga kedua kain tile hanya untuk buket di atas Rp300.000. Isi 0 untuk gratis; yang gratis tidak dijual satuan.</p>
-        <label className="check"><input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} /> Tawarkan edelweiss per ikat</label>
-        <div className="cols">
-          {ADDON_KEYS.filter(k => enabled || k !== 'edelweiss').map((k) => (
-            <Field key={k} label={`${ADDON_LABEL[k]}${ADDON_UNIT[k] ? ` / ${ADDON_UNIT[k]}` : ''}${ADDON_FREE[k] ? ` (${ADDON_FREE[k]} pcs gratis)` : ''}`}><MoneyInput value={cur[k]} onChange={(n) => setV({ ...cur, [k]: Math.max(0, n) })} ariaLabel={`Harga ${ADDON_LABEL[k]}`} /></Field>
-          ))}
+        <p className="muted small">Semua add-on di daftar ini ditawarkan saat pembayaran. Sakelar Katalog menentukan apakah add-on juga dijual satuan di kartu Add-on Kasir.</p>
+        <div className="addon-daftar" data-testid="addon-daftar">
+          <div className="addon-item kepala"><span>Add-on</span><span>Harga</span><span>Katalog</span></div>
+          <div className="addon-judul"><b>Buatan sendiri</b><button className="btn small" onClick={onAdd} data-testid="addon-baru"><Icon name="plus" size={16}/>Tambah add-on</button></div>
+          {extras.map(x => <div className="addon-item" key={x.id} data-testid="addon-baris">
+            <button className="addon-own" onClick={() => onEdit(x)} aria-label={`Ubah ${x.name}`} data-testid="addon-own">
+              <span>{x.name}{x.active === false && <small className="muted"> · nonaktif</small>}</span><span>{rp(x.price)}{x.unit ? ' / ' + x.unit : ''}</span>
+            </button>
+            <Sakelar on={adaSakelar(x) && x.price > 0 && diKatalog(x)} disabled={!adaSakelar(x) || !(x.price > 0)} title={x.price > 0 ? undefined : gratis} label={`Tampil di katalog: ${x.name}`} onChange={(on) => aturKatalog([x], on, x.name)} testid="sakelar-addon" />
+          </div>)}
+          {!extras.length && <p className="muted small">Belum ada. Ketuk Tambah add-on, isi nama dan harga.</p>}
+          {kelompok.map(([judul, keys]) => <div key={judul} role="group" aria-label={judul}>
+            <div className="addon-judul"><b>{judul}</b></div>
+            {keys.filter((k) => enabled || k !== 'edelweiss').map((k) => <div className="addon-item" key={k} data-testid={`addon-bawaan-${k}`}>
+              <span>{ADDON_LABEL[k]}{(ADDON_UNIT[k] || ADDON_FREE[k]) && <small className="muted">{[ADDON_UNIT[k] && `per ${ADDON_UNIT[k]}`, ADDON_FREE[k] && `${ADDON_FREE[k]} pertama gratis`].filter(Boolean).join(', ')}</small>}</span>
+              <MoneyInput value={cur[k]} onChange={(n) => setV({ ...cur, [k]: Math.max(0, n) })} ariaLabel={`Harga ${ADDON_LABEL[k]}`} />
+              {k === 'tileAtas' ? <span /> : <Sakelar on={cur[k] > 0 && katalog[k] !== false} disabled={!isOwner || !(cur[k] > 0)} title={cur[k] > 0 ? undefined : gratis} label={`Tampil di katalog: ${ADDON_LABEL[k]}`} onChange={(on) => aturBawaan(k, on)} testid="sakelar-addon" />}
+            </div>)}
+          </div>)}
         </div>
+        <label className="check"><input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} /> Tawarkan edelweiss per ikat</label>
+        <p className="muted small">Harga kedua kain tile hanya untuk buket di atas Rp300.000. Isi 0 untuk gratis saat pembayaran.</p>
       </div>
     </Modal>
   );

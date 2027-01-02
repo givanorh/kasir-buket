@@ -1,7 +1,7 @@
 // v1.30: pohon katalog untuk halaman Produk › Hierarki. Murni (tanpa Dexie/React), diuji.
 // Tingkat = pemilih varian Kasir: jenis › bahan › varian (bentuk › jenis buket › …) › ukuran. Cabang bukan data tersendiri:
 // ia dibaca dari `catalog` setiap SKU, jadi mengubah cabang = mengubah semua SKU di dalamnya (juga yang nonaktif atau tersaring).
-import { buildCatalogProduct, currentList, draftOf, groupsOf, isSellable, type CatalogInfo, type CatalogProduct } from './catalog';
+import { buildCatalogProduct, currentList, diKatalog, draftOf, groupsOf, isSellable, type CatalogInfo, type CatalogProduct } from './catalog';
 import type { Category, Product } from './types';
 
 type Sku = Product & { catalog: CatalogInfo };
@@ -228,12 +228,14 @@ export function tambah(data: Data, induk: Simpul, x: Isian, now = new Date()): H
   if (ada) return { tulis: [], galat: `Ukuran ini sudah ada: ${ada.name}` };
   const tulis: Tulis[] = [];
   if (!data.categories.some((k) => k.id === b.category.id && !k.deleted)) tulis.push({ c: 'categories', id: b.category.id, patch: { name: b.category.name, sort: 100 + data.categories.length, deleted: false } });
-  tulis.push({ c: 'products', id: b.id, patch: { ...b.product, composition: [], cost: Math.max(0, Math.round(x.modal || 0)), active: true, category_id: b.category.id, track_stock: false, min_stock: 0, deleted: false, valid_from: null, valid_until: null, created_at: now.toISOString() } });
+  tulis.push({ c: 'products', id: b.id, patch: { ...b.product, composition: [], cost: Math.max(0, Math.round(x.modal || 0)), active: true, category_id: b.category.id, track_stock: false, min_stock: 0, deleted: false, valid_from: null, valid_until: null, katalog: null, created_at: now.toISOString() } });
   return { tulis, jalur: jalurOf(c, bn) };
 }
 
 export const hapus = (items: Product[]): Hasil => ({ tulis: items.map((p) => ({ c: 'products', id: p.id, patch: { deleted: true, active: false } })) });
 export const aktifkan = (items: Product[], active: boolean): Hasil => ({ tulis: items.filter((p) => (p.active !== false) !== active).map((p) => ({ c: 'products', id: p.id, patch: { active } })) });
+/** v1.35: sakelar "Tampil di katalog". */
+export const katalogkan = (items: Product[], katalog: boolean): Hasil => ({ tulis: items.filter((p) => diKatalog(p) !== katalog).map((p) => ({ c: 'products', id: p.id, patch: { katalog } })) });
 
 // ---------------- urungkan ----------------
 const KOSONG: Record<string, unknown> = { deleted: false, active: true, cost: 0 };

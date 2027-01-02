@@ -36,6 +36,7 @@ export interface CatalogInfo {
   antar_kampus?: number; // data lama; sejak v1.28 antar-jemput diatur per tujuan di setelan ongkir
   deskripsi?: string;
   row?: number; // baris di Excel
+  pembeda?: boolean; // v1.35: hitungan (`tandaiPembeda` / server), tidak pernah disimpan: add-on wajib ditagih walau kembarannya tidak ikut di daftar
 }
 
 export interface Choice {
@@ -143,13 +144,21 @@ const variantKey = (c: CatalogInfo) => [c.jenis, c.bahan, c.varian, c.jumlah || 
 const wajibKey = (c: CatalogInfo) => c.wajib.map((w) => w.name).join('+');
 /** SKU punya kembaran (jenis, bahan, varian, jumlah sama) yang add-on wajibnya berbeda, mis. tanpa/dengan Lace. */
 export function isPembeda(c: CatalogInfo, items: CatalogProduct[]): boolean {
-  return c.wajib.length > 0 && items.some((x) => x.catalog && isSellable(x) && variantKey(x.catalog) === variantKey(c) && wajibKey(x.catalog) !== wajibKey(c));
+  return c.wajib.length > 0 && (!!c.pembeda || items.some((x) => x.catalog && isSellable(x) && variantKey(x.catalog) === variantKey(c) && wajibKey(x.catalog) !== wajibKey(c)));
 }
+/** Tandai SKU pembeda dari daftar lengkap, sehingga harganya tetap sama setelah kembarannya disaring dari tampilan. */
+export const tandaiPembeda = <T extends CatalogProduct>(items: T[]): T[] =>
+  items.map((p) => (p.catalog && isPembeda(p.catalog, items) ? { ...p, catalog: { ...p.catalog, pembeda: true } } : p));
+/** v1.35: sakelar "Tampil di katalog" di halaman Produk, berlaku untuk layar Kasir dan halaman pelanggan. Kosong = tampil. */
+export const diKatalog = (p: { katalog?: boolean | null }): boolean => p.katalog !== false;
+/** Sakelar itu hanya berarti untuk produk yang masih atau akan dijual; arsip, nonaktif, dan bahan baku tidak pernah tampil. */
+export const adaSakelar = (p: Pick<CatalogProduct, 'type' | 'active' | 'deleted' | 'valid_until'>): boolean =>
+  p.type !== 'bahan' && p.active !== false && !p.deleted && !(p.valid_until && p.valid_until <= new Date().toISOString());
 /** Harga jual satu SKU sebelum pilihan: harga dasar + pembeda. Dipakai tombol varian agar sama dengan harga akhir. */
 export const skuPrice = (p: CatalogProduct, items: CatalogProduct[]): number =>
   p.price + (p.catalog && isPembeda(p.catalog, items) ? p.catalog.wajib.reduce((s, a) => s + a.price, 0) : 0);
 
-export interface CatalogProduct { composition?: Ingredient[]; id: string; name: string; price: number; cost?: number; catalog?: CatalogInfo; active?: boolean; deleted?: boolean; valid_from?: string | null; valid_until?: string | null; type?: string; sku?: string; photo?: string; description?: string; public?: boolean }
+export interface CatalogProduct { composition?: Ingredient[]; id: string; name: string; price: number; cost?: number; catalog?: CatalogInfo; active?: boolean; deleted?: boolean; valid_from?: string | null; valid_until?: string | null; type?: string; sku?: string; photo?: string; description?: string; public?: boolean; katalog?: boolean | null }
 
 /** Baris keranjang dari produk katalog + pilihan. */
 export function catalogItem(p: CatalogProduct, ch: Choice = {}, qty = 1, opts: PriceOpts = {}): OrderItem {
@@ -472,7 +481,7 @@ export function carryOver<T extends { id: string; photo?: string; description?: 
     // kunci = ID SKU dan isi katalog (SKU yang diubah manual di halaman Produk tetap cocok dengan baris impor berikutnya)
     for (const k of new Set([skuKey(p.id), skuKey(catalogId('0000', { ...p.catalog!, jumlah: p.catalog!.jumlah || 0 }))])) {
       const cur = prev.get(k);
-      prev.set(k, { ...cur, ...p, photo: p.photo || cur?.photo, description: p.description || cur?.description });
+      prev.set(k, { ...cur, ...p, katalog: p.katalog, photo: p.photo || cur?.photo, description: p.description || cur?.description });
     }
   }
   const ids = new Set(existing.map((p) => p.id));
@@ -482,7 +491,7 @@ export function carryOver<T extends { id: string; photo?: string; description?: 
     const c = (x as { catalog?: CatalogInfo }).catalog, tb = o?.catalog?.tanpa_bunga;
     const p = c?.uang && c.tanpa_bunga === undefined && tb !== undefined ? { ...x, catalog: { ...c, tanpa_bunga: tb } } : x;
     if (ids.has(p.id)) return p; // ID sama = versi sama: data lama tidak disentuh (patch tanpa foto)
-    return o ? { ...p, ...(o.composition?.length && !('composition' in p) ? {composition: o.composition} : {}), ...(o.cost && !p.cost ? { cost: o.cost } : {}), ...(o.photo && !p.photo ? { photo: o.photo } : {}), ...(o.description && !p.description ? { description: o.description } : {}) } : p;
+    return o ? { ...p, ...(o.composition?.length && !('composition' in p) ? {composition: o.composition} : {}), ...(o.cost && !p.cost ? { cost: o.cost } : {}), ...(o.photo && !p.photo ? { photo: o.photo } : {}), ...(o.description && !p.description ? { description: o.description } : {}), ...(diKatalog(o) ? {} : { katalog: false }) } : p;
   });
 }
 

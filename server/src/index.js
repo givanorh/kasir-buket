@@ -2,7 +2,7 @@
 // - POST /api/setup, /api/auth/login, GET /api/auth/me
 // - GET /api/sync/pull?since=N, POST /api/sync/push   (sinkron berbasis nomor urut/seq server)
 // - GET /api/events?token=...                          (SSE: memberi tahu perangkat ada perubahan)
-// - GET/POST/PATCH /api/users                          (khusus owner)
+// - GET/POST/PATCH/DELETE /api/users                   (khusus owner)
 // - GET/POST /api/notify, POST /api/notify/test         (notifikasi & kalender perangkai, khusus owner)
 // - GET/POST /api/calsync                               (kalender event toko ke Google Calendar owner, khusus owner)
 // - GET/POST /api/geo-config, POST /api/geo/route       (ongkir: OpenRouteService, cadangan OSRM)
@@ -25,7 +25,7 @@ import { createEventSync, KINDS as EV_KINDS } from './evsync.js';
 import { createLogger } from './log.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '1.34.0';
+export const VERSION = '1.35.0';
 
 const ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const ROLES = ['owner', 'kasir', 'perangkai'];
@@ -146,6 +146,7 @@ export function createServer(opts = {}) {
     putCode: db.prepare('INSERT INTO reset_codes (user_id, code_hash, expires_at, attempts) VALUES (?, ?, ?, 0) ON CONFLICT(user_id) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0'),
     bumpCode: db.prepare('UPDATE reset_codes SET attempts = attempts + 1 WHERE user_id = ?'),
     delCode: db.prepare('DELETE FROM reset_codes WHERE user_id = ?'),
+    delUser: db.prepare('DELETE FROM users WHERE id = ?'),
     deviceById: db.prepare('SELECT * FROM devices WHERE id = ?'),
     codeOwner: db.prepare('SELECT device_id FROM device_codes WHERE code = ?'),
     codeOnDevice: db.prepare('SELECT id FROM devices WHERE code = ?'),
@@ -153,12 +154,13 @@ export function createServer(opts = {}) {
     setDeviceCode: db.prepare('UPDATE devices SET code = ?, name = ? WHERE id = ?'),
     insertDevice: db.prepare('INSERT INTO devices (id, code, name, user_id, outlet_id, created_at, last_seen, ua, logins) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)'),
     touchDevice: db.prepare('UPDATE devices SET last_seen = ?, user_id = ?, ua = COALESCE(?, ua), logins = logins + 1 WHERE id = ?'),
-    listDevices: db.prepare(`SELECT d.id, d.code, d.name, d.user_id, d.outlet_id, d.created_at, d.last_seen, d.ua, d.logins, u.name AS user_name, u.role AS user_role
-      FROM devices d LEFT JOIN users u ON u.id = d.user_id ORDER BY d.last_seen DESC`),
+    // akun yang sudah dihapus (v1.35): namanya diambil dari rekaman pegawai
+    listDevices: db.prepare(`SELECT d.id, d.code, d.name, d.user_id, d.outlet_id, d.created_at, d.last_seen, d.ua, d.logins, COALESCE(u.name, json_extract(s.data, '$.name')) AS user_name, u.role AS user_role
+      FROM devices d LEFT JOIN users u ON u.id = d.user_id LEFT JOIN records s ON s.c = 'staff' AND s.id = d.user_id ORDER BY d.last_seen DESC`),
     addLogin: db.prepare('INSERT INTO logins (device_id, user_id, at, ua) VALUES (?, ?, ?, ?)'),
     trimLogins: db.prepare('DELETE FROM logins WHERE id <= (SELECT MAX(id) FROM logins) - 500'),
-    recentLogins: db.prepare(`SELECT l.at, l.ua, l.device_id, d.code, d.name AS device_name, u.name AS user_name, u.role AS user_role
-      FROM logins l LEFT JOIN devices d ON d.id = l.device_id LEFT JOIN users u ON u.id = l.user_id ORDER BY l.id DESC LIMIT ?`),
+    recentLogins: db.prepare(`SELECT l.at, l.ua, l.device_id, d.code, d.name AS device_name, COALESCE(u.name, json_extract(s.data, '$.name')) AS user_name, u.role AS user_role
+      FROM logins l LEFT JOIN devices d ON d.id = l.device_id LEFT JOIN users u ON u.id = l.user_id LEFT JOIN records s ON s.c = 'staff' AND s.id = l.user_id ORDER BY l.id DESC LIMIT ?`),
     paidSum: db.prepare(`SELECT COALESCE(SUM(json_extract(data, '$.amount')), 0) AS s FROM records WHERE c = 'payments' AND del = 0
       AND json_extract(data, '$.order_id') = ? AND COALESCE(json_extract(data, '$.void'), 0) = 0`),
     owners: db.prepare("SELECT name, email FROM users WHERE role = 'owner' AND active = 1 AND email IS NOT NULL AND email != ''"),
@@ -1041,6 +1043,23 @@ export function createServer(opts = {}) {
       if (rolesOf(target).includes('perangkai') || body.roles?.includes?.('perangkai') || body.role === 'perangkai') notifyReconcileAll();
       return { ok: true };
     }
+    // v1.35: akun dihapus permanen (email, sandi, data pribadi ikut hilang). Transaksi menyimpan nama sendiri, dan rekaman `staff`
+    // hanya ditandai terhapus, sehingga riwayat tetap menyebut namanya. Owner tidak bisa menghapus dirinya, jadi selalu tersisa satu owner.
+    if (method === 'DELETE' && parts[2]) {
+      const target = q.userById.get(parts[2]);
+      if (!target) throw new HttpError(404, 'Pengguna tidak ditemukan');
+      if (target.id === user.id) throw new HttpError(400, 'Owner tidak bisa menghapus akunnya sendiri');
+      store.tx(() => {
+        q.delCode.run(target.id);
+        q.delUser.run(target.id);
+        writeRecord('staff', target.id, { name: target.name, active: false, deleted: true }, user.id);
+      });
+      broadcast();
+      if (target.role === 'owner') evReconcileAll();
+      if (rolesOf(target).includes('perangkai')) notifyReconcileAll();
+      log.warn('akun', 'Akun dihapus', `${target.username} (${target.name}) oleh ${user.username}`);
+      return { ok: true };
+    }
     throw new HttpError(405, 'Metode tidak didukung');
   }
 
@@ -1056,10 +1075,17 @@ export function createServer(opts = {}) {
    */
   function publicCatalog() {
     const nowIso = now();
-    const products = q.listRec.all('products').map((r) => ({ id: r.id, ...JSON.parse(r.data) }))
-      .filter((p) => p.catalog && p.public !== false && p.active !== false && !p.deleted && (!p.valid_from || nowIso >= p.valid_from) && (!p.valid_until || nowIso < p.valid_until))
+    const dijual = q.listRec.all('products').map((r) => ({ id: r.id, ...JSON.parse(r.data) }))
+      .filter((p) => p.catalog && p.active !== false && !p.deleted && (!p.valid_from || nowIso >= p.valid_from) && (!p.valid_until || nowIso < p.valid_until));
+    const tampil = (p) => p.public !== false && p.katalog !== false; // v1.35: `katalog` = sakelar di halaman Produk
+    // kembaran yang disembunyikan tidak ikut dikirim, jadi SKU yang add-on wajibnya ditagih karena kembaran itu diberi tanda (isPembeda di catalog.ts)
+    const sku = (c) => [c.jenis, c.bahan, c.varian, c.jumlah || 0].join('|');
+    const wajib = (c) => (c.wajib || []).map((w) => w.name).join('+');
+    const sembunyi = dijual.filter((p) => !tampil(p));
+    const pembeda = ({ catalog: c }) => !!wajib(c) && sembunyi.some((x) => sku(x.catalog) === sku(c) && wajib(x.catalog) !== wajib(c));
+    const products = dijual.filter(tampil)
       // modal add-on (v1.21) tidak boleh ikut ke halaman publik
-      .map((p) => ({ id: p.id, name: p.name, price: p.price, catalog: { ...p.catalog, opsional: (p.catalog.opsional || []).map(({ cost, ...a }) => a) } }));
+      .map((p) => ({ id: p.id, name: p.name, price: p.price, catalog: { ...p.catalog, ...(pembeda(p) ? { pembeda: true } : {}), opsional: (p.catalog.opsional || []).map(({ cost, ...a }) => a) } }));
     const outlets = q.listRec.all('outlets').map((r) => ({ id: r.id, ...JSON.parse(r.data) }))
       .filter((o) => o.active !== false && !o.deleted)
       .map((o) => ({ id: o.id, name: o.name, address: o.address || '', wa: o.wa || o.phone || '' }));
@@ -1093,7 +1119,7 @@ export function createServer(opts = {}) {
   const server = http.createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, ngrok-skip-browser-warning');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
     if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     const url = new URL(req.url, 'http://x');
     if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url);

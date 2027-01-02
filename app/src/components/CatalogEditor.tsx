@@ -108,7 +108,7 @@ export function CatalogEditor({ draft, setDraft, products, catalog, sizeOnly, va
       <details className="cash-choice" data-testid="pf-advanced">
       <summary>Pembeda harga, sewa & katalog pelanggan</summary>
       <AddonRows title="Pembeda varian" kind="wajib" hint={pembeda || !draft.wajib.length ? 'untuk varian kembar, mis. tanpa/dengan Lace' : 'tidak ditagih: masukkan ke Harga dasar, atau buat varian kembar tanpa add-on ini'} rows={draft.wajib} names={names} priceOf={priceOf} onChange={(wajib) => up({ wajib })} />
-      <AddonRows title="Tambahan khusus varian ini" kind="opsional" hint="mis. edelweiss per ukuran. Untuk semua pesanan pakai Kelola › Add-on checkout" rows={draft.opsional} names={names} priceOf={priceOf} onChange={(opsional) => up({ opsional })} />
+      <AddonRows title="Tambahan khusus varian ini" kind="opsional" hint="mis. edelweiss per ukuran. Untuk semua pesanan pakai Produk › Add-on" rows={draft.opsional} names={names} priceOf={priceOf} onChange={(opsional) => up({ opsional })} />
       <div className="cols">
         <Field label="Plastik di halaman pelanggan" hint={`Gratis & tidak ditulis bila harga dasar ≤ ${num(PLASTIK_FREE_MAX)}`}><MoneyInput value={draft.plastik} onChange={(plastik) => up({ plastik })} ariaLabel="Harga plastik" /></Field>
         <div className="stack" style={{ gap: 6, justifyContent: 'center' }}>

@@ -12,7 +12,7 @@ import { StationPanel } from '../components/StationPanel';
 import { notify, rowsFromItems, rpS, shareCart, shareDoc, SHARE_FOOTER, storeHeader } from '../lib/share';
 import { buildStruk, buildTiket } from '../lib/print/receipts';
 import { pickSurvey, storeCfg } from '../lib/settings';
-import { addonHigh, addonLines, addonOptions, defaultPlastikQty, EMPTY_PICK, inCheckout, inKatalog, type AddonPick } from '../lib/addons';
+import { addonHigh, addonLines, addonOptions, defaultPlastikQty, EMPTY_PICK, isAddon, type AddonPick } from '../lib/addons';
 import { AddonPicker } from '../components/AddonPicker';
 import { PapanIsian } from '../components/PapanIsian';
 import { isiPapan, isPapan, papanDari, UTUH_AWAL, type Papan } from '../lib/papan';
@@ -26,7 +26,7 @@ import { Icon } from '../components/icons';
 import { ReceiptPreview } from '../components/ReceiptPreview';
 import { useFlorists } from '../lib/staff';
 import type { Fulfillment, Order, OrderItem, PointSource, Product, Settings } from '../lib/types';
-import { bestSellers, searchText, DEFAULT_FILTERS, filterHit, cardThumb, groupsOf, isSellable, photoOf, skuPrice, visibleParts, rentalDueBack, rentalFee, rentalKampus, type CatalogProduct, type KasirFilter } from '../lib/catalog';
+import { bestSellers, diKatalog, searchText, tandaiPembeda, DEFAULT_FILTERS, filterHit, cardThumb, groupsOf, isSellable, photoOf, skuPrice, visibleParts, rentalDueBack, rentalFee, rentalKampus, type CatalogProduct, type KasirFilter } from '../lib/catalog';
 import { cashIssue, cashOptions } from '../lib/tender';
 import { FloristPicker, PaymentMethods } from '../components/CashierChoices';
 import { Configurator } from '../components/Configurator';
@@ -92,9 +92,11 @@ export default function Kasir() {
   }, [drawer, gated, shift === undefined]); // eslint-disable-line
 
   const nowIso = new Date().toISOString().slice(0, 13); // dihitung ulang per jam (daftar harga berlaku mulai tanggal)
-  const sellable = useMemo(() => products.filter((p) => p.type !== 'bahan' && isSellable(p) && inKatalog(p)), [products, nowIso]); // eslint-disable-line
-  const catalogItems = useMemo(() => sellable.filter((p) => p.catalog) as (Product & CatalogProduct)[], [sellable]);
-  const groups = useMemo(() => groupsOf(catalogItems), [catalogItems]);
+  const dijual = useMemo(() => tandaiPembeda(products.filter((p) => p.type !== 'bahan' && isSellable(p) && !isAddon(p))), [products, nowIso]); // eslint-disable-line
+  const catalogItems = useMemo(() => dijual.filter((p) => p.catalog) as (Product & CatalogProduct)[], [dijual]);
+  // v1.35: yang dipajang mengikuti sakelar "Tampil di katalog"; baris keranjang lama tetap dikenali lewat catalogItems
+  const sellable = useMemo(() => dijual.filter(diKatalog), [dijual]);
+  const groups = useMemo(() => groupsOf(sellable.filter((p) => p.catalog) as (Product & CatalogProduct)[]), [sellable]);
   const groupItems = useMemo(() => new Map(groups.map((g) => [g.group, g.items])), [groups]);
   const cardOf = useMemo(() => new Map(groups.flatMap((g) => g.items.map((p) => [p.id, g.group] as const))), [groups]); // v1.25: kartu bisa memuat beberapa bahan
   const thumbs = settings?.group_thumbs || {};
@@ -120,11 +122,11 @@ export default function Kasir() {
     .filter((p) => !words.length || hit(p)), [sellable, q, cat, filtered]); // eslint-disable-line
   const groupCards = words.length || filtered ? [] : groups.filter((g) => !cat || g.items[0].category_id === cat);
   const usedCats = new Set(sellable.map((p) => p.category_id));
-  // v1.27: semua add-on checkout terkumpul di satu kartu agar bisa dibeli satuan (mis. hanya cutting sticker)
+  // v1.27: semua add-on terkumpul di satu kartu agar bisa dibeli satuan (mis. hanya cutting sticker)
   const [satuan, setSatuan] = useState<string | null>(null); // null = tertutup; isi = kata cari awal
-  const addonOps = useMemo(() => addonOptions(storeCfg(settings).addons, products.filter((p) => inCheckout(p) && isSellable(p)).sort((a, b) => a.name.localeCompare(b.name))), [products, settings, nowIso]); // eslint-disable-line
+  const addonOps = useMemo(() => addonOptions(storeCfg(settings).addons, products.filter((p) => isAddon(p) && isSellable(p)).sort((a, b) => a.name.localeCompare(b.name)), settings?.addons_katalog), [products, settings, nowIso]); // eslint-disable-line
   const addonHits = words.length ? addonOps.filter((o) => words.every((w) => searchText(o.name).includes(w))) : addonOps;
-  const addonCard = sellable.length > 0 && !filtered && !cat && addonOps.length > 0 && // katalog kosong: biarkan pesan sinkron/belum ada produk tampil
+  const addonCard = dijual.length > 0 && !filtered && !cat && addonOps.length > 0 && // katalog kosong: biarkan pesan sinkron/belum ada produk tampil
     (addonHits.length > 0 || words.every((w) => 'add-on addon satuan'.includes(w)));
   const addonInCart = cart.filter((it) => addonOps.some((o) => o.id === it.product_id)).reduce((t, it) => t + it.qty, 0);
   const inCart = useMemo(() => {
@@ -178,9 +180,11 @@ export default function Kasir() {
     }
     setCart(next); setFlash(at); setSatuan(null); setDrawer(true);
   }
-  const configItems = config ? groupItems.get(config.group) || [] : [];
   const editing = config?.editIdx !== undefined ? cart[config.editIdx] : undefined;
   const editProduct = editing ? catalogItems.find((p) => p.id === editing.product_id) : config?.productId ? catalogItems.find((p) => p.id === config.productId) : undefined;
+  const cardItems = config ? groupItems.get(config.group) || [] : [];
+  // baris keranjang yang produknya kemudian disembunyikan dari katalog tetap bisa diubah
+  const configItems = editProduct && !cardItems.includes(editProduct) ? [...cardItems, editProduct] : cardItems;
   const cardPhoto = (p: Product) => (p.catalog ? photoOf(p as CatalogProduct, groupItems.get(cardOf.get(p.id) || '') || []) : p.photo);
 
   async function startPay() {
@@ -605,7 +609,7 @@ function Checkout({ items, engage, onClose, onDone, onSaving }: { onSaving: (bus
   const setP = (patch: Partial<AddonPick>) => setPick((x) => ({ ...x, ...patch }));
   const kartuSatuan = items.some((i) => i.product_id === 'addon-kartu'); // kartu ucapan sudah dibeli satuan: jangan ditagih lagi otomatis
   const high = addonHigh(items);
-  const lain = useLiveQuery(() => db.products.filter((p) => inCheckout(p) && isSellable(p)).toArray(), []);
+  const lain = useLiveQuery(() => db.products.filter((p) => isAddon(p) && isSellable(p)).toArray(), []);
   const lainUrut = useMemo(() => [...(lain || [])].sort((a, b) => a.name.localeCompare(b.name)), [lain]);
   const extras = useMemo(() => addonLines(pick, prices, high, lainUrut), [pick, prices, high, lainUrut]);
   const allItems = useMemo(() => [...items, ...extras], [items, extras]);

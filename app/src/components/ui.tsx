@@ -92,6 +92,11 @@ export function Seg<T extends string>({ value, options, onChange }: { value: T; 
   );
 }
 
+/** v1.35: sakelar hidup/mati yang langsung berlaku. `label` dibacakan pembaca layar, jadi sebut nama barangnya. */
+export function Sakelar({ on, label, onChange, disabled, title, testid }: { on: boolean; label: string; onChange: (on: boolean) => void; disabled?: boolean; title?: string; testid?: string }) {
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} title={title} disabled={disabled} className="sakelar" onClick={() => onChange(!on)} data-testid={testid}><span aria-hidden="true" /></button>;
+}
+
 export function Badge({ tone = 'gray', children }: { tone?: 'gray' | 'green' | 'amber' | 'red' | 'blue' | 'rose'; children: ReactNode }) {
   return <span className={`badge ${tone}`}>{children}</span>;
 }

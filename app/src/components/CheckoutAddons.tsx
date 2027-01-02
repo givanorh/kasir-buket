@@ -29,7 +29,7 @@ export function CheckoutAddons({pick, prices, high, extras, plasticQty, subtotal
     if (k === 'edelweiss' && !edelweissEnabled) return false;
     return found(ADDON_LABEL[k]);
   });
-  // v1.23: add-on buatan owner (Produk › Kelola › Add-on checkout)
+  // v1.23: add-on buatan owner (Produk › Add-on)
   const others = group === 'Semua' || group === 'Lainnya' ? extras.filter(x => found(x.name)) : [];
   const setOther = (id: string, qty: number) => onChange({lain: {...pick.lain, [id]: qty}});
   const close = () => { setOpen(false); setGroup('Semua'); setQuery(''); };

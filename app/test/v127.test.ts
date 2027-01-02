@@ -1,7 +1,7 @@
 // v1.27: add-on bisa dibeli satuan lewat satu kartu "Add-on" di Kasir, dan tetap ada di pembayaran.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addonOptions, addonPrices, defaultPlastikQty, inCheckout, inKatalog, satuanLines } from '../src/lib/addons';
+import { addonOptions, addonPrices, defaultPlastikQty, satuanLines } from '../src/lib/addons';
 import { cartTotals } from '../src/lib/calc';
 import { minDownPayment } from '../src/lib/dp';
 
@@ -31,9 +31,4 @@ test('plastik satuan di keranjang tidak ditagih dua kali oleh plastik otomatis',
   assert.equal(defaultPlastikQty([buket]), 2);
   assert.equal(defaultPlastikQty([buket, plastik]), 1);
   assert.equal(defaultPlastikQty([buket, { ...plastik, qty: 5 }]), 0);
-});
-
-test('add-on checkout & keduanya masuk kartu Add-on, tidak lagi menjadi kartu sendiri', () => {
-  const f = (tampil?: 'checkout' | 'katalog' | 'keduanya') => [inCheckout({ type: 'addon', tampil }), inKatalog({ type: 'addon', tampil })];
-  assert.deepEqual([f(), f('katalog'), f('checkout'), f('keduanya')], [[false, true], [false, true], [true, false], [true, false]]);
 });

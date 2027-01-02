@@ -16,6 +16,7 @@ export interface Device extends Base { code: string; name?: string; user_id?: st
 
 export interface ExpenseCategory { name: string; biaya: boolean }
 export interface Settings extends Base {
+  addons_katalog?: Partial<Record<import('./addons').AddonKey, boolean>>; // v1.35: sakelar katalog add-on bawaan; kosong = tampil
   addons?: Partial<import('./addons').AddonPrices>; // v1.19: harga add-on toko (plastik, kartu ucapan, pita, kupu-kupu, tile, bunga kecil)
   store_name: string;
   address?: string;
@@ -100,7 +101,8 @@ export interface Product extends Base {
   active?: boolean;
   catalog?: import('./catalog').CatalogInfo; // v1.12: produk dari daftar harga varian
   public?: boolean; // v1.12: tampil di halaman pemesanan pelanggan
-  tampil?: 'checkout' | 'katalog' | 'keduanya'; // v1.23: tempat add-on ditawarkan; kosong = katalog
+  tampil?: 'checkout' | 'katalog' | 'keduanya'; // v1.23; sejak v1.35 tidak dibaca lagi, tetap ditulis 'checkout' untuk perangkat yang belum diperbarui
+  katalog?: boolean | null; // v1.35: false = tidak tampil di katalog (layar Kasir dan halaman pelanggan); kosong = tampil
   unit?: string; // v1.23: satuan add-on, mis. lembar
   valid_from?: string | null; // v1.12: daftar harga berlaku mulai (ISO)
   valid_until?: string | null; // v1.12: diarsipkan mulai (ISO); histori transaksi tetap
